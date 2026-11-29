@@ -4,12 +4,6 @@ import {GGUFMetadata} from './types';
 export const isMTPCapable = (model: {ggufMetadata?: GGUFMetadata}): boolean =>
   (model.ggufMetadata?.nextn_predict_layers ?? 0) > 0;
 
-/**
- * A draft-only artifact speculates for a target but cannot be a chat model.
- * MTP-only drafts keep the target's architecture and `nextn_predict_layers`;
- * llama.cpp then treats the missing trunk (`blk.0.*`) as optional and the
- * load crashes at context init instead of failing.
- */
 // Converters disagree on the separator (`gemma4-assistant`, `gemma4_assistant`)
 // and some older ones tag the draft `*_mtp`, so match on the suffix word.
 export const isDraftOnlyArch = (architecture?: string): boolean =>
@@ -30,9 +24,16 @@ export const isDraftOnlyFilename = (filename?: string): boolean =>
 
 type DraftCheckable = {ggufMetadata?: GGUFMetadata; filename?: string};
 
-// Undefined while the header cannot answer: not read yet, an MTP header whose
-// trunk is unread, or a `mtp-` file read by a build that did not store
-// `nextn_predict_layers`.
+/**
+ * A draft-only artifact speculates for a target but cannot be a chat model.
+ * MTP-only drafts keep the target's architecture and `nextn_predict_layers`;
+ * llama.cpp then treats the missing trunk (`blk.0.*`) as optional and the
+ * load crashes at context init instead of failing.
+ *
+ * Undefined while the header cannot answer: not read yet, an MTP header whose
+ * trunk is unread, or a `mtp-` file read by a build that did not store
+ * `nextn_predict_layers`.
+ */
 const headerDraftVerdict = ({
   ggufMetadata: meta,
   filename,

@@ -3610,8 +3610,9 @@ class ModelStore {
   };
 
   /**
-   * Returns available (i.e. downloaded models) models with projection models filtered out,
-   * plus remote models from configured servers.
+   * Models a chat can load: downloaded local models that are neither projection
+   * models nor draft-only, plus remote models from configured servers. For
+   * everything on disk, drafts included, read `displayModels`.
    */
   get availableModels(): Model[] {
     const localAvailable = filterProjectionModels(
