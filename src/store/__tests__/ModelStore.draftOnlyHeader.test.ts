@@ -23,6 +23,10 @@ import mtpQwen35_4B from '../../../jest/fixtures/ggufHeaders/mtp-Qwen3.5-4B-Q4_0
 import mtpQwen38FlashNext from '../../../jest/fixtures/ggufHeaders/mtp-Qwen3.8-Flash-Next-Q4_0.json';
 import qwen35_08B from '../../../jest/fixtures/ggufHeaders/Qwen3.5-0.8B-Q4_0.json';
 import qwen35_4B from '../../../jest/fixtures/ggufHeaders/Qwen3.5-4B-Q4_K_M.json';
+// The record an Android build of this app persisted after downloading
+// mtp-Qwen3.5-4B-Q4_0.gguf through Hugging Face search (read from its
+// ModelStore storage on the device, unedited).
+import persistedDraftRecord from '../../../jest/fixtures/ggufHeaders/mtp-Qwen3.5-4B-Q4_0.record.json';
 
 jest.mock('../../services/downloads', () => ({
   DownloadCancelledError: class extends Error {},
@@ -106,6 +110,25 @@ describe('draft-only GGUF after its header is read (real headers)', () => {
       expect(isDraftOnlyModel(model)).toBe(true);
     },
   );
+
+  it('reads the same metadata the device persisted for the draft', async () => {
+    const model = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      mtpQwen35_4B.source.file,
+    );
+
+    await readHeader(model, mtpQwen35_4B);
+
+    expect(model.ggufMetadata).toEqual(persistedDraftRecord.ggufMetadata);
+  });
+
+  it('a draft record persisted after its header was read is draft-only', () => {
+    const record = {...persistedDraftRecord} as unknown as Model;
+
+    expect(record.ggufMetadata?.architecture).toBe('qwen35');
+    expect(isDraftOnlyModel(record)).toBe(true);
+  });
 
   it.each([
     ['unsloth', 'Qwen3.5-0.8B-MTP-GGUF', qwen35_08B.source.file, qwen35_08B],
