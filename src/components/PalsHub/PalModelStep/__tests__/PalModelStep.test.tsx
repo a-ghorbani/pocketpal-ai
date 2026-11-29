@@ -116,6 +116,32 @@ describe('PalModelStep', () => {
       });
     });
 
+    it('never offers a draft-only model, recommended or as the largest fitting one', async () => {
+      const draftStub = createModel({
+        id: 'ggml-org/Qwen3.5-4B-GGUF/mtp-Qwen3.5-4B-Q4_0.gguf',
+        name: 'mtp-Qwen3.5-4B-Q4_0',
+        filename: 'mtp-Qwen3.5-4B-Q4_0.gguf',
+        size: 5 * GB,
+        isRulePreset: true,
+        isDownloaded: true,
+        ggufMetadata: {
+          architecture: 'qwen35',
+          n_layers: 33,
+          nextn_predict_layers: 1,
+          has_trunk: false,
+        },
+      });
+      runInAction(() => {
+        modelStore.models = [draftStub, smallPreset, downloadedOther];
+      });
+      fits([draftStub.id, 'small', 'other']);
+
+      await expect(resolveModelOffer(pal(draftStub))).resolves.toMatchObject({
+        kind: 'ready',
+        model: {id: 'other'},
+      });
+    });
+
     it('names the smallest preset when nothing fits', async () => {
       fits([]);
       await expect(resolveModelOffer(pal())).resolves.toEqual({
