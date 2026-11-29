@@ -4,6 +4,7 @@ import {runInAction} from 'mobx';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 
 import {createModel} from '../../../jest/fixtures/models';
+import {hasEnoughMemory} from '../../hooks/useMemoryCheck';
 import {isDraftOnlyModel, isDraftVerdictPending} from '../../utils/mtp';
 import {Model, ModelOrigin} from '../../utils/types';
 import {modelStore} from '..';
@@ -333,6 +334,42 @@ describe('loading a draft-only GGUF (real headers)', () => {
 
     expect(model.ggufMetadata?.has_trunk).toBe(true);
     expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused draft leaves a chat load already under way to finish', async () => {
+    const chat = hfRecord(
+      'unsloth',
+      'Qwen3.5-0.8B-MTP-GGUF',
+      qwen35_08B.source.file,
+    );
+    const draft = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      mtpQwen35_4B.source.file,
+    );
+    await readHeader(chat, qwen35_08B);
+    await readHeader(draft, mtpQwen35_4B);
+    modelStore.models = [chat, draft];
+    let memoryChecked: ((hasMemory: boolean) => void) | undefined;
+    (hasEnoughMemory as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise<boolean>(resolve => {
+          memoryChecked = resolve;
+        }),
+    );
+
+    const chatLoad = modelStore.initContext(chat);
+    while (!memoryChecked) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+
+    await expect(modelStore.initContext(draft)).resolves.toBeNull();
+    memoryChecked(true);
+    await chatLoad;
+
+    expect(initLlama).toHaveBeenCalledTimes(1);
+    const [params] = (initLlama as jest.Mock).mock.calls[0];
+    expect(params.model).toMatch(/Qwen3\.5-0\.8B-Q4_0\.gguf$/);
   });
 
   it('still pairs the draft with a width-matching target when loading the target', async () => {
