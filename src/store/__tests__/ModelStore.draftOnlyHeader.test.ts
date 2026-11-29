@@ -334,6 +334,38 @@ describe('loading a draft-only GGUF (real headers)', () => {
     expect(model.ggufMetadata?.has_trunk).toBe(true);
     expect(initLlama).toHaveBeenCalledTimes(1);
   });
+
+  it('still pairs the draft with a width-matching target when loading the target', async () => {
+    const draft = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      mtpQwen35_4B.source.file,
+    );
+    const target = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      qwen35_4B.source.file,
+    );
+    await readHeader(draft, mtpQwen35_4B);
+    await readHeader(target, qwen35_4B);
+    modelStore.models = [target, draft];
+    modelStore.setSpeculativeEnabled(true);
+    modelStore.setSelectedDraftModel(draft.id);
+
+    try {
+      expect(isDraftOnlyModel(draft)).toBe(true);
+
+      await modelStore.initContext(target);
+
+      expect(initLlama).toHaveBeenCalledTimes(1);
+      const [params] = (initLlama as jest.Mock).mock.calls[0];
+      expect(params.model).toMatch(/Qwen3\.5-4B-Q4_K_M\.gguf$/);
+      expect(params.model_draft).toMatch(/mtp-Qwen3\.5-4B-Q4_0\.gguf$/);
+    } finally {
+      modelStore.setSpeculativeEnabled(false);
+      modelStore.setSelectedDraftModel(undefined);
+    }
+  });
 });
 
 describe('a tensor-name read that fails (real headers)', () => {
