@@ -275,6 +275,19 @@ describe('loading a draft-only GGUF (real headers)', () => {
     expectRefused();
   });
 
+  it('selecting a draft whose header was read starts no load', async () => {
+    const model = hfRecord(
+      'ggml-org',
+      'Qwen3.8-Flash-Next-GGUF',
+      mtpQwen38FlashNext.source.file,
+    );
+    await readHeader(model, mtpQwen38FlashNext);
+
+    await modelStore.selectModel(model);
+
+    expectRefused();
+  });
+
   it('refuses the draft record persisted before the trunk was read, without reading it', async () => {
     const record = JSON.parse(JSON.stringify(persistedDraftRecord)) as Model;
     modelStore.models = [record];
