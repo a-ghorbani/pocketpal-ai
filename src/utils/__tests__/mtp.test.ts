@@ -5,6 +5,7 @@ import {
   isDraftOnlyArch,
   isDraftOnlyFilename,
   isDraftOnlyModel,
+  isDraftVerdictPending,
 } from '../mtp';
 import {GGUFMetadata} from '../types';
 import {FixtureType, GGUFFixture, rangeFetchFor} from './ggufFixture';
@@ -167,9 +168,15 @@ describe('draft-only detection', () => {
   it('does NOT treat an embedded-MTP model as draft-only', () => {
     // Qwen3.5-0.8B-MTP: nextn > 0 but a normal arch, and it loads and
     // generates on device — gating it would break a shipped mode.
+    const ggufMetadata = meta({
+      architecture: 'qwen35',
+      n_layers: 25,
+      nextn_predict_layers: 1,
+      has_trunk: true,
+    });
     expect(isDraftOnlyArch('qwen35')).toBe(false);
-    expect(isDraftOnlyModel({ggufMetadata: dmeta('qwen35', 1)})).toBe(false);
-    expect(isMTPCapable({ggufMetadata: dmeta('qwen35', 1)})).toBe(true);
+    expect(isDraftOnlyModel({ggufMetadata})).toBe(false);
+    expect(isMTPCapable({ggufMetadata})).toBe(true);
   });
 
   it('leaves a plain target alone', () => {
@@ -240,5 +247,74 @@ describe('draft-only detection', () => {
     expect(isDraftOnlyModel({filename: 'gemma4-assistant-Q8_0.gguf'})).toBe(
       true,
     );
+  });
+});
+
+describe('draft-only detection for MTP headers', () => {
+  const mtpMeta = (over: Partial<GGUFMetadata> = {}) =>
+    meta({
+      architecture: 'qwen35',
+      n_layers: 33,
+      nextn_predict_layers: 1,
+      ...over,
+    });
+
+  it.each(['mtp-Qwen3.5-4B-Q4_0.gguf', 'Qwen3.5-4B-draft-Q4_0.gguf'])(
+    'treats an MTP header without trunk tensors as draft-only (%s)',
+    filename => {
+      const model = {ggufMetadata: mtpMeta({has_trunk: false}), filename};
+      expect(isDraftOnlyModel(model)).toBe(true);
+      expect(isDraftVerdictPending(model)).toBe(false);
+    },
+  );
+
+  it('keeps an MTP header with trunk tensors loadable under an mtp- name', () => {
+    const model = {
+      ggufMetadata: mtpMeta({has_trunk: true}),
+      filename: 'mtp-Qwen3.5-0.8B-Q4_0.gguf',
+    };
+    expect(isDraftOnlyModel(model)).toBe(false);
+    expect(isDraftVerdictPending(model)).toBe(false);
+  });
+
+  it.each([
+    ['mtp-Qwen3.5-4B-Q4_0.gguf', true],
+    ['Qwen3.5-0.8B-Q4_0.gguf', false],
+  ])(
+    'lets the filename decide while the trunk is unread (%s)',
+    (filename, expected) => {
+      const model = {ggufMetadata: mtpMeta(), filename};
+      expect(isDraftOnlyModel(model)).toBe(expected);
+      expect(isDraftVerdictPending(model)).toBe(true);
+    },
+  );
+
+  it.each([1, 2])(
+    'treats a file made only of its %i NextN layer(s) as draft-only without a read',
+    nextn => {
+      const model = {
+        ggufMetadata: mtpMeta({
+          n_layers: nextn,
+          nextn_predict_layers: nextn,
+          has_trunk: true,
+        }),
+        filename: 'Qwen3.5-4B-Q4_0.gguf',
+      };
+      expect(isDraftOnlyModel(model)).toBe(true);
+      expect(isDraftVerdictPending(model)).toBe(false);
+    },
+  );
+
+  it('is pending without a header, and decided for headers that need no read', () => {
+    expect(isDraftVerdictPending({filename: 'model.gguf'})).toBe(true);
+    expect(isDraftVerdictPending({ggufMetadata: meta()})).toBe(false);
+    expect(
+      isDraftVerdictPending({
+        ggufMetadata: meta({
+          architecture: 'gemma4-assistant',
+          nextn_predict_layers: 4,
+        }),
+      }),
+    ).toBe(false);
   });
 });
