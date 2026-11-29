@@ -719,9 +719,10 @@ class ModelStore {
   healDraftVisionClassification = () => {
     runInAction(() => {
       this.models.forEach(model => {
-        // A downloaded record without ggufMetadata is only draft-classified by
-        // its filename; wait for the header backfill so it can veto first.
-        if (model.isDownloaded && !model.ggufMetadata) {
+        // While the header cannot answer, a downloaded record is only
+        // draft-classified by its filename; wait for the header backfill so
+        // it can veto first.
+        if (model.isDownloaded && isDraftVerdictPending(model)) {
           return;
         }
         if (model.supportsMultimodal && isDraftOnlyModel(model)) {
@@ -748,7 +749,7 @@ class ModelStore {
     !model.supportsMultimodal &&
     model.modelType === undefined &&
     !isDraftOnlyModel(model) &&
-    !(model.isDownloaded && !model.ggufMetadata);
+    !(model.isDownloaded && isDraftVerdictPending(model));
 
   private markAsVision = (
     model: Model,
@@ -2136,14 +2137,15 @@ class ModelStore {
   };
 
   /**
-   * Load GGUF metadata for downloaded models that don't have it yet.
+   * Load GGUF metadata for downloaded models whose header has not answered
+   * yet: no metadata, or MTP layers with the trunk unread.
    * Runs in background, doesn't block startup.
    */
   private loadMissingGGUFMetadata = () => {
     const modelsNeedingMetadata = this.models.filter(
       m =>
         m.isDownloaded &&
-        !m.ggufMetadata &&
+        isDraftVerdictPending(m) &&
         m.modelType !== ModelType.PROJECTION,
     );
 

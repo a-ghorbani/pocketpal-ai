@@ -560,6 +560,34 @@ describe('ModelStore', () => {
       expect(modelStore.models[0].capabilities).toEqual(['vision']);
     });
 
+    it('defers a downloaded MTP record until its trunk has been read', async () => {
+      const mtpDraft = {
+        ...presetModelFixture,
+        id: 'ggml-org/Qwen3.5-4B-GGUF/mtp-Qwen3.5-4B-Q4_0.gguf',
+        filename: 'mtp-Qwen3.5-4B-Q4_0.gguf',
+        origin: ModelOrigin.HF,
+        isDownloaded: true,
+        hfModel: mockHFModel1,
+        ggufMetadata: {
+          architecture: 'qwen35',
+          n_layers: 33,
+          nextn_predict_layers: 1,
+        } as GGUFMetadata,
+        supportsMultimodal: true,
+        capabilities: ['vision' as const],
+      };
+      modelStore.models = [mtpDraft];
+
+      modelStore.healDraftVisionClassification();
+      expect(modelStore.models[0].supportsMultimodal).toBe(true);
+
+      runInAction(() => {
+        modelStore.models[0].ggufMetadata!.has_trunk = false;
+      });
+      modelStore.healDraftVisionClassification();
+      expect(modelStore.models[0].supportsMultimodal).toBe(false);
+    });
+
     it('does not strip a chat model whose filename merely contains assistant', async () => {
       const openAssistant = {
         ...presetModelFixture,
@@ -713,6 +741,28 @@ describe('ModelStore', () => {
         modelStore.models[0].ggufMetadata = {
           architecture: 'gemma3',
         } as GGUFMetadata;
+      });
+      modelStore.healShadowedVisionClassification();
+      expect(modelStore.models[0].supportsMultimodal).toBe(true);
+    });
+
+    it('waits for the trunk of a downloaded MTP record, then repairs it', () => {
+      modelStore.models = [
+        bugShape({
+          ggufMetadata: {
+            architecture: 'qwen35',
+            n_layers: 25,
+            nextn_predict_layers: 1,
+          } as GGUFMetadata,
+        }),
+        projector(),
+      ];
+
+      modelStore.healShadowedVisionClassification();
+      expect(modelStore.models[0].supportsMultimodal).toBe(false);
+
+      runInAction(() => {
+        modelStore.models[0].ggufMetadata!.has_trunk = true;
       });
       modelStore.healShadowedVisionClassification();
       expect(modelStore.models[0].supportsMultimodal).toBe(true);

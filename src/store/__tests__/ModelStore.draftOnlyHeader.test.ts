@@ -4,7 +4,7 @@ import {runInAction} from 'mobx';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 
 import {createModel} from '../../../jest/fixtures/models';
-import {isDraftOnlyModel} from '../../utils/mtp';
+import {isDraftOnlyModel, isDraftVerdictPending} from '../../utils/mtp';
 import {Model, ModelOrigin} from '../../utils/types';
 import {modelStore} from '..';
 
@@ -320,5 +320,109 @@ describe('loading a draft-only GGUF (real headers)', () => {
 
     expect(model.ggufMetadata?.has_trunk).toBe(true);
     expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a tensor-name read that fails (real headers)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    (RNFS.exists as jest.Mock).mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    (console.warn as jest.Mock).mockRestore();
+  });
+
+  const failReads = {
+    rejected: () =>
+      (RNFS.read as jest.Mock).mockRejectedValue(new Error('EIO')),
+    short: () => {
+      const serve = (RNFS.read as jest.Mock).getMockImplementation()!;
+      (RNFS.read as jest.Mock).mockImplementation(
+        async (path: string, length: number, position: number) => {
+          const base64 = await serve(path, length, position);
+          return length === 24
+            ? base64
+            : Buffer.from(base64, 'base64').subarray(1).toString('base64');
+        },
+      );
+    },
+  };
+
+  const readFailing = async (
+    model: Model,
+    header: HeaderFixture,
+    failure: keyof typeof failReads,
+  ) => {
+    serveFile(header);
+    failReads[failure]();
+    modelStore.models = [model];
+    await modelStore.fetchAndPersistGGUFMetadata(model);
+  };
+
+  it.each(['rejected', 'short'] as const)(
+    'keeps an mtp- named draft draft-only when the read is %s',
+    async failure => {
+      const model = hfRecord(
+        'ggml-org',
+        'Qwen3.5-4B-GGUF',
+        mtpQwen35_4B.source.file,
+      );
+
+      await readFailing(model, mtpQwen35_4B, failure);
+
+      expect(model.ggufMetadata?.architecture).toBe('qwen35');
+      expect(model.ggufMetadata?.has_trunk).toBeUndefined();
+      expect(isDraftVerdictPending(model)).toBe(true);
+      expect(isDraftOnlyModel(model)).toBe(true);
+    },
+  );
+
+  it.each(['rejected', 'short'] as const)(
+    'keeps a normally named chat model with MTP layers loadable when the read is %s',
+    async failure => {
+      const model = hfRecord(
+        'unsloth',
+        'Qwen3.5-0.8B-MTP-GGUF',
+        qwen35_08B.source.file,
+      );
+
+      await readFailing(model, qwen35_08B, failure);
+
+      expect(model.ggufMetadata?.has_trunk).toBeUndefined();
+      expect(isDraftOnlyModel(model)).toBe(false);
+    },
+  );
+
+  it('selects records whose header has not answered for the launch read', async () => {
+    const unread = JSON.parse(JSON.stringify(persistedDraftRecord)) as Model;
+    const decided = {
+      ...unread,
+      id: 'decided',
+      ggufMetadata: {...unread.ggufMetadata!, has_trunk: false},
+    };
+    const noMtp = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      qwen35_4B.source.file,
+    );
+    noMtp.ggufMetadata = {...decided.ggufMetadata, nextn_predict_layers: 0};
+    const noHeader = hfRecord('unsloth', 'Qwen3.5-0.8B-MTP-GGUF', 'x.gguf');
+    modelStore.models = [unread, decided, noMtp, noHeader];
+    const fetchMetadata = modelStore.fetchAndPersistGGUFMetadata;
+    const fetched: string[] = [];
+    modelStore.fetchAndPersistGGUFMetadata = async (model: Model) => {
+      fetched.push(model.id);
+    };
+
+    try {
+      (modelStore as any).loadMissingGGUFMetadata();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    } finally {
+      modelStore.fetchAndPersistGGUFMetadata = fetchMetadata;
+    }
+
+    expect(fetched).toEqual([unread.id, noHeader.id]);
   });
 });
