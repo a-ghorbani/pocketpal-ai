@@ -500,3 +500,183 @@ describe('model lists with a downloaded draft-only GGUF (real headers)', () => {
     );
   });
 });
+
+describe('records an older build read (real headers)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (RNFS.exists as jest.Mock).mockResolvedValue(true);
+    (initLlama as jest.Mock).mockReset().mockResolvedValue({
+      release: jest.fn().mockResolvedValue(undefined),
+      isMultimodalEnabled: jest.fn().mockResolvedValue(false),
+    });
+    runInAction(() => {
+      modelStore.wasAutoReleased = false;
+      modelStore.lastAutoReleasedModelId = undefined;
+      modelStore.context = undefined;
+      modelStore.activeModelId = undefined;
+    });
+  });
+
+  // GGUFMetadata as builds up to v1.16.1 persisted it: it ends at context_length.
+  const asReadByV1161 = (record: Model): Model => {
+    const ggufMetadata = {...record.ggufMetadata!};
+    delete ggufMetadata.nextn_predict_layers;
+    delete ggufMetadata.embedding_length_out;
+    delete ggufMetadata.has_trunk;
+    return {...record, ggufMetadata};
+  };
+
+  const asReadByV1240 = (record: Model): Model => {
+    const ggufMetadata = {...record.ggufMetadata!};
+    delete ggufMetadata.has_trunk;
+    return {...record, ggufMetadata};
+  };
+
+  const readByOlderBuild = async (
+    filename: string,
+    header: HeaderFixture,
+    olderBuild: (record: Model) => Model,
+  ) => {
+    const model = hfRecord('ggml-org', 'Qwen3.5-4B-GGUF', filename);
+    await readHeader(model, header);
+    const record = olderBuild(model);
+    modelStore.models = [record];
+    return modelStore.models[0];
+  };
+
+  const runLaunchBackfill = async () => {
+    const read = modelStore.fetchAndPersistGGUFMetadata;
+    const reads: Promise<void>[] = [];
+    const selected: string[] = [];
+    modelStore.fetchAndPersistGGUFMetadata = (model: Model) => {
+      selected.push(model.id);
+      const pending = read(model);
+      reads.push(pending);
+      return pending;
+    };
+    try {
+      (modelStore as any).loadMissingGGUFMetadata();
+      await Promise.all(reads);
+    } finally {
+      modelStore.fetchAndPersistGGUFMetadata = read;
+    }
+    return selected;
+  };
+
+  const expectNoLoad = async (record: Model) => {
+    await expect(modelStore.initContext(record)).resolves.toBeNull();
+    expect(initLlama).not.toHaveBeenCalled();
+    expect(loadLlamaModelInfo).not.toHaveBeenCalled();
+  };
+
+  const expectLoads = async (record: Model) => {
+    await modelStore.initContext(record);
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  };
+
+  it('persists nextn_predict_layers as 0, not absent, for a header without MTP layers', async () => {
+    const model = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      qwen35_4B.source.file,
+    );
+
+    await readHeader(model, qwen35_4B);
+
+    expect(model.ggufMetadata?.nextn_predict_layers).toBe(0);
+  });
+
+  it('refuses an mtp- draft that v1.16.1 read until one launch read settles it', async () => {
+    serveFile(mtpQwen35_4B);
+    const record = asReadByV1161(
+      JSON.parse(JSON.stringify(persistedDraftRecord)) as Model,
+    );
+    expect(record.ggufMetadata).not.toHaveProperty('nextn_predict_layers');
+    modelStore.models = [record];
+    const stored = modelStore.models[0];
+    jest.clearAllMocks();
+
+    expect(isDraftVerdictPending(stored)).toBe(true);
+    expect(isDraftOnlyModel(stored)).toBe(true);
+    expect(modelStore.isModelAvailable(stored.id)).toBe(false);
+    await expectNoLoad(stored);
+
+    expect(await runLaunchBackfill()).toEqual([stored.id]);
+
+    expect(stored.ggufMetadata?.nextn_predict_layers).toBe(1);
+    expect(stored.ggufMetadata?.has_trunk).toBe(false);
+    expect(isDraftVerdictPending(stored)).toBe(false);
+    expect(isDraftOnlyModel(stored)).toBe(true);
+  });
+
+  it('holds an mtp- named chat model without MTP layers for one launch read, then loads it', async () => {
+    const record = await readByOlderBuild(
+      'mtp-Qwen3.5-4B-Q4_K_M.gguf',
+      qwen35_4B,
+      asReadByV1161,
+    );
+    jest.clearAllMocks();
+
+    expect(isDraftVerdictPending(record)).toBe(true);
+    expect(modelStore.availableModels).toEqual([]);
+    await expectNoLoad(record);
+
+    expect(await runLaunchBackfill()).toEqual([record.id]);
+
+    expect(record.ggufMetadata?.nextn_predict_layers).toBe(0);
+    expect(isDraftVerdictPending(record)).toBe(false);
+    expect(isDraftOnlyModel(record)).toBe(false);
+    expect(modelStore.availableModels.map(m => m.id)).toEqual([record.id]);
+    expect(await runLaunchBackfill()).toEqual([]);
+    await expectLoads(record);
+  });
+
+  it.each(['Qwen3.5-4B-Q4_K_M.gguf', 'Foo-Assistant-7B-Q4_0.gguf'])(
+    'keeps a chat model without MTP layers that v1.16.1 read under %s loadable, with no read',
+    async filename => {
+      const record = await readByOlderBuild(filename, qwen35_4B, asReadByV1161);
+      jest.clearAllMocks();
+
+      expect(isDraftVerdictPending(record)).toBe(false);
+      expect(isDraftOnlyModel(record)).toBe(false);
+      expect(modelStore.availableModels.map(m => m.id)).toEqual([record.id]);
+      expect(await runLaunchBackfill()).toEqual([]);
+      await expectLoads(record);
+    },
+  );
+
+  it('holds an assistant-named chat model with MTP layers that v1.24.0 read for one launch read, then loads it', async () => {
+    const model = hfRecord(
+      'unsloth',
+      'Qwen3.5-0.8B-MTP-GGUF',
+      'Qwen3.5-0.8B-assistant-Q4_0.gguf',
+    );
+    await readHeader(model, qwen35_08B);
+    modelStore.models = [asReadByV1240(model)];
+    const record = modelStore.models[0];
+    expect(record.ggufMetadata?.nextn_predict_layers).toBe(1);
+    jest.clearAllMocks();
+
+    expect(isDraftVerdictPending(record)).toBe(true);
+    expect(isDraftOnlyModel(record)).toBe(true);
+    expect(modelStore.availableModels).toEqual([]);
+    await expectNoLoad(record);
+
+    runInAction(() => {
+      modelStore.wasAutoReleased = true;
+      modelStore.lastAutoReleasedModelId = record.id;
+    });
+    await modelStore.checkAndReloadAutoReleasedModel();
+    expect(initLlama).not.toHaveBeenCalled();
+    expect(modelStore.wasAutoReleased).toBe(false);
+    expect(modelStore.lastAutoReleasedModelId).toBeUndefined();
+
+    expect(await runLaunchBackfill()).toEqual([record.id]);
+
+    expect(record.ggufMetadata?.has_trunk).toBe(true);
+    expect(isDraftOnlyModel(record)).toBe(false);
+    expect(modelStore.availableModels.map(m => m.id)).toEqual([record.id]);
+    expect(await runLaunchBackfill()).toEqual([]);
+    await expectLoads(record);
+  });
+});

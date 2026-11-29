@@ -2073,7 +2073,7 @@ class ModelStore {
       // Context length from GGUF
       const context_length = getArchValue('context_length');
 
-      const nextn_predict_layers = getArchValue('nextn_predict_layers');
+      const nextn_predict_layers = getArchValue('nextn_predict_layers', 0);
       const embedding_length_out = getArchValue('embedding_length_out');
       const has_trunk = nextn_predict_layers
         ? await this.readHasTrunk(model, filePath, modelInfo)

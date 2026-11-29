@@ -224,7 +224,7 @@ describe('draft-only detection', () => {
     ).toBe(false);
     expect(
       isDraftOnlyModel({
-        ggufMetadata: dmeta('gemma4'),
+        ggufMetadata: dmeta('gemma4', 0),
         filename: 'mtp-gemma-4-E2B-it-Q8_0.gguf',
       }),
     ).toBe(false);
@@ -316,5 +316,26 @@ describe('draft-only detection for MTP headers', () => {
         }),
       }),
     ).toBe(false);
+  });
+
+  it.each([
+    ['mtp-Qwen3.5-4B-Q4_0.gguf', true, true],
+    ['sub/mtp-Qwen3.5-4B-Q4_0.gguf', true, true],
+    ['mtp-dir/Qwen3.5-4B-Q4_0.gguf', false, false],
+    ['Qwen3.5-4B-Q4_0.gguf', false, false],
+    ['Foo-Assistant-7B-Q4_0.gguf', false, false],
+  ])(
+    'judges a header stored without nextn_predict_layers by the mtp- prefix of %s',
+    (filename, draftOnly, pending) => {
+      const model = {ggufMetadata: meta({architecture: 'qwen35'}), filename};
+      expect(isDraftOnlyModel(model)).toBe(draftOnly);
+      expect(isDraftVerdictPending(model)).toBe(pending);
+    },
+  );
+
+  it('reads the filename rule on the basename of a path', () => {
+    expect(isDraftOnlyFilename('sub/mtp-gemma-4-E2B-it-Q8_0.gguf')).toBe(true);
+    expect(isDraftOnlyFilename('sub/gemma4-assistant-Q8_0.gguf')).toBe(true);
+    expect(isDraftOnlyFilename('mtp-dir/gemma-4-E2B-it-Q4_0.gguf')).toBe(false);
   });
 });

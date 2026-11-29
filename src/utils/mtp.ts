@@ -15,26 +15,38 @@ export const isMTPCapable = (model: {ggufMetadata?: GGUFMetadata}): boolean =>
 export const isDraftOnlyArch = (architecture?: string): boolean =>
   /[-_](assistant|mtp)$/.test((architecture ?? '').toLowerCase());
 
+const basename = (filename?: string): string =>
+  (filename ?? '').toLowerCase().split('/').pop() ?? '';
+
+const hasDraftPrefix = (filename?: string): boolean =>
+  basename(filename).startsWith('mtp-');
+
 // Naming-convention signal for when the header cannot answer yet:
 // ggml-org publishes drafts as `mtp-<target>`; converters use an `assistant`
 // token. Token match only — "openassistant-…" is a chat model, not a draft.
-export const isDraftOnlyFilename = (filename?: string): boolean => {
-  const name = (filename ?? '').toLowerCase().split('/').pop() ?? '';
-  return name.startsWith('mtp-') || /(^|[-_.])assistant([-_.]|$)/.test(name);
-};
+export const isDraftOnlyFilename = (filename?: string): boolean =>
+  hasDraftPrefix(filename) ||
+  /(^|[-_.])assistant([-_.]|$)/.test(basename(filename));
 
 type DraftCheckable = {ggufMetadata?: GGUFMetadata; filename?: string};
 
-// Undefined while the header cannot answer: not read yet, or an MTP header
-// whose trunk is unread.
-const headerDraftVerdict = (meta?: GGUFMetadata): boolean | undefined => {
+// Undefined while the header cannot answer: not read yet, an MTP header whose
+// trunk is unread, or a `mtp-` file read by a build that did not store
+// `nextn_predict_layers`.
+const headerDraftVerdict = ({
+  ggufMetadata: meta,
+  filename,
+}: DraftCheckable): boolean | undefined => {
   if (!meta?.architecture) {
     return undefined;
   }
   if (isDraftOnlyArch(meta.architecture)) {
     return true;
   }
-  const nextn = meta.nextn_predict_layers ?? 0;
+  const nextn = meta.nextn_predict_layers;
+  if (nextn === undefined) {
+    return hasDraftPrefix(filename) ? undefined : false;
+  }
   if (nextn <= 0) {
     return false;
   }
@@ -45,11 +57,11 @@ const headerDraftVerdict = (meta?: GGUFMetadata): boolean | undefined => {
 };
 
 export const isDraftVerdictPending = (model: DraftCheckable): boolean =>
-  headerDraftVerdict(model.ggufMetadata) === undefined;
+  headerDraftVerdict(model) === undefined;
 
 // A filename never overrides what the header proves.
 export const isDraftOnlyModel = (model: DraftCheckable): boolean =>
-  headerDraftVerdict(model.ggufMetadata) ?? isDraftOnlyFilename(model.filename);
+  headerDraftVerdict(model) ?? isDraftOnlyFilename(model.filename);
 
 // Width the native paired assert compares: n_embd_out(draft) == n_embd(target).
 export const nEmbdOut = (meta?: GGUFMetadata): number | undefined =>
