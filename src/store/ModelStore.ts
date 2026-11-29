@@ -48,6 +48,7 @@ import {getRecommendedProjectionModel} from '../utils/multimodalHelpers';
 import {isModelFilePath} from '../utils/pathGuard';
 import {excludeModelsFromBackup} from '../utils/backupExclusion';
 import {isDraftOnlyModel} from '../utils/mtp';
+import {readLocalGGUFTensorNames} from '../utils/ggufHeader';
 import {getOriginalModelName} from '../utils/formatters';
 import {stopQuietly} from '../utils/stopQuietly';
 import type {OnboardingPalModelEntry} from './onboarding/onboardingPals';
@@ -2073,6 +2074,9 @@ class ModelStore {
 
       const nextn_predict_layers = getArchValue('nextn_predict_layers');
       const embedding_length_out = getArchValue('embedding_length_out');
+      const has_trunk = nextn_predict_layers
+        ? await this.readHasTrunk(model, filePath, modelInfo)
+        : undefined;
 
       const metadata = {
         architecture,
@@ -2087,6 +2091,7 @@ class ModelStore {
         context_length,
         nextn_predict_layers,
         embedding_length_out,
+        has_trunk,
       };
 
       const paramCount = parseSizeLabel(
@@ -2101,6 +2106,32 @@ class ModelStore {
       });
     } catch (error) {
       console.warn('[ModelStore] Failed to fetch GGUF metadata:', error);
+    }
+  };
+
+  private readHasTrunk = async (
+    model: Model,
+    filePath: string,
+    modelInfo: object,
+  ): Promise<boolean | undefined> => {
+    const {version, alignment, data_offset} = modelInfo as Record<
+      string,
+      number
+    >;
+    try {
+      const names = await readLocalGGUFTensorNames(filePath, {
+        version,
+        alignment,
+        dataOffset: data_offset,
+      });
+      const hasTrunk = names.some(name => name.startsWith('blk.0.'));
+      console.log(
+        `[ModelStore] tensor names read: ${model.id} tensors=${names.length} has_trunk=${hasTrunk}`,
+      );
+      return hasTrunk;
+    } catch (error) {
+      console.warn(`[ModelStore] tensor names unread: ${model.id}`, error);
+      return undefined;
     }
   };
 

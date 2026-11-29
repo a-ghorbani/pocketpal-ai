@@ -42,7 +42,15 @@ jest.mock('../../services/deviceRules/rules', () => ({
   fetchRules: jest.fn().mockResolvedValue(null),
 }));
 
-type HeaderFixture = typeof mtpQwen35_4B;
+type HeaderFixture = {
+  source: {file: string; bytes: number};
+  modelInfo: Record<string, string | number> & {
+    data_offset: number;
+    'general.architecture': string;
+  };
+  prefix: {offset: number; base64: string};
+  tail: {offset: number; length: number; base64: string};
+};
 
 // Serves the file the way the device would: its real size, and its real
 // bytes for the captured ranges. Any other range was not captured.
@@ -126,7 +134,10 @@ describe('draft-only GGUF after its header is read (real headers)', () => {
 
     await readHeader(model, mtpQwen35_4B);
 
-    expect(model.ggufMetadata).toEqual(persistedDraftRecord.ggufMetadata);
+    expect(model.ggufMetadata).toEqual({
+      ...persistedDraftRecord.ggufMetadata,
+      has_trunk: false,
+    });
   });
 
   it('a draft record persisted after its header was read is draft-only', () => {
@@ -134,6 +145,74 @@ describe('draft-only GGUF after its header is read (real headers)', () => {
 
     expect(record.ggufMetadata?.architecture).toBe('qwen35');
     expect(isDraftOnlyModel(record)).toBe(true);
+  });
+
+  it('reads the trunk from the 24-byte prefix and the tail window only', async () => {
+    const model = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      mtpQwen35_4B.source.file,
+    );
+
+    await readHeader(model, mtpQwen35_4B);
+
+    const path = (RNFS.read as jest.Mock).mock.calls[0][0];
+    expect((RNFS.read as jest.Mock).mock.calls).toEqual([
+      [path, 24, 0, 'base64'],
+      [
+        path,
+        mtpQwen35_4B.tail.length,
+        mtpQwen35_4B.modelInfo.data_offset - mtpQwen35_4B.tail.length,
+        'base64',
+      ],
+    ]);
+  });
+
+  it('reads no tensor names for a header without MTP layers', async () => {
+    const model = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      qwen35_4B.source.file,
+    );
+
+    await readHeader(model, qwen35_4B);
+
+    expect(RNFS.read).not.toHaveBeenCalled();
+    expect(model.ggufMetadata?.has_trunk).toBeUndefined();
+  });
+
+  it.each([
+    ['mtp-Qwen3.5-4B-Q4_0', mtpQwen35_4B],
+    ['mtp-Qwen3.8-Flash-Next-Q4_0', mtpQwen38FlashNext],
+  ])(
+    'the %s draft header under a chat-like file name is draft-only once read',
+    async (_source, header) => {
+      const model = hfRecord(
+        'ggml-org',
+        'Qwen3.5-4B-GGUF',
+        'Qwen3.5-4B-draft-Q4_0.gguf',
+      );
+      expect(isDraftOnlyModel(model)).toBe(false);
+
+      await readHeader(model, header as HeaderFixture);
+
+      expect(model.ggufMetadata?.has_trunk).toBe(false);
+      expect(isDraftOnlyModel(model)).toBe(true);
+    },
+  );
+
+  it('a chat header with embedded MTP layers under an mtp- file name is loadable once read', async () => {
+    const model = hfRecord(
+      'unsloth',
+      'Qwen3.5-0.8B-MTP-GGUF',
+      'mtp-Qwen3.5-0.8B-Q4_0.gguf',
+    );
+    expect(isDraftOnlyModel(model)).toBe(true);
+
+    await readHeader(model, qwen35_08B);
+
+    expect(model.ggufMetadata?.has_trunk).toBe(true);
+    expect(isDraftOnlyModel(model)).toBe(false);
   });
 
   it.each([
