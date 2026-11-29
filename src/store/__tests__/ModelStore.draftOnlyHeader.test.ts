@@ -426,3 +426,32 @@ describe('a tensor-name read that fails (real headers)', () => {
     expect(fetched).toEqual([unread.id, noHeader.id]);
   });
 });
+
+describe('model lists with a downloaded draft-only GGUF (real headers)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (RNFS.exists as jest.Mock).mockResolvedValue(true);
+  });
+
+  it('leaves the draft out of the available models and keeps it on the Models screen', async () => {
+    const draft = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      mtpQwen35_4B.source.file,
+    );
+    const chat = hfRecord(
+      'unsloth',
+      'Qwen3.5-0.8B-MTP-GGUF',
+      qwen35_08B.source.file,
+    );
+    await readHeader(draft, mtpQwen35_4B);
+    await readHeader(chat, qwen35_08B);
+    modelStore.models = [draft, chat];
+
+    expect(modelStore.availableModels.map(m => m.id)).toEqual([chat.id]);
+    expect(modelStore.isModelAvailable(draft.id)).toBe(false);
+    expect(modelStore.displayModels.map(m => m.id)).toEqual(
+      expect.arrayContaining([draft.id, chat.id]),
+    );
+  });
+});

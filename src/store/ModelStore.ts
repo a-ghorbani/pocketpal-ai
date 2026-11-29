@@ -3617,10 +3617,10 @@ class ModelStore {
     const localAvailable = filterProjectionModels(
       this.models.filter(
         model =>
-          // Include models that are either local or downloaded
-          model.isLocal ||
-          model.origin === ModelOrigin.LOCAL ||
-          model.isDownloaded,
+          (model.isLocal ||
+            model.origin === ModelOrigin.LOCAL ||
+            model.isDownloaded) &&
+          !isDraftOnlyModel(model),
       ),
     );
     return [...localAvailable, ...this.remoteModels];
