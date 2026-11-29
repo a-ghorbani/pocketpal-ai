@@ -47,7 +47,7 @@ import {
 import {getRecommendedProjectionModel} from '../utils/multimodalHelpers';
 import {isModelFilePath} from '../utils/pathGuard';
 import {excludeModelsFromBackup} from '../utils/backupExclusion';
-import {isDraftOnlyModel} from '../utils/mtp';
+import {isDraftOnlyModel, isDraftVerdictPending} from '../utils/mtp';
 import {readLocalGGUFTensorNames} from '../utils/ggufHeader';
 import {getOriginalModelName} from '../utils/formatters';
 import {stopQuietly} from '../utils/stopQuietly';
@@ -2374,6 +2374,11 @@ class ModelStore {
       );
     }
 
+    if (isDraftOnlyModel(model)) {
+      this.logDraftOnlyRefusal(model);
+      return null;
+    }
+
     // === Phase 1: Pre-flight checks OUTSIDE mutex ===
 
     // Mark intent immediately - this is the "last-one-wins" tracking
@@ -2388,6 +2393,17 @@ class ModelStore {
     });
 
     try {
+      if (isDraftVerdictPending(model)) {
+        await this.fetchAndPersistGGUFMetadata(model);
+        if (isDraftOnlyModel(model)) {
+          this.logDraftOnlyRefusal(model);
+          if (this.pendingModelId === model.id) {
+            this.pendingModelId = null;
+          }
+          return null;
+        }
+      }
+
       // Resolve multimodal configuration
       const {isMultimodalInit, resolvedMmProjPath, projectionModel} =
         await this.resolveMultimodalConfig(model, mmProjPath);
@@ -2473,6 +2489,10 @@ class ModelStore {
         this.loadingModel = undefined;
       });
     }
+  };
+
+  private logDraftOnlyRefusal = (model: Model) => {
+    console.log(`[ModelStore] initContext refused: draft-only ${model.id}`);
   };
 
   /**

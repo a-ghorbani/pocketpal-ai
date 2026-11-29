@@ -1,5 +1,6 @@
 jest.unmock('../../store');
-import {loadLlamaModelInfo} from 'llama.rn';
+import {initLlama, loadLlamaModelInfo} from 'llama.rn';
+import {runInAction} from 'mobx';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 
 import {createModel} from '../../../jest/fixtures/models';
@@ -230,4 +231,94 @@ describe('draft-only GGUF after its header is read (real headers)', () => {
       expect(isDraftOnlyModel(model)).toBe(false);
     },
   );
+});
+
+describe('loading a draft-only GGUF (real headers)', () => {
+  const activeContext = {
+    release: jest.fn().mockResolvedValue(undefined),
+    isMultimodalEnabled: jest.fn().mockResolvedValue(false),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (RNFS.exists as jest.Mock).mockResolvedValue(true);
+    (initLlama as jest.Mock).mockReset().mockResolvedValue({
+      release: jest.fn().mockResolvedValue(undefined),
+      isMultimodalEnabled: jest.fn().mockResolvedValue(false),
+    });
+    runInAction(() => {
+      modelStore.isContextLoading = false;
+      modelStore.loadingModel = undefined;
+      modelStore.modelLoadError = null;
+      modelStore.context = undefined;
+      modelStore.activeModelId = undefined;
+    });
+  });
+
+  const expectRefused = () => {
+    expect(initLlama).not.toHaveBeenCalled();
+    expect(modelStore.isContextLoading).toBe(false);
+    expect(modelStore.loadingModel).toBeUndefined();
+    expect(modelStore.modelLoadError).toBeNull();
+  };
+
+  it('refuses a draft whose header was read', async () => {
+    const model = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      mtpQwen35_4B.source.file,
+    );
+    await readHeader(model, mtpQwen35_4B);
+
+    await expect(modelStore.initContext(model)).resolves.toBeNull();
+
+    expectRefused();
+  });
+
+  it('refuses the draft record persisted before the trunk was read, without reading it', async () => {
+    const record = JSON.parse(JSON.stringify(persistedDraftRecord)) as Model;
+    modelStore.models = [record];
+
+    await expect(modelStore.initContext(record)).resolves.toBeNull();
+
+    expectRefused();
+    expect(loadLlamaModelInfo).not.toHaveBeenCalled();
+    expect(RNFS.read).not.toHaveBeenCalled();
+  });
+
+  it('reads a draft header under a chat-like file name before refusing it, keeping the active model', async () => {
+    serveFile(mtpQwen35_4B);
+    const model = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      'Qwen3.5-4B-draft-Q4_0.gguf',
+    );
+    modelStore.models = [model];
+    runInAction(() => {
+      modelStore.context = activeContext as any;
+      modelStore.activeModelId = 'chat-model';
+    });
+
+    await expect(modelStore.initContext(model)).resolves.toBeNull();
+
+    expect(model.ggufMetadata?.has_trunk).toBe(false);
+    expectRefused();
+    expect(activeContext.release).not.toHaveBeenCalled();
+    expect(modelStore.activeModelId).toBe('chat-model');
+  });
+
+  it('reads a chat header with embedded MTP layers at load time and loads it', async () => {
+    serveFile(qwen35_08B);
+    const model = hfRecord(
+      'unsloth',
+      'Qwen3.5-0.8B-MTP-GGUF',
+      qwen35_08B.source.file,
+    );
+    modelStore.models = [model];
+
+    await modelStore.initContext(model);
+
+    expect(model.ggufMetadata?.has_trunk).toBe(true);
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
 });
