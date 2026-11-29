@@ -8,8 +8,8 @@ import {Model, ModelOrigin} from '../../utils/types';
 import {modelStore} from '..';
 
 // Each fixture is derived from a real GGUF file, read-only: `modelInfo` is
-// what llama.rn's loadLlamaModelInfo returns for it, `tensorInfo` the
-// verbatim bytes from the tensor-info section start up to data_offset.
+// what llama.rn's loadLlamaModelInfo returns for it, `prefix` its first 24
+// bytes, and `tail` its verbatim bytes in the window that ends at data_offset.
 // Sources (Hugging Face path, SHA-256 of the whole file):
 //   ggml-org/Qwen3.5-4B-GGUF/mtp-Qwen3.5-4B-Q4_0.gguf
 //     ed8be990c89a87df4bfa09201707802fb0a59308ce10cda664a820ee352e71df
@@ -45,21 +45,27 @@ jest.mock('../../services/deviceRules/rules', () => ({
 type HeaderFixture = typeof mtpQwen35_4B;
 
 // Serves the file the way the device would: its real size, and its real
-// bytes for the tensor-info range. Any other range was not captured.
+// bytes for the captured ranges. Any other range was not captured.
 const serveFile = (header: HeaderFixture) => {
-  const bytes = Buffer.from(header.tensorInfo.base64, 'base64');
-  const start = header.tensorInfo.offset;
+  const ranges = [header.prefix, header.tail].map(range => ({
+    start: range.offset,
+    bytes: Buffer.from(range.base64, 'base64'),
+  }));
   (RNFS.stat as jest.Mock).mockResolvedValue({
     size: header.source.bytes,
     isFile: () => true,
   });
   (RNFS.read as jest.Mock).mockImplementation(
     async (_path: string, length: number, position: number) => {
-      if (position < start || position + length > start + bytes.length) {
+      const range = ranges.find(
+        ({start, bytes}) =>
+          position >= start && position + length <= start + bytes.length,
+      );
+      if (!range) {
         throw new Error(`range ${position}+${length} not in the fixture`);
       }
-      return bytes
-        .subarray(position - start, position - start + length)
+      return range.bytes
+        .subarray(position - range.start, position - range.start + length)
         .toString('base64');
     },
   );
