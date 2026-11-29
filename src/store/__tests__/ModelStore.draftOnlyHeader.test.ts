@@ -1,0 +1,125 @@
+jest.unmock('../../store');
+import {loadLlamaModelInfo} from 'llama.rn';
+import * as RNFS from '@dr.pogodin/react-native-fs';
+
+import {createModel} from '../../../jest/fixtures/models';
+import {isDraftOnlyModel} from '../../utils/mtp';
+import {Model, ModelOrigin} from '../../utils/types';
+import {modelStore} from '..';
+
+// Each fixture is derived from a real GGUF file, read-only: `modelInfo` is
+// what llama.rn's loadLlamaModelInfo returns for it, `tensorInfo` the
+// verbatim bytes from the tensor-info section start up to data_offset.
+// Sources (Hugging Face path, SHA-256 of the whole file):
+//   ggml-org/Qwen3.5-4B-GGUF/mtp-Qwen3.5-4B-Q4_0.gguf
+//     ed8be990c89a87df4bfa09201707802fb0a59308ce10cda664a820ee352e71df
+//   ggml-org/Qwen3.8-Flash-Next-GGUF/mtp-Qwen3.8-Flash-Next-Q4_0.gguf
+//     a27ac69780379db307a1aabbd9ab1aaf8e9df935c0609d505629dc60455a22de
+//   unsloth/Qwen3.5-0.8B-MTP-GGUF/Qwen3.5-0.8B-Q4_0.gguf
+//     380a01e92fb3eae00c2da19e41f2fa28eb407a5e458cdfcd43391e57e46f7d20
+//   ggml-org/Qwen3.5-4B-GGUF/Qwen3.5-4B-Q4_K_M.gguf
+//     217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14
+import mtpQwen35_4B from '../../../jest/fixtures/ggufHeaders/mtp-Qwen3.5-4B-Q4_0.json';
+import mtpQwen38FlashNext from '../../../jest/fixtures/ggufHeaders/mtp-Qwen3.8-Flash-Next-Q4_0.json';
+import qwen35_08B from '../../../jest/fixtures/ggufHeaders/Qwen3.5-0.8B-Q4_0.json';
+import qwen35_4B from '../../../jest/fixtures/ggufHeaders/Qwen3.5-4B-Q4_K_M.json';
+
+jest.mock('../../services/downloads', () => ({
+  DownloadCancelledError: class extends Error {},
+  downloadManager: {
+    isDownloading: jest.fn().mockReturnValue(false),
+    startDownload: jest.fn(),
+    cancelDownload: jest.fn(),
+    setCallbacks: jest.fn(),
+    syncWithActiveDownloads: jest.fn().mockResolvedValue(undefined),
+  },
+}));
+jest.mock('../../services/deviceRules/rules', () => ({
+  fetchRules: jest.fn().mockResolvedValue(null),
+}));
+
+type HeaderFixture = typeof mtpQwen35_4B;
+
+// Serves the file the way the device would: its real size, and its real
+// bytes for the tensor-info range. Any other range was not captured.
+const serveFile = (header: HeaderFixture) => {
+  const bytes = Buffer.from(header.tensorInfo.base64, 'base64');
+  const start = header.tensorInfo.offset;
+  (RNFS.stat as jest.Mock).mockResolvedValue({
+    size: header.source.bytes,
+    isFile: () => true,
+  });
+  (RNFS.read as jest.Mock).mockImplementation(
+    async (_path: string, length: number, position: number) => {
+      if (position < start || position + length > start + bytes.length) {
+        throw new Error(`range ${position}+${length} not in the fixture`);
+      }
+      return bytes
+        .subarray(position - start, position - start + length)
+        .toString('base64');
+    },
+  );
+  (loadLlamaModelInfo as jest.Mock).mockResolvedValue(header.modelInfo);
+};
+
+const hfRecord = (author: string, repo: string, filename: string): Model =>
+  createModel({
+    id: `${author}/${repo}/${filename}`,
+    author,
+    repo,
+    name: filename.replace(/\.gguf$/, ''),
+    filename,
+    origin: ModelOrigin.HF,
+    isLocal: false,
+    isDownloaded: true,
+    ggufMetadata: undefined,
+  }) as Model;
+
+const readHeader = async (model: Model, header: HeaderFixture) => {
+  serveFile(header);
+  modelStore.models = [model];
+  await modelStore.fetchAndPersistGGUFMetadata(model);
+  // The header was read: the record now carries the file's own architecture.
+  expect(model.ggufMetadata?.architecture).toBe(
+    header.modelInfo['general.architecture'],
+  );
+};
+
+describe('draft-only GGUF after its header is read (real headers)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (RNFS.exists as jest.Mock).mockResolvedValue(true);
+  });
+
+  it.each([
+    ['ggml-org', 'Qwen3.5-4B-GGUF', mtpQwen35_4B],
+    ['ggml-org', 'Qwen3.8-Flash-Next-GGUF', mtpQwen38FlashNext],
+  ])(
+    '%s/%s draft (target arch, nextn, no trunk) stays draft-only',
+    async (author, repo, header) => {
+      const model = hfRecord(author, repo, header.source.file);
+      expect(isDraftOnlyModel(model)).toBe(true);
+
+      await readHeader(model, header as HeaderFixture);
+
+      expect(model.ggufMetadata?.nextn_predict_layers).toBe(1);
+      expect(isDraftOnlyModel(model)).toBe(true);
+    },
+  );
+
+  it.each([
+    ['unsloth', 'Qwen3.5-0.8B-MTP-GGUF', qwen35_08B.source.file, qwen35_08B],
+    ['ggml-org', 'Qwen3.5-4B-GGUF', qwen35_4B.source.file, qwen35_4B],
+    // A filename never overrides a chat model the header proves.
+    ['ggml-org', 'Qwen3.5-4B-GGUF', 'mtp-Qwen3.5-4B-Q4_K_M.gguf', qwen35_4B],
+  ])(
+    '%s/%s/%s chat model stays loadable',
+    async (author, repo, filename, header) => {
+      const model = hfRecord(author, repo, filename);
+
+      await readHeader(model, header as HeaderFixture);
+
+      expect(isDraftOnlyModel(model)).toBe(false);
+    },
+  );
+});
