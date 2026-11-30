@@ -15,7 +15,7 @@ Any other path returns `404`, and a wrong method returns `405`.
 
 If you set an API key, send it as `Authorization: Bearer <key>`. A missing or wrong key returns `401`.
 
-Web pages can't call the server, with or without a key: it sends no CORS headers. Without a key, a request that carries an `Origin` header is refused with `403`.
+Web pages can't call the server, with or without a key: it sends no CORS headers. If no API key is set, a request that carries an `Origin` header is refused with `403`.
 
 ## Chat completion request
 
@@ -31,7 +31,7 @@ Web pages can't call the server, with or without a key: it sends no CORS headers
 | `response_format` | Passed through to the model. |
 | `chat_template_kwargs.enable_thinking` | JSON `true` or `false` turns reasoning on or off for this request. A string such as `"false"` is ignored. |
 
-Sampling, penalty and thinking fields you leave out use the app's **Chat Generation Settings (Preset)**, not the settings of the chat you have open, so toggling thinking in an open chat does not change what the API does. `max_tokens` and `stop` never come from app settings: left out, they mean 1024 tokens and only the model's own stop words. To control thinking per request, send `chat_template_kwargs`:
+Sampling, penalty and thinking fields you leave out use the app's **Chat Generation Settings (Preset)**, not the settings of the chat you have open, so toggling thinking in an open chat does not change what the API does. `max_tokens` and `stop` don't come from the Preset: left out, they mean 1024 tokens and only the stop words in the model's settings. To control thinking per request, send `chat_template_kwargs`:
 
 ```json
 {
