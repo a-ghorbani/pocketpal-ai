@@ -1,6 +1,6 @@
 # Local API server
 
-PocketPal can serve the loaded model over an OpenAI-compatible HTTP API, so scripts and other apps on your network can use it. This page lists what the server accepts. The code lives in `src/services/localApiServer/`.
+PocketPal can serve the loaded model over an OpenAI-compatible HTTP API. By default only apps on the same device can reach it (`127.0.0.1`); turn on **Allow other devices on the network** to serve other devices too. This page lists what the server accepts. The code lives in `src/services/localApiServer/`.
 
 ## Endpoints
 
@@ -15,7 +15,7 @@ Any other path returns `404`, and a wrong method returns `405`.
 
 If you set an API key, send it as `Authorization: Bearer <key>`. A missing or wrong key returns `401`.
 
-Without an API key, requests that carry an `Origin` header (that is, from a browser) are refused with `403`. Set a key to call the server from a web page.
+Web pages can't call the server, with or without a key: it sends no CORS headers. Without a key, a request that carries an `Origin` header is refused with `403`.
 
 ## Chat completion request
 
@@ -29,9 +29,9 @@ Without an API key, requests that carry an `Origin` header (that is, from a brow
 | `temperature`, `top_p`, `top_k`, `min_p`, `seed` | Sampling. |
 | `frequency_penalty`, `presence_penalty`, `repeat_penalty` | Penalties. |
 | `response_format` | Passed through to the model. |
-| `chat_template_kwargs.enable_thinking` | `true` or `false` turns reasoning on or off for this request. |
+| `chat_template_kwargs.enable_thinking` | JSON `true` or `false` turns reasoning on or off for this request. A string such as `"false"` is ignored. |
 
-Any field you leave out uses the app's **new chat** settings, not the settings of the chat you have open. That includes thinking: toggling thinking off in an open chat does not change what the API does. To control it per request, send `chat_template_kwargs`:
+Sampling, penalty and thinking fields you leave out use the app's **Chat Generation Settings (Preset)**, not the settings of the chat you have open, so toggling thinking in an open chat does not change what the API does. `max_tokens` and `stop` never come from app settings: left out, they mean 1024 tokens and only the model's own stop words. To control thinking per request, send `chat_template_kwargs`:
 
 ```json
 {
@@ -41,7 +41,7 @@ Any field you leave out uses the app's **new chat** settings, not the settings o
 }
 ```
 
-With thinking on, reasoning counts against `max_tokens` and is returned in `reasoning_content`, separate from `content`.
+With thinking on, reasoning counts against `max_tokens` and is returned in `reasoning_content`, separate from `content`. If reasoning uses the whole budget, `finish_reason` is `"length"` and `content` can be empty.
 
 ## Not supported
 
