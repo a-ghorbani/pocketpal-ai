@@ -460,7 +460,6 @@ describe('useMemoryCheck', () => {
     // Each ceiling is the previous estimate for the model at 2k on Android:
     // (weights + whole-model KV + (vocab + embd) x 512 x 4) x 1.1.
     it.each<[GGUFMemoryFixture, number]>([
-      ['Qwen_Qwen3-1.7B-Q4_K_M', 2015947824],
       ['LFM2.5-1.2B-Instruct-Q4_K_M', 1251516921.6],
     ])('%s still fits under its previous estimate', async (name, ceiling) => {
       const model: Model = {

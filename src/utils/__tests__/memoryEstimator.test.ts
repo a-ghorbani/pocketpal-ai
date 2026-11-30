@@ -1,6 +1,7 @@
 import {
   getModelMemoryRequirement,
   parseGGUFMetadata,
+  PRE_PROBE_FIT_MARGIN,
   stateCacheBudgetMb,
   tiedEmbeddingBytes,
 } from '../memoryEstimator';
@@ -16,6 +17,8 @@ describe('memoryEstimator', () => {
     ...createDefaultContextInitParams(),
     state_cache_budget_mb: 0,
   };
+  const estimate = (...args: Parameters<typeof getModelMemoryRequirement>) =>
+    getModelMemoryRequirement(...args) / PRE_PROBE_FIT_MARGIN;
 
   describe('stateCacheBudgetMb', () => {
     it.each([
@@ -245,17 +248,8 @@ describe('memoryEstimator', () => {
         ggufMetadata: draftMetadata,
       } as Model;
 
-      const withoutDraft = getModelMemoryRequirement(
-        model,
-        undefined,
-        contextSettings,
-      );
-      const withDraft = getModelMemoryRequirement(
-        model,
-        undefined,
-        contextSettings,
-        draftModel,
-      );
+      const withoutDraft = estimate(model, undefined, contextSettings);
+      const withDraft = estimate(model, undefined, contextSettings, draftModel);
 
       // Draft KV: target n_ctx × draft cache (f16, 2 bytes), key + value.
       const {n_ctx} = contextSettings;
@@ -296,17 +290,8 @@ describe('memoryEstimator', () => {
       } as Model;
       const draftModel = {size: 400 * 1e6} as Model; // no metadata
 
-      const withoutDraft = getModelMemoryRequirement(
-        model,
-        undefined,
-        contextSettings,
-      );
-      const withDraft = getModelMemoryRequirement(
-        model,
-        undefined,
-        contextSettings,
-        draftModel,
-      );
+      const withoutDraft = estimate(model, undefined, contextSettings);
+      const withDraft = estimate(model, undefined, contextSettings, draftModel);
 
       expect(withDraft).toBeCloseTo(withoutDraft + 400 * 1e6 * 1.1, 0);
     });
@@ -348,19 +333,21 @@ describe('memoryEstimator', () => {
 
     it('adds the full budget, outside the runtime overhead, for an SWA model', () => {
       const model = swaModel(512);
-      const base = getModelMemoryRequirement(model, undefined, withBudget(0));
+      const base = estimate(model, undefined, withBudget(0));
 
-      expect(getModelMemoryRequirement(model, undefined, withBudget(64))).toBe(
+      expect(estimate(model, undefined, withBudget(64))).toBeCloseTo(
         base + 64 * MiB,
+        0,
       );
     });
 
     it('adds the full budget for a model that will self-disable natively', () => {
       const model = swaModel(4096);
-      const base = getModelMemoryRequirement(model, undefined, withBudget(0));
+      const base = estimate(model, undefined, withBudget(0));
 
-      expect(getModelMemoryRequirement(model, undefined, withBudget(160))).toBe(
+      expect(estimate(model, undefined, withBudget(160))).toBeCloseTo(
         base + 160 * MiB,
+        0,
       );
     });
 
@@ -390,21 +377,11 @@ describe('memoryEstimator', () => {
         size: 400 * 1e6,
         ggufMetadata: swaModel(512).ggufMetadata,
       } as Model;
-      const base = getModelMemoryRequirement(
-        model,
-        projectionModel,
-        withBudget(0),
-        draftModel,
-      );
+      const base = estimate(model, projectionModel, withBudget(0), draftModel);
 
       expect(
-        getModelMemoryRequirement(
-          model,
-          projectionModel,
-          withBudget(64),
-          draftModel,
-        ),
-      ).toBe(base + 64 * MiB);
+        estimate(model, projectionModel, withBudget(64), draftModel),
+      ).toBeCloseTo(base + 64 * MiB, 0);
     });
   });
 
@@ -727,19 +704,11 @@ describe('memoryEstimator', () => {
 
     it('adds the copy on Android and nothing on iOS', () => {
       setOS('android');
-      const android = getModelMemoryRequirement(
-        withCopy(copy),
-        undefined,
-        at2k,
-      );
-      const androidWithout = getModelMemoryRequirement(
-        withCopy(0),
-        undefined,
-        at2k,
-      );
+      const android = estimate(withCopy(copy), undefined, at2k);
+      const androidWithout = estimate(withCopy(0), undefined, at2k);
       setOS('ios');
 
-      expect(android - androidWithout).toBe(copy);
+      expect(android - androidWithout).toBeCloseTo(copy, 0);
       expect(getModelMemoryRequirement(withCopy(copy), undefined, at2k)).toBe(
         getModelMemoryRequirement(withCopy(0), undefined, at2k),
       );
@@ -772,8 +741,8 @@ describe('memoryEstimator', () => {
         setOS('android');
 
         expect(
-          getModelMemoryRequirement(withCopy(stored), undefined, at2k) -
-            getModelMemoryRequirement(withCopy(0), undefined, at2k),
+          estimate(withCopy(stored), undefined, at2k) -
+            estimate(withCopy(0), undefined, at2k),
         ).toBeCloseTo(262208 * 2560 * (34 / 32), 0);
       },
     );
@@ -783,8 +752,8 @@ describe('memoryEstimator', () => {
       const small = {...withCopy(undefined), size: 100 * MiB};
 
       expect(
-        getModelMemoryRequirement(small, undefined, at2k) -
-          getModelMemoryRequirement(
+        estimate(small, undefined, at2k) -
+          estimate(
             {
               ...small,
               ggufMetadata: {...small.ggufMetadata!, tied_embd_bytes: 0},
@@ -792,7 +761,7 @@ describe('memoryEstimator', () => {
             undefined,
             at2k,
           ),
-      ).toBe(100 * MiB);
+      ).toBeCloseTo(100 * MiB, 0);
     });
   });
 
@@ -836,11 +805,11 @@ describe('memoryEstimator', () => {
     it('counts one logits row per vocabulary token, not a row per ubatch slot', () => {
       setOS('android');
       const perToken =
-        getModelMemoryRequirement(dense(200000), undefined, at('on')) -
-        getModelMemoryRequirement(dense(100000), undefined, at('on'));
+        estimate(dense(200000), undefined, at('on')) -
+        estimate(dense(100000), undefined, at('on'));
 
       // Compute adds 4 B per token; the overhead 384 B.
-      expect(perToken).toBe(100000 * (4 + 384));
+      expect(perToken).toBeCloseTo(100000 * (4 + 384), 0);
     });
 
     it('adds the attention matrix on top of the logits row instead of taking the larger', () => {
@@ -849,18 +818,18 @@ describe('memoryEstimator', () => {
       const maskDifference = 2048 * UB * (4 - 2);
 
       expect(
-        getModelMemoryRequirement(dense(151936), undefined, at('off')) -
-          getModelMemoryRequirement(dense(151936), undefined, at('on')),
-      ).toBe(attentionMatrix + maskDifference);
+        estimate(dense(151936), undefined, at('off')) -
+          estimate(dense(151936), undefined, at('on')),
+      ).toBeCloseTo(attentionMatrix + maskDifference, 0);
     });
 
     it('keeps the reserved logits rows on iOS', () => {
       setOS('ios');
       const perToken =
-        getModelMemoryRequirement(dense(200000), undefined, at('on')) -
-        getModelMemoryRequirement(dense(100000), undefined, at('on'));
+        estimate(dense(200000), undefined, at('on')) -
+        estimate(dense(100000), undefined, at('on'));
 
-      expect(perToken).toBe(100000 * (UB * 4 + 384));
+      expect(perToken).toBeCloseTo(100000 * (UB * 4 + 384), 0);
     });
   });
 
@@ -900,7 +869,7 @@ describe('memoryEstimator', () => {
       s: ReturnType<typeof settings>,
       modelSize = size,
     ) =>
-      getModelMemoryRequirement(
+      estimate(
         {
           ...baseModel,
           size: modelSize,
@@ -935,8 +904,9 @@ describe('memoryEstimator', () => {
       });
       const at2k = settings(2048, 'on');
 
-      expect(need(lfm2({'lfm2.shortconv.l_cache': '3'}), at2k)).toBe(
+      expect(need(lfm2({'lfm2.shortconv.l_cache': '3'}), at2k)).toBeCloseTo(
         need(lfm2(), at2k) + 3 * 1024 * (3 - 1) * 4,
+        0,
       );
     });
 
@@ -962,8 +932,9 @@ describe('memoryEstimator', () => {
       const at2k = settings(2048, 'on');
 
       // Interval 4 over 8 layers leaves 6 recurrent layers.
-      expect(need(qwen35(ssm), at2k)).toBe(
+      expect(need(qwen35(ssm), at2k)).toBeCloseTo(
         need(qwen35(), at2k) + 6 * perLayer * 4,
+        0,
       );
     });
 
@@ -994,9 +965,9 @@ describe('memoryEstimator', () => {
     it('counts the feed-forward graph term as 2 x n_ff x ubatch f32', () => {
       const at2k = settings(2048, 'on');
 
-      expect(need(dense({'llama.feed_forward_length': '5120'}), at2k)).toBe(
-        need(dense(), at2k) + 2 * 1024 * UB * 4,
-      );
+      expect(
+        need(dense({'llama.feed_forward_length': '5120'}), at2k),
+      ).toBeCloseTo(need(dense(), at2k) + 2 * 1024 * UB * 4, 0);
     });
 
     it('counts the mask at 4 B per cell with the attention matrix and 2 B without', () => {
@@ -1004,7 +975,7 @@ describe('memoryEstimator', () => {
       expect(
         need(dense(), settings(2048, 'off')) -
           need(dense(), settings(2048, 'on')),
-      ).toBe(2048 * UB * (4 - 2));
+      ).toBeCloseTo(2048 * UB * (4 - 2), 0);
     });
 
     it('counts both global and sliding-window cells in the mask', () => {
@@ -1026,7 +997,7 @@ describe('memoryEstimator', () => {
       expect(
         need(allSwa, settings(16384, 'off')) -
           need(allSwa, settings(16384, 'on')),
-      ).toBe((globalCells + swaCells) * UB * (4 - 2));
+      ).toBeCloseTo((globalCells + swaCells) * UB * (4 - 2), 0);
     });
 
     it('treats a sliding-window period of 0 as every layer sliding', () => {
@@ -1076,7 +1047,10 @@ describe('memoryEstimator', () => {
             }),
             at16k,
           ),
-      ).toBe(swaLayers * swaCells * ((512 - 256) * 2 + (512 - 256) * 2));
+      ).toBeCloseTo(
+        swaLayers * swaCells * ((512 - 256) * 2 + (512 - 256) * 2),
+        0,
+      );
     });
 
     it('leaves the nextn prediction layers out of the KV cache', () => {
@@ -1097,10 +1071,16 @@ describe('memoryEstimator', () => {
       const modelSize = 1e6;
 
       expect(
-        need(
-          dense({'tokenizer.ggml.tokens.length': 1000}),
+        getModelMemoryRequirement(
+          {
+            ...baseModel,
+            size: modelSize,
+            ggufMetadata: parseGGUFMetadata(
+              dense({'tokenizer.ggml.tokens.length': 1000}),
+            ),
+          } as Model,
+          undefined,
           settings(2048, 'off', {n_ubatch: -512}),
-          modelSize,
         ),
       ).toBe(modelSize * 1.2);
     });
@@ -1160,8 +1140,8 @@ describe('memoryEstimator', () => {
       const off = {...quantizedDraft, flash_attn_type: 'off'} as const;
 
       expect(
-        getModelMemoryRequirement(target, undefined, off, draft) -
-          getModelMemoryRequirement(target, undefined, off),
+        estimate(target, undefined, off, draft) -
+          estimate(target, undefined, off),
       ).toBeCloseTo((draft.size + draftKv(1.0625, 2)) * 1.1, 0);
     });
 
@@ -1169,8 +1149,8 @@ describe('memoryEstimator', () => {
       const on = {...quantizedDraft, flash_attn_type: 'on'} as const;
 
       expect(
-        getModelMemoryRequirement(target, undefined, on, draft) -
-          getModelMemoryRequirement(target, undefined, on),
+        estimate(target, undefined, on, draft) -
+          estimate(target, undefined, on),
       ).toBeCloseTo((draft.size + draftKv(1.0625, 1.0625)) * 1.1, 0);
     });
   });

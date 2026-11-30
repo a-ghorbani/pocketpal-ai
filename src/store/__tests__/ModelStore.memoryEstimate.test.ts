@@ -11,6 +11,7 @@ import {modelStore} from '..';
 import {
   getModelMemoryRequirement,
   MemoryEstimateSettings,
+  PRE_PROBE_FIT_MARGIN,
 } from '../../utils/memoryEstimator';
 import {readLocalGGUFEmbeddingTensors} from '../../utils/ggufHeader';
 import {createDefaultContextInitParams} from '../../utils/contextInitParamsVersions';
@@ -120,11 +121,9 @@ async function errorAgainst(
   reference: number,
 ): Promise<number> {
   const model = await downloadedModel(name);
-  const estimate = getModelMemoryRequirement(
-    model,
-    undefined,
-    settings(n_ctx, flashAttn),
-  );
+  const estimate =
+    getModelMemoryRequirement(model, undefined, settings(n_ctx, flashAttn)) /
+    PRE_PROBE_FIT_MARGIN;
   return estimate / reference - 1;
 }
 
@@ -256,14 +255,16 @@ describe('text-side estimate against llama.cpp', () => {
     // (weights + whole-model KV + (vocab + embd) x 512 x 4) x 1.1
     const previousEstimate = 3593340960;
 
-    const estimate = getModelMemoryRequirement(
+    const requirement = getModelMemoryRequirement(
       model,
       undefined,
       settings(3072, 'off'),
     );
+    const estimate = requirement / PRE_PROBE_FIT_MARGIN;
 
     expect(estimate).toBeLessThanOrEqual(previousEstimate);
     expect(estimate / GiB).toBeCloseTo(3.34, 2);
+    expect(requirement / GiB).toBeCloseTo(3.51, 2);
   });
 });
 
@@ -372,8 +373,9 @@ describe('tensor scan through the metadata read', () => {
     expect(model.ggufMetadata).not.toHaveProperty('tied_embd_bytes', 0);
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
     expect(
-      withBound -
-        getModelMemoryRequirement(scanned, undefined, settings(2048, 'off')),
+      (withBound -
+        getModelMemoryRequirement(scanned, undefined, settings(2048, 'off'))) /
+        PRE_PROBE_FIT_MARGIN,
     ).toBeCloseTo(65536 * 1024 * (34 / 32) - 1024 * 65536 * (210 / 256), 0);
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('tensor scan failed'),

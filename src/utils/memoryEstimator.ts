@@ -23,6 +23,7 @@ const F32_BYTES = 4;
 // Process memory above llama.cpp's buffers at load: measured 170-451 B per
 // vocabulary token across 12 GGUFs, the same at every context size.
 const NON_BUFFER_BYTES_PER_VOCAB_TOKEN = 384;
+export const PRE_PROBE_FIT_MARGIN = 1.05;
 const PROJECTOR_AND_DRAFT_OVERHEAD = 1.1;
 const Q8_0_BYTES_PER_WEIGHT = 34 / 32;
 const MAX_SAFE_BYTES = 2 ** 53;
@@ -592,7 +593,7 @@ export function getModelMemoryRequirement(
       draftModel,
     );
     if (Number.isFinite(need) && need >= model.size) {
-      return need;
+      return need * PRE_PROBE_FIT_MARGIN;
     }
   }
 
