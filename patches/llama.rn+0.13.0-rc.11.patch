@@ -1036,10 +1036,29 @@ index 0a07a76..64595da 100644
      NSString * path_resource = [[NSProcessInfo processInfo].environment objectForKey:@"GGML_METAL_PATH_RESOURCES"];
      if (path_resource) {
 diff --git a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-opencl/ggml-opencl.cpp b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-opencl/ggml-opencl.cpp
-index e0b4164..18b0e5c 100644
+index e0b4164..ab1469d 100644
 --- a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-opencl/ggml-opencl.cpp
 +++ b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-opencl/ggml-opencl.cpp
-@@ -5074,7 +5074,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+@@ -1938,6 +1938,18 @@ static std::string ggml_opencl_make_compile_opts(const ggml_backend_opencl_conte
+     return compile_opts;
+ }
+ 
++static bool ggml_opencl_compiler_accepts(cl_context ctx, cl_device_id dev, const std::string & compile_opts) {
++    const char * src = "kernel void k(global int * a) { a[0] = 0; }";
++    cl_int err;
++    cl_program p = clCreateProgramWithSource(ctx, 1, &src, NULL, &err);
++    if (err != CL_SUCCESS) {
++        return false;
++    }
++    err = clBuildProgram(p, 1, &dev, compile_opts.c_str(), NULL, NULL);
++    clReleaseProgram(p);
++    return err == CL_SUCCESS;
++}
++
+ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+     if (backend_ctx->kernels_loaded) {
+         return;
+@@ -5074,7 +5086,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
      }
  
      // gemm_noshuffle_q3_k_q8_1_dp4a
@@ -1048,7 +1067,7 @@ index e0b4164..18b0e5c 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_q3_k_q8_1_dp4a.cl.h"
-@@ -5092,7 +5092,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+@@ -5092,7 +5104,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
      }
  
      // gemm_noshuffle_q2_0_q8_1_dp4a
@@ -1057,7 +1076,7 @@ index e0b4164..18b0e5c 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_q2_0_q8_1_dp4a.cl.h"
-@@ -5110,7 +5110,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+@@ -5110,7 +5122,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
      }
  
      // gemm_noshuffle_iq4_xs_q8_1_dp4a
@@ -1066,7 +1085,7 @@ index e0b4164..18b0e5c 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq4_xs_q8_1_dp4a.cl.h"
-@@ -5232,7 +5232,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+@@ -5232,7 +5244,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
      }
  
      // gemm_noshuffle_iq1_s_q8_1_dp4a
@@ -1075,7 +1094,7 @@ index e0b4164..18b0e5c 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq1_s_q8_1_dp4a.cl.h"
-@@ -5319,7 +5319,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+@@ -5319,7 +5331,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
      }
  
      // gemm_noshuffle_iq1_m_q8_1_dp4a
@@ -1084,7 +1103,7 @@ index e0b4164..18b0e5c 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq1_m_q8_1_dp4a.cl.h"
-@@ -5387,7 +5387,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+@@ -5387,7 +5399,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
      }
  
      // gemm_noshuffle_iq3_s_q8_1_dp4a
@@ -1093,7 +1112,7 @@ index e0b4164..18b0e5c 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq3_s_q8_1_dp4a.cl.h"
-@@ -5474,7 +5474,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+@@ -5474,7 +5486,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
      }
  
      // gemm_noshuffle_iq3_xxs_q8_1_dp4a
@@ -1102,7 +1121,7 @@ index e0b4164..18b0e5c 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq3_xxs_q8_1_dp4a.cl.h"
-@@ -5561,7 +5561,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+@@ -5561,7 +5573,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
      }
  
      // gemm_noshuffle_iq2_s_q8_1_dp4a
@@ -1111,7 +1130,7 @@ index e0b4164..18b0e5c 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq2_s_q8_1_dp4a.cl.h"
-@@ -5579,7 +5579,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+@@ -5579,7 +5591,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
      }
  
      // gemm_noshuffle_iq2_xs_q8_1_dp4a
@@ -1120,7 +1139,7 @@ index e0b4164..18b0e5c 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq2_xs_q8_1_dp4a.cl.h"
-@@ -5597,7 +5597,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
+@@ -5597,7 +5609,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx) {
      }
  
      // gemm_noshuffle_iq2_xxs_q8_1_dp4a
@@ -1129,3 +1148,36 @@ index e0b4164..18b0e5c 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq2_xxs_q8_1_dp4a.cl.h"
+@@ -8947,12 +8959,7 @@ static void ggml_opencl_print_backend_info(ggml_backend_opencl_device_context *
+ #endif // GGML_OPENCL_USE_ADRENO_KERNELS
+ 
+     if (backend_ctx->adreno_use_large_buffer) {
+-        if (!backend_ctx->adreno_has_large_buffer) {
+-            GGML_LOG_INFO("ggml_opencl: Adreno large buffer requested but not supported by driver, will use regular buffer\n");
+-            backend_ctx->adreno_use_large_buffer = false;
+-        } else {
+-            GGML_LOG_INFO("ggml_opencl: Adreno large buffer enabled\n");
+-        }
++        GGML_LOG_INFO("ggml_opencl: Adreno large buffer enabled\n");
+     }
+ 
+     if (dev_ctx->opfilter) {
+@@ -9175,8 +9182,18 @@ static ggml_backend_opencl_context * ggml_cl_init(ggml_backend_dev_t dev) {
+ #endif
+ 
+     // determine whether to use large buffer for Adreno
++    // decided before kernel_compile_opts is built, since a kernel build failure is fatal
+     backend_ctx->adreno_use_large_buffer = getenv("GGML_OPENCL_ADRENO_USE_LARGE_BUFFER") != nullptr &&
+                                            backend_ctx->gpu_family == GPU_FAMILY::ADRENO;
++    if (backend_ctx->adreno_use_large_buffer) {
++        if (!backend_ctx->adreno_has_large_buffer) {
++            GGML_LOG_INFO("ggml_opencl: Adreno large buffer requested but not supported by driver, will use regular buffer\n");
++            backend_ctx->adreno_use_large_buffer = false;
++        } else if (!ggml_opencl_compiler_accepts(dev_ctx->context, device, ggml_opencl_make_compile_opts(backend_ctx.get()))) {
++            GGML_LOG_INFO("ggml_opencl: Adreno large buffer requested but the compiler rejects -qcom-enable-large-buffer, will use regular buffer\n");
++            backend_ctx->adreno_use_large_buffer = false;
++        }
++    }
+ 
+     backend_ctx->kernel_compile_opts = ggml_opencl_make_compile_opts(backend_ctx.get());
+     CL_CHECK(clGetDeviceInfo(device, CL_DEVICE_MAX_COMPUTE_UNITS,
