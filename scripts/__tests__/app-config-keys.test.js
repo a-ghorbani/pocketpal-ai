@@ -89,3 +89,48 @@ describe('app config keys', () => {
     expect(reads).toEqual([]);
   });
 });
+
+describe('app config imports in a production bundle', () => {
+  const babel = require('@babel/core');
+  const saved = {};
+  const shellEnv = {
+    BABEL_ENV: 'production',
+    SUPABASE_URL: 'https://public.example',
+    MATCH_PASSWORD: 'canary-not-a-secret',
+  };
+
+  beforeAll(() => {
+    for (const [key, value] of Object.entries(shellEnv)) {
+      saved[key] = process.env[key];
+      process.env[key] = value;
+    }
+  });
+
+  afterAll(() => {
+    for (const key of Object.keys(shellEnv)) {
+      if (saved[key] === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = saved[key];
+      }
+    }
+  });
+
+  const bundle = code =>
+    babel.transformSync(code, {
+      configFile: path.join(ROOT, 'babel.config.js'),
+      filename: path.join(ROOT, 'src', 'probe.js'),
+    }).code;
+
+  it('inlines an allowlisted name', () => {
+    expect(
+      bundle("import {SUPABASE_URL} from '@env'; f(SUPABASE_URL);"),
+    ).toMatch('f("https://public.example");');
+  });
+
+  it('fails the bundle on a name outside the allowlist', () => {
+    expect(() =>
+      bundle("import {MATCH_PASSWORD} from '@env'; f(MATCH_PASSWORD);"),
+    ).toThrow('"MATCH_PASSWORD" was not present in allowlist');
+  });
+});
