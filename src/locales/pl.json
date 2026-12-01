@@ -263,7 +263,7 @@
       "notOnWifi": "Brak połączenia z Wi-Fi, więc adres URL w sieci lokalnej nie jest wyświetlany.",
       "apiKey": "Klucz API",
       "apiKeySet": "Żądania muszą zawierać ten klucz",
-      "apiKeyNotSet": "Bez klucza: z serwera może korzystać każda aplikacja, która może się z nim połączyć — z wyjątkiem stron w przeglądarce.",
+      "apiKeyNotSet": "Bez klucza: z serwera może korzystać każda aplikacja, która może się z nim połączyć.",
       "setApiKey": "Ustaw klucz",
       "clearApiKey": "Wyczyść klucz",
       "apiKeyPlaceholder": "Wprowadź klucz API",

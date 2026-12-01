@@ -1339,7 +1339,7 @@
       "notOnWifi": "目前未連上 Wi-Fi，因此不會顯示區域網路的網址。",
       "apiKey": "API 金鑰",
       "apiKeySet": "請求必須附上這組金鑰",
-      "apiKeyNotSet": "未設定金鑰：除了瀏覽器頁面以外，任何連得上此伺服器的應用程式都能使用它。",
+      "apiKeyNotSet": "未設定金鑰：任何連得上此伺服器的應用程式都能使用它。",
       "setApiKey": "設定金鑰",
       "clearApiKey": "清除金鑰",
       "apiKeyPlaceholder": "輸入 API 金鑰",

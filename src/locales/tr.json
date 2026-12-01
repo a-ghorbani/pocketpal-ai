@@ -263,7 +263,7 @@
       "notOnWifi": "Wi-Fi'ye bağlı değil, bu yüzden ağ URL'si gösterilmiyor.",
       "apiKey": "API anahtarı",
       "apiKeySet": "İsteklerin bu anahtarı göndermesi gerekir",
-      "apiKeyNotSet": "Anahtar yok: tarayıcı sayfaları dışında, sunucuya ulaşabilen her uygulama onu kullanabilir.",
+      "apiKeyNotSet": "Anahtar yok: sunucuya ulaşabilen her uygulama onu kullanabilir.",
       "setApiKey": "Anahtarı ayarla",
       "clearApiKey": "Anahtarı temizle",
       "apiKeyPlaceholder": "Bir API anahtarı girin",

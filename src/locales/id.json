@@ -263,7 +263,7 @@
       "notOnWifi": "Tidak terhubung ke Wi-Fi, jadi URL jaringan tidak ditampilkan.",
       "apiKey": "Kunci API",
       "apiKeySet": "Permintaan harus menyertakan kunci ini",
-      "apiKeyNotSet": "Tanpa kunci: aplikasi apa pun yang bisa menjangkau server ini dapat memakainya, kecuali halaman web di browser.",
+      "apiKeyNotSet": "Tanpa kunci: aplikasi apa pun yang bisa menjangkau server ini dapat memakainya.",
       "setApiKey": "Atur kunci",
       "clearApiKey": "Hapus kunci",
       "apiKeyPlaceholder": "Masukkan kunci API",
