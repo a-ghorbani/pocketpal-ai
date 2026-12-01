@@ -172,9 +172,43 @@ describe('handleConnection', () => {
     await flush();
 
     expect(socket.output).toMatch(/^HTTP\/1\.1 411 /);
+    expect(corsLines(socket.output)).toEqual([
+      'Access-Control-Allow-Origin: *',
+    ]);
     expect(serveChat).not.toHaveBeenCalled();
     expect(socket.ended).toBe(true);
   });
+
+  it.each([
+    ['a browser', {origin: 'https://app.example'}],
+    ['curl', {}],
+  ])(
+    'answers 413 to %s readable cross-origin, body as before',
+    async (_label, extra) => {
+      const socket = connect(makeContext('secret'));
+      socket.receive(
+        'POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\n' +
+          Object.entries(extra)
+            .map(([name, value]) => `${name}: ${value}\r\n`)
+            .join('') +
+          'Content-Length: 2097152\r\n\r\n',
+      );
+      await flush();
+
+      expect(socket.output).toMatch(/^HTTP\/1\.1 413 /);
+      expect(corsLines(socket.output)).toEqual([
+        'Access-Control-Allow-Origin: *',
+      ]);
+      expect(JSON.parse(socket.output.split('\r\n\r\n')[1])).toEqual({
+        error: {
+          message: 'Request too large',
+          type: 'invalid_request_error',
+          code: 'bad_request',
+        },
+      });
+      expect(serveChat).not.toHaveBeenCalled();
+    },
+  );
 
   it('destroys connections over the cap without an answer', () => {
     const ctx = makeContext();
@@ -199,6 +233,7 @@ describe('handleConnection', () => {
     await flush();
 
     expect(socket.output).toMatch(/^HTTP\/1\.1 408 /);
+    expect(socket.output).toContain(ALLOW_ANY_ORIGIN);
     expect(socket.ended).toBe(true);
   });
 
@@ -613,6 +648,156 @@ describe('routing', () => {
         expect(serveChat).not.toHaveBeenCalled();
       },
     );
+  });
+
+  describe('clients without Origin', () => {
+    it.each([
+      ['curl, no key', 'CURL_MODELS', undefined, 200],
+      ['curl, key set, no Bearer', 'CURL_MODELS', 'secret', 401],
+      ['a same-origin GET, no key', 'SAME_ORIGIN_MODELS', undefined, 200],
+    ] as const)(
+      'answers %s with no Access-Control-* header',
+      async (_label, name, apiKey, expected) => {
+        const {status, text} = await send(captured[name], makeContext(apiKey));
+        expect(status).toBe(expected);
+        expect(corsLines(text)).toEqual([]);
+      },
+    );
+
+    it.each([
+      [undefined, 405],
+      ['secret', 401],
+    ])(
+      'answers OPTIONS with Access-Control-Request-Method but no Origin by route (key %s)',
+      async (apiKey, expected) => {
+        const {status, text} = await send(
+          raw({
+            method: 'OPTIONS',
+            body: '',
+            headers: {
+              host: 'localhost',
+              'access-control-request-method': 'POST',
+            },
+          }),
+          makeContext(apiKey),
+        );
+        expect(status).toBe(expected);
+        expect(corsLines(text)).toEqual([]);
+      },
+    );
+  });
+
+  describe('browser edge cases', () => {
+    const preflight = (
+      headers: Record<string, string>,
+      method = 'OPTIONS',
+      body = '',
+    ) =>
+      raw({
+        method,
+        path: '/v1/chat/completions',
+        body,
+        headers: {host: 'localhost', ...headers},
+      });
+
+    const hostile: [string, string][] = [
+      [
+        'Origin null, ACRM PUT',
+        preflight({origin: 'null', 'access-control-request-method': 'PUT'}),
+      ],
+      [
+        'a 10 KiB Origin',
+        preflight({
+          origin: `https://${'a'.repeat(10 * 1024)}.example`,
+          'access-control-request-method': 'POST',
+        }),
+      ],
+      [
+        'non-ASCII values',
+        preflight({
+          origin: 'https://exämple.test',
+          'access-control-request-method': 'PÖST',
+          'access-control-request-headers': 'x-ünïcode',
+        }),
+      ],
+      [
+        'odd values',
+        preflight({
+          origin: '<script>alert(1)</script>',
+          'access-control-request-method': 'GET, DELETE',
+          'access-control-request-headers': 'set-cookie: a=b, *, x-evil',
+        }),
+      ],
+      [
+        'repeated headers',
+        'OPTIONS /v1/models HTTP/1.1\r\nHost: localhost\r\n' +
+          'Origin: https://a.example\r\nOrigin: https://b.example\r\n' +
+          'Access-Control-Request-Method: GET\r\n' +
+          'Access-Control-Request-Method: POST\r\n' +
+          'Access-Control-Request-Headers: authorization\r\n' +
+          'Access-Control-Request-Headers: x-two\r\n\r\n',
+      ],
+      [
+        'an empty Origin',
+        preflight({origin: '', 'access-control-request-method': 'POST'}),
+      ],
+      [
+        'a body',
+        preflight(
+          {
+            origin: 'https://app.example',
+            'access-control-request-method': 'POST',
+          },
+          'OPTIONS',
+          '{"messages":[]}',
+        ),
+      ],
+    ];
+
+    it.each(
+      hostile.flatMap(([label, request]) => [
+        [label, 'no key', request, undefined],
+        [label, 'key set', request, 'secret'],
+      ]),
+    )(
+      'answers a preflight with %s (%s) with the fixed bytes',
+      async (_label, _keyState, request, apiKey) => {
+        const ctx = makeContext(apiKey);
+        const {text} = await send(request as string, ctx);
+        expect(text).toBe(PREFLIGHT_RESPONSE);
+        expect(ctx.admit).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['no key', undefined, {}, 403],
+      ['key set, no Bearer', 'secret', {}, 401],
+      ['key set, Bearer', 'secret', {authorization: 'Bearer secret'}, 405],
+    ] as const)(
+      'answers OPTIONS with Origin but no Access-Control-Request-Method (%s) readable',
+      async (_label, apiKey, extra, expected) => {
+        const {status, text} = await send(
+          preflight({origin: 'https://app.example', ...extra}),
+          makeContext(apiKey),
+        );
+        expect(status).toBe(expected);
+        expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
+        expect(serveChat).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses an empty Origin without a key, even with a body that is not UTF-8', async () => {
+      const socket = connect(makeContext());
+      socket.receive(
+        'POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\n' +
+          'Origin: \r\nContent-Length: 2\r\n\r\n',
+      );
+      socket.receive(new Uint8Array([0xff, 0xfe]));
+      await flush();
+      expect(socket.output).toMatch(/^HTTP\/1\.1 403 /);
+      expect(socket.output).toContain('"code":"forbidden_origin"');
+      expect(serveChat).not.toHaveBeenCalled();
+    });
   });
 
   it('answers 400 bad_request for an authorized body that is not UTF-8', async () => {

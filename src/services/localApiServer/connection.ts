@@ -266,6 +266,7 @@ export function handleConnection(
   const answerReadError = (status: number) => {
     settled = true;
     clearTimeout(deadline);
+    crossOrigin = true;
     writeError(channel, status, readError(status));
     channel.end();
   };
