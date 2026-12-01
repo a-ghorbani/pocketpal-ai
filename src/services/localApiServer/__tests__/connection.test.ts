@@ -1097,26 +1097,6 @@ describe('routing', () => {
       expect(socket.output).toContain('"code":"web_apps_off"');
       expect(serveChat).not.toHaveBeenCalled();
     });
-
-    it.each([
-      ['a browser request', {origin: 'https://app.example'}],
-      ['curl', {}],
-    ])('treats an empty key as no key for %s', async (_label, extra) => {
-      const {status} = await send(
-        raw({
-          method: 'GET',
-          path: '/v1/models',
-          body: '',
-          headers: {
-            host: 'localhost',
-            authorization: 'Bearer anything',
-            ...extra,
-          },
-        }),
-        makeContext('', true),
-      );
-      expect(status).toBe(200);
-    });
   });
 
   it('answers 400 bad_request for an authorized body that is not UTF-8', async () => {

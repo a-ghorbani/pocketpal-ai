@@ -131,11 +131,8 @@ async function route(
     );
     return;
   }
-  const apiKey = ctx.getApiKey() || undefined;
-  if (
-    apiKey !== undefined &&
-    !isAuthorized(request.headers.authorization, apiKey)
-  ) {
+  const apiKey = ctx.getApiKey();
+  if (apiKey && !isAuthorized(request.headers.authorization, apiKey)) {
     writeError(channel, 401, {
       message: 'Missing or wrong API key',
       type: 'authentication_error',
