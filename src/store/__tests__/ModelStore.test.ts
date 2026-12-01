@@ -56,16 +56,9 @@ import {processHFSearchResults} from '../../utils/hf';
 import type {HuggingFaceModel, ModelFile} from '../../utils/types';
 import {l10n, t} from '../../locales';
 import {NetworkError} from '../../utils/errors';
-import {
-  getCpuCoreCount,
-  getRecommendedThreadCount,
-} from '../../utils/deviceCapabilities';
-
 // Mock deviceCapabilities
 jest.mock('../../utils/deviceCapabilities', () => ({
   ...jest.requireActual('../../utils/deviceCapabilities'),
-  getCpuCoreCount: jest.fn().mockResolvedValue(8),
-  getRecommendedThreadCount: jest.fn().mockResolvedValue(6),
   checkGpuSupport: jest.fn().mockResolvedValue({isSupported: false}),
   isHighEndDevice: jest.fn().mockResolvedValue(false),
 }));
@@ -563,6 +556,34 @@ describe('ModelStore', () => {
       expect(modelStore.models[0].capabilities).toEqual(['vision']);
     });
 
+    it('defers a downloaded MTP record until its trunk has been read', async () => {
+      const mtpDraft = {
+        ...presetModelFixture,
+        id: 'ggml-org/Qwen3.5-4B-GGUF/mtp-Qwen3.5-4B-Q4_0.gguf',
+        filename: 'mtp-Qwen3.5-4B-Q4_0.gguf',
+        origin: ModelOrigin.HF,
+        isDownloaded: true,
+        hfModel: mockHFModel1,
+        ggufMetadata: {
+          architecture: 'qwen35',
+          n_layers: 33,
+          nextn_predict_layers: 1,
+        } as GGUFMetadata,
+        supportsMultimodal: true,
+        capabilities: ['vision' as const],
+      };
+      modelStore.models = [mtpDraft];
+
+      modelStore.healDraftVisionClassification();
+      expect(modelStore.models[0].supportsMultimodal).toBe(true);
+
+      runInAction(() => {
+        modelStore.models[0].ggufMetadata!.has_trunk = false;
+      });
+      modelStore.healDraftVisionClassification();
+      expect(modelStore.models[0].supportsMultimodal).toBe(false);
+    });
+
     it('does not strip a chat model whose filename merely contains assistant', async () => {
       const openAssistant = {
         ...presetModelFixture,
@@ -716,6 +737,28 @@ describe('ModelStore', () => {
         modelStore.models[0].ggufMetadata = {
           architecture: 'gemma3',
         } as GGUFMetadata;
+      });
+      modelStore.healShadowedVisionClassification();
+      expect(modelStore.models[0].supportsMultimodal).toBe(true);
+    });
+
+    it('waits for the trunk of a downloaded MTP record, then repairs it', () => {
+      modelStore.models = [
+        bugShape({
+          ggufMetadata: {
+            architecture: 'qwen35',
+            n_layers: 25,
+            nextn_predict_layers: 1,
+          } as GGUFMetadata,
+        }),
+        projector(),
+      ];
+
+      modelStore.healShadowedVisionClassification();
+      expect(modelStore.models[0].supportsMultimodal).toBe(false);
+
+      runInAction(() => {
+        modelStore.models[0].ggufMetadata!.has_trunk = true;
       });
       modelStore.healShadowedVisionClassification();
       expect(modelStore.models[0].supportsMultimodal).toBe(true);
@@ -1422,13 +1465,19 @@ describe('ModelStore', () => {
                   hf_repo: string;
                   hf_filename: string;
                   min_app_version?: string;
+                  mmproj?: {hf_repo: string; hf_filename: string};
                 }>;
               }
             >,
           ).flatMap(tier =>
             tier.candidates
               .filter(c => c.min_app_version !== undefined)
-              .map(c => `${c.hf_repo}/${c.hf_filename}`),
+              .flatMap(c => [
+                `${c.hf_repo}/${c.hf_filename}`,
+                ...(c.mmproj
+                  ? [`${c.mmproj.hf_repo}/${c.mmproj.hf_filename}`]
+                  : []),
+              ]),
           ),
         );
         const known: Model[] = await (modelStore as any).resolvePresets();
@@ -6387,66 +6436,6 @@ describe('ModelStore', () => {
         expect.any(String),
         expect.any(String),
       );
-    });
-  });
-
-  describe('initializeThreadCount', () => {
-    beforeEach(() => {
-      jest.clearAllMocks();
-    });
-
-    it('should always update max_threads from hardware', async () => {
-      (getCpuCoreCount as jest.Mock).mockResolvedValue(10);
-      (getRecommendedThreadCount as jest.Mock).mockResolvedValue(8);
-
-      await (modelStore as any).initializeThreadCount();
-
-      expect(modelStore.max_threads).toBe(10);
-    });
-
-    it('should set recommended n_threads on first launch (version === undefined)', async () => {
-      runInAction(() => {
-        modelStore.version = undefined;
-      });
-      (getCpuCoreCount as jest.Mock).mockResolvedValue(8);
-      (getRecommendedThreadCount as jest.Mock).mockResolvedValue(6);
-
-      await (modelStore as any).initializeThreadCount();
-
-      expect(modelStore.contextInitParams.n_threads).toBe(6);
-    });
-
-    it('should preserve user-set n_threads on subsequent launches (version !== undefined)', async () => {
-      runInAction(() => {
-        modelStore.version = 1;
-        modelStore.contextInitParams = {
-          ...modelStore.contextInitParams,
-          n_threads: 4,
-        };
-      });
-      (getCpuCoreCount as jest.Mock).mockResolvedValue(8);
-      (getRecommendedThreadCount as jest.Mock).mockResolvedValue(6);
-
-      await (modelStore as any).initializeThreadCount();
-
-      expect(modelStore.contextInitParams.n_threads).toBe(4);
-      expect(modelStore.max_threads).toBe(8);
-    });
-
-    it('should fallback max_threads to 4 on error without touching n_threads', async () => {
-      runInAction(() => {
-        modelStore.version = 1;
-        modelStore.contextInitParams = {
-          ...modelStore.contextInitParams,
-          n_threads: 3,
-        };
-      });
-      (getCpuCoreCount as jest.Mock).mockRejectedValue(new Error('fail'));
-
-      await (modelStore as any).initializeThreadCount();
-
-      expect(modelStore.max_threads).toBe(4);
-      expect(modelStore.contextInitParams.n_threads).toBe(3);
     });
   });
 

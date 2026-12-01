@@ -101,17 +101,19 @@ export const ModelNotAvailable = observer(
             </View>
           )}
 
-          <Button
-            onPress={() =>
-              isDownloading
-                ? modelStore.cancelDownload(model.id)
-                : downloadModel(model)
-            }
-            mode="contained-tonal">
-            {isDownloading
-              ? l10n.components.modelNotAvailable.cancelDownload
-              : l10n.components.modelNotAvailable.download}
-          </Button>
+          {(isDownloading || !defaultModel?.isDownloaded) && (
+            <Button
+              onPress={() =>
+                isDownloading
+                  ? modelStore.cancelDownload(model.id)
+                  : downloadModel(model)
+              }
+              mode="contained-tonal">
+              {isDownloading
+                ? l10n.components.modelNotAvailable.cancelDownload
+                : l10n.components.modelNotAvailable.download}
+            </Button>
+          )}
         </View>
       );
     }

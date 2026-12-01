@@ -4,35 +4,65 @@ import {GGUFMetadata} from './types';
 export const isMTPCapable = (model: {ggufMetadata?: GGUFMetadata}): boolean =>
   (model.ggufMetadata?.nextn_predict_layers ?? 0) > 0;
 
-/**
- * A draft-only artifact speculates for a target but cannot be a chat model:
- * loading one fails in llama.rn with "Failed to load model". Embedded-MTP
- * models also carry `nextn_predict_layers`, so the arch suffix — not the layer
- * count — is what separates the two.
- */
 // Converters disagree on the separator (`gemma4-assistant`, `gemma4_assistant`)
 // and some older ones tag the draft `*_mtp`, so match on the suffix word.
 export const isDraftOnlyArch = (architecture?: string): boolean =>
   /[-_](assistant|mtp)$/.test((architecture ?? '').toLowerCase());
 
-// Naming-convention signal for when no GGUF header is available yet:
+const basename = (filename?: string): string =>
+  (filename ?? '').toLowerCase().split('/').pop() ?? '';
+
+const hasDraftPrefix = (filename?: string): boolean =>
+  basename(filename).startsWith('mtp-');
+
+// Naming-convention signal for when the header cannot answer yet:
 // ggml-org publishes drafts as `mtp-<target>`; converters use an `assistant`
 // token. Token match only — "openassistant-…" is a chat model, not a draft.
-export const isDraftOnlyFilename = (filename?: string): boolean => {
-  const name = (filename ?? '').toLowerCase().split('/').pop() ?? '';
-  return name.startsWith('mtp-') || /(^|[-_.])assistant([-_.]|$)/.test(name);
+export const isDraftOnlyFilename = (filename?: string): boolean =>
+  hasDraftPrefix(filename) ||
+  /(^|[-_.])assistant([-_.]|$)/.test(basename(filename));
+
+type DraftCheckable = {ggufMetadata?: GGUFMetadata; filename?: string};
+
+/**
+ * A draft-only artifact speculates for a target but cannot be a chat model.
+ * MTP-only drafts keep the target's architecture and `nextn_predict_layers`;
+ * llama.cpp then treats the missing trunk (`blk.0.*`) as optional and the
+ * load crashes at context init instead of failing.
+ *
+ * Undefined while the header cannot answer: not read yet, an MTP header whose
+ * trunk is unread, or a `mtp-` file read by a build that did not store
+ * `nextn_predict_layers`.
+ */
+const headerDraftVerdict = ({
+  ggufMetadata: meta,
+  filename,
+}: DraftCheckable): boolean | undefined => {
+  if (!meta?.architecture) {
+    return undefined;
+  }
+  if (isDraftOnlyArch(meta.architecture)) {
+    return true;
+  }
+  const nextn = meta.nextn_predict_layers;
+  if (nextn === undefined) {
+    return hasDraftPrefix(filename) ? undefined : false;
+  }
+  if (nextn <= 0) {
+    return false;
+  }
+  if (meta.n_layers <= nextn) {
+    return true;
+  }
+  return meta.has_trunk === undefined ? undefined : !meta.has_trunk;
 };
 
-// The header is authoritative: a filename convention must never override a
-// valid chat architecture. The filename decides only pre-download, where the
-// HF search has no header to consult.
-export const isDraftOnlyModel = (model: {
-  ggufMetadata?: GGUFMetadata;
-  filename?: string;
-}): boolean =>
-  model.ggufMetadata?.architecture
-    ? isDraftOnlyArch(model.ggufMetadata.architecture)
-    : isDraftOnlyFilename(model.filename);
+export const isDraftVerdictPending = (model: DraftCheckable): boolean =>
+  headerDraftVerdict(model) === undefined;
+
+// A filename never overrides what the header proves.
+export const isDraftOnlyModel = (model: DraftCheckable): boolean =>
+  headerDraftVerdict(model) ?? isDraftOnlyFilename(model.filename);
 
 // Width the native paired assert compares: n_embd_out(draft) == n_embd(target).
 export const nEmbdOut = (meta?: GGUFMetadata): number | undefined =>

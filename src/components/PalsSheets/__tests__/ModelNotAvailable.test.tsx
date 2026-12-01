@@ -6,6 +6,7 @@ import {
   hfModel1,
   basicModel,
   downloadingModel,
+  createModel,
 } from '../../../../jest/fixtures/models';
 import {modelStore} from '../../../store';
 
@@ -52,6 +53,37 @@ describe('ModelNotAvailable', () => {
       ),
     ).toBeTruthy();
     expect(getByText('Download')).toBeTruthy();
+  });
+
+  it('warns without a Download button when the default is a draft-only file on disk', () => {
+    const draft = createModel({
+      id: 'ggml-org/Qwen3.5-4B-GGUF/mtp-Qwen3.5-4B-Q4_0.gguf',
+      filename: 'mtp-Qwen3.5-4B-Q4_0.gguf',
+      isDownloaded: true,
+      ggufMetadata: {
+        architecture: 'qwen35',
+        n_layers: 33,
+        nextn_predict_layers: 1,
+        has_trunk: false,
+      },
+    });
+    modelStore.models = [...modelsList, draft];
+
+    const {getByText, queryByText} = render(
+      <ModelNotAvailable
+        model={draft}
+        currentlySelectedModel={undefined}
+        closeSheet={mockCloseSheet}
+      />,
+      {withNavigation: true},
+    );
+
+    expect(
+      getByText(
+        'This pal recommends a specific model that needs to be downloaded, or you can select a different model.',
+      ),
+    ).toBeTruthy();
+    expect(queryByText('Download')).toBeNull();
   });
 
   it('should show progress bar when model is being downloaded', () => {

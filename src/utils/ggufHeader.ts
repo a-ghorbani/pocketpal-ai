@@ -18,8 +18,9 @@
  * without breaking every reader in the ecosystem. Any structural anomaly
  * throws — the probe maps that to `unknown`, never to a false negative.
  *
- * `readLocalGGUFEmbeddingTensors` reads a downloaded file's embedding tensor
- * descriptors, which `loadLlamaModelInfo` does not return.
+ * `readLocalGGUFTensorNames` reads a downloaded file's tensor names, and
+ * `readLocalGGUFEmbeddingTensors` its embedding tensor descriptors, which
+ * `loadLlamaModelInfo` does not return.
  */
 
 import * as RNFS from '@dr.pogodin/react-native-fs';
@@ -369,7 +370,8 @@ export interface GGUFLayout {
 
 const LOCAL_PREFIX_BYTES = 24; // magic, version, tensor count, KV count
 const MAX_LOCAL_DATA_OFFSET = 64 * 1024 * 1024;
-const MAX_LOCAL_TENSORS = 1024;
+const MAX_LOCAL_TENSORS = 8192;
+const MAX_EMBEDDING_SCAN_TENSORS = 1024;
 const MAX_LOCAL_ALIGNMENT = 1024;
 // gguf.cpp rejects names of GGML_MAX_NAME (64) bytes or more and more than
 // GGML_MAX_DIMS (4) dims.
@@ -390,12 +392,15 @@ const isPowerOfTwo = (value: number): boolean => {
   return rest === 1;
 };
 
+// iOS returns base64 broken into lines, which base64-js decodes to the wrong
+// length instead of rejecting.
 const readLocalBytes = async (
   path: string,
   length: number,
   position: number,
 ): Promise<Uint8Array> => {
-  const bytes = toByteArray(await RNFS.read(path, length, position, 'base64'));
+  const base64 = await RNFS.read(path, length, position, 'base64');
+  const bytes = toByteArray(base64.replace(/\s/g, ''));
   if (bytes.length !== length) {
     throw new Error('gguf local read returned fewer bytes than requested');
   }
@@ -410,6 +415,12 @@ interface TensorInfoEntry {
   nameLength: number;
 }
 
+interface TensorInfoTail {
+  bytes: Uint8Array;
+  /** In file order. */
+  entries: TensorInfoEntry[];
+}
+
 /**
  * Parses the tensor-info section backwards from its end, the last byte of
  * `bytes`, which lies within `alignment` bytes of the data. Exactly one
@@ -421,12 +432,10 @@ const parseTensorInfoTail = (
   bytes: Uint8Array,
   tensorCount: number,
   alignment: number,
-): GGUFEmbeddingTensors => {
+): TensorInfoEntry[] => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u64 = (at: number) =>
     view.getUint32(at + 4, true) * 2 ** 32 + view.getUint32(at, true);
-  const isName = (at: number, name: number[]) =>
-    name.every((code, i) => bytes[at + i] === code);
 
   const parseEntryEndingAt = (end: number): TensorInfoEntry | null => {
     if (end - 12 < 0) {
@@ -518,34 +527,26 @@ const parseTensorInfoTail = (
     throw new Error('gguf tensor info: no consistent end');
   }
 
-  const result: GGUFEmbeddingTensors = {hasOutput: false};
+  const section: TensorInfoEntry[] = [];
   let at = sectionEnd;
   for (let i = 0; i < tensorCount; i++) {
-    const {start, nDims, nameAt, nameLength} = entryEndingAt(at)!;
-    if (nameLength === TOKEN_EMBD.length && isName(nameAt, TOKEN_EMBD)) {
-      const dims: number[] = [];
-      for (let d = 0; d < nDims; d++) {
-        dims.push(u64(nameAt + nameLength + 4 + 8 * d));
-      }
-      result.tokenEmbd = {type: view.getUint32(at - 12, true), dims};
-    } else if (nameLength === OUTPUT.length && isName(nameAt, OUTPUT)) {
-      result.hasOutput = true;
-    }
-    at = start;
+    const entry = entryEndingAt(at)!;
+    section.push(entry);
+    at = entry.start;
   }
-  return result;
+  return section.reverse();
 };
 
 /**
- * `token_embd.weight`'s descriptor and whether `output.weight` exists, from
- * the tensor-info section of a local GGUF, read back from `dataOffset`. Two
+ * The tensor-info section of a local GGUF, read back from `dataOffset`. Two
  * reads: the 24-byte prefix, and at most `tensorCount` maximal entries plus
  * `alignment` bytes of padding below the data. Any anomaly throws.
  */
-export const readLocalGGUFEmbeddingTensors = async (
+const readTensorInfoTail = async (
   path: string,
   {version, alignment, dataOffset}: GGUFLayout,
-): Promise<GGUFEmbeddingTensors> => {
+  maxTensors: number,
+): Promise<TensorInfoTail> => {
   if (version !== 2 && version !== 3) {
     throw new Error(`gguf version ${version} out of range`);
   }
@@ -580,7 +581,7 @@ export const readLocalGGUFEmbeddingTensors = async (
   if (
     prefix.getUint32(12, true) !== 0 ||
     tensorCount < 1 ||
-    tensorCount > MAX_LOCAL_TENSORS
+    tensorCount > maxTensors
   ) {
     throw new Error('gguf tensor count out of range');
   }
@@ -589,10 +590,60 @@ export const readLocalGGUFEmbeddingTensors = async (
     dataOffset - LOCAL_PREFIX_BYTES,
     tensorCount * MAX_TENSOR_INFO_BYTES + alignment,
   );
-  const tail = await readLocalBytes(
+  const bytes = await readLocalBytes(
     path,
     windowLength,
     dataOffset - windowLength,
   );
-  return parseTensorInfoTail(tail, tensorCount, alignment);
+  return {bytes, entries: parseTensorInfoTail(bytes, tensorCount, alignment)};
+};
+
+/** A local GGUF's tensor names in file order; any anomaly throws. */
+export const readLocalGGUFTensorNames = async (
+  path: string,
+  layout: GGUFLayout,
+): Promise<string[]> => {
+  const {bytes, entries} = await readTensorInfoTail(
+    path,
+    layout,
+    MAX_LOCAL_TENSORS,
+  );
+  return entries.map(({nameAt, nameLength}) =>
+    String.fromCharCode(...bytes.subarray(nameAt, nameAt + nameLength)),
+  );
+};
+
+/**
+ * `token_embd.weight`'s descriptor and whether `output.weight` exists, from
+ * the tensor-info section of a local GGUF of at most 1024 tensors; any anomaly
+ * throws.
+ */
+export const readLocalGGUFEmbeddingTensors = async (
+  path: string,
+  layout: GGUFLayout,
+): Promise<GGUFEmbeddingTensors> => {
+  const {bytes, entries} = await readTensorInfoTail(
+    path,
+    layout,
+    MAX_EMBEDDING_SCAN_TENSORS,
+  );
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const u64 = (at: number) =>
+    view.getUint32(at + 4, true) * 2 ** 32 + view.getUint32(at, true);
+  const named = ({nameAt, nameLength}: TensorInfoEntry, name: number[]) =>
+    nameLength === name.length &&
+    name.every((code, i) => bytes[nameAt + i] === code);
+
+  const hasOutput = entries.some(entry => named(entry, OUTPUT));
+  const embd = entries.find(entry => named(entry, TOKEN_EMBD));
+  if (!embd) {
+    return {hasOutput};
+  }
+  const dimsAt = embd.nameAt + embd.nameLength + 4;
+  const dims: number[] = [];
+  for (let d = 0; d < embd.nDims; d++) {
+    dims.push(u64(dimsAt + 8 * d));
+  }
+  const type = view.getUint32(dimsAt + 8 * embd.nDims, true);
+  return {tokenEmbd: {type, dims}, hasOutput};
 };

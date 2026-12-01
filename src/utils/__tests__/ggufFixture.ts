@@ -254,6 +254,27 @@ export const tensorInfoFile = ({
   };
 };
 
+/**
+ * Entries for `count` tensors laid out like a model: `blk.<i>.<suffix>`
+ * names, data offsets rising by `alignment`.
+ */
+export const layeredTensorEntries = (
+  count: number,
+  {alignment = 32, firstLayer = 0, perLayer = 30} = {},
+): {names: string[]; entries: Uint8Array[]} => {
+  const names = Array.from(
+    {length: count},
+    (_, i) =>
+      `blk.${firstLayer + Math.floor(i / perLayer)}.t${i % perLayer}.weight`,
+  );
+  return {
+    names,
+    entries: names.map((name, i) =>
+      tensorInfoEntry({name, dims: [64, 64], offset: i * alignment}),
+    ),
+  };
+};
+
 const SCALAR_BYTES: Record<number, number> = {
   [FixtureType.UINT8]: 1,
   [FixtureType.INT8]: 1,

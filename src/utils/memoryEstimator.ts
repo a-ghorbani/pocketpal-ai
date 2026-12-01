@@ -206,7 +206,7 @@ export function parseGGUFMetadata(info: GGUFInfo): GGUFMetadata | undefined {
     ssm_inner_size: positiveInteger(num('ssm.inner_size')),
     n_ff: feedForward ? positive(Math.max(...feedForward)) : undefined,
     context_length: nonNegative(num('context_length')),
-    nextn_predict_layers: nonNegative(num('nextn_predict_layers')),
+    nextn_predict_layers: nonNegative(num('nextn_predict_layers')) ?? 0,
     embedding_length_out: nonNegative(num('embedding_length_out')),
   };
 }

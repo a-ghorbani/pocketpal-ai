@@ -662,7 +662,6 @@ export const ModelCard: React.FC<ModelCardProps> = observer(
         return theme.colors.btnPrimaryText;
       };
 
-      // llama.rn cannot open a draft as a context; loading one only ever fails.
       if (isDraftOnly) {
         return (
           <Button

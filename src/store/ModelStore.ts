@@ -46,7 +46,8 @@ import {
 } from '../utils';
 import {getRecommendedProjectionModel} from '../utils/multimodalHelpers';
 import {isModelFilePath} from '../utils/pathGuard';
-import {isDraftOnlyModel} from '../utils/mtp';
+import {excludeModelsFromBackup} from '../utils/backupExclusion';
+import {isDraftOnlyModel, isDraftVerdictPending} from '../utils/mtp';
 import {getOriginalModelName} from '../utils/formatters';
 import {stopQuietly} from '../utils/stopQuietly';
 import type {OnboardingPalModelEntry} from './onboarding/onboardingPals';
@@ -70,6 +71,8 @@ import iosRulesRaw from './bundledDeviceRules/rules.ios.json';
 // Bump when the migration logic that re-merges the persisted model list
 // changes. Crossing this version runs the one-time prune-and-reconcile.
 export const MODEL_LIST_VERSION = 15;
+
+export const THREAD_DEFAULT_VERSION = 2;
 
 import {
   getHFDefaultSettings,
@@ -96,8 +99,9 @@ import {chatSessionRepository} from '../repositories/ChatSessionRepository';
 import {hasEnoughMemory} from '../hooks/useMemoryCheck';
 import {
   isHighEndDevice,
-  getRecommendedThreadCount,
-  getCpuCoreCount,
+  getCpuInfo,
+  legacyThreadCount,
+  resolveThreadDefault,
 } from '../utils/deviceCapabilities';
 import {detectThinkingCapability} from '../utils/thinkingCapabilityDetection';
 import {ReasoningCapability} from '../utils/reasoningCapability';
@@ -122,7 +126,10 @@ import {
   stateCacheBudgetMb,
   tiedEmbeddingBytes,
 } from '../utils/memoryEstimator';
-import {readLocalGGUFEmbeddingTensors} from '../utils/ggufHeader';
+import {
+  readLocalGGUFEmbeddingTensors,
+  readLocalGGUFTensorNames,
+} from '../utils/ggufHeader';
 import {loadLlamaModelInfo} from 'llama.rn';
 
 /**
@@ -217,6 +224,9 @@ const readTiedEmbeddingBytes = async (
 class ModelStore {
   models: Model[] = [];
   version: number | undefined = undefined; // Persisted version
+  // The default thread rule n_threads was last reconciled with; undefined
+  // before the fast-core rule.
+  threadDefaultVersion: number | undefined = undefined;
   deviceTier: Tier | null = null; // resolved device classification
   rulesVersion: string | null = null; // provenance of the preset list
 
@@ -330,6 +340,7 @@ class ModelStore {
       properties: [
         'models',
         'version',
+        'threadDefaultVersion',
         'deviceTier',
         'rulesVersion',
         'useAutoRelease',
@@ -397,31 +408,39 @@ class ModelStore {
   }
 
   private async initializeThreadCount() {
-    try {
-      const cores = await getCpuCoreCount();
-      runInAction(() => {
-        this.max_threads = cores;
-      });
-
-      // Only set recommended thread count on first launch.
-      // After hydration, this.version is set if the store was previously persisted.
-      // On fresh install, this.version is undefined (default).
-      const isFirstLaunch = this.version === undefined;
-      if (isFirstLaunch) {
-        const threads = await getRecommendedThreadCount();
-        runInAction(() => {
-          this.contextInitParams = {
-            ...this.contextInitParams,
-            n_threads: threads,
-          };
-        });
+    const cpuInfo = await getCpuInfo();
+    runInAction(() => {
+      const cores = cpuInfo?.cores || 4;
+      this.max_threads = cores;
+      if (this.threadDefaultVersion === THREAD_DEFAULT_VERSION) {
+        return;
       }
-    } catch (error) {
-      console.error('Failed to initialize thread count:', error);
-      runInAction(() => {
-        this.max_threads = 4;
-      });
-    }
+      const isFreshInstall =
+        this.version === undefined && this.threadDefaultVersion === undefined;
+      if (!isFreshInstall && !cpuInfo) {
+        return;
+      }
+      const {threads, settled} = resolveThreadDefault(
+        cores,
+        cpuInfo?.cpuMaxFreqsKhz,
+        cpuInfo?.cpuCapacities,
+        Platform.OS,
+      );
+      // An install still on the previous default is treated as untouched
+      // and moves once; any other value is the user's.
+      if (
+        isFreshInstall ||
+        this.contextInitParams.n_threads === legacyThreadCount(cores)
+      ) {
+        this.contextInitParams = {
+          ...this.contextInitParams,
+          n_threads: threads,
+        };
+      }
+      if (cpuInfo && settled) {
+        this.threadDefaultVersion = THREAD_DEFAULT_VERSION;
+      }
+    });
   }
 
   setNThreads = (n_threads: number) => {
@@ -740,9 +759,10 @@ class ModelStore {
   healDraftVisionClassification = () => {
     runInAction(() => {
       this.models.forEach(model => {
-        // A downloaded record without ggufMetadata is only draft-classified by
-        // its filename; wait for the header backfill so it can veto first.
-        if (model.isDownloaded && !model.ggufMetadata) {
+        // While the header cannot answer, a downloaded record is only
+        // draft-classified by its filename; wait for the header backfill so
+        // it can veto first.
+        if (model.isDownloaded && isDraftVerdictPending(model)) {
           return;
         }
         if (model.supportsMultimodal && isDraftOnlyModel(model)) {
@@ -769,7 +789,7 @@ class ModelStore {
     !model.supportsMultimodal &&
     model.modelType === undefined &&
     !isDraftOnlyModel(model) &&
-    !(model.isDownloaded && !model.ggufMetadata);
+    !(model.isDownloaded && isDraftVerdictPending(model));
 
   private markAsVision = (
     model: Model,
@@ -856,6 +876,57 @@ class ModelStore {
     });
   };
 
+  private relocateLegacyPresetFiles = async () => {
+    if (Platform.OS !== 'ios') {
+      return;
+    }
+    const documents = RNFS.DocumentDirectoryPath;
+    const legacyPathOf = (model: Model) => `${documents}/${model.filename}`;
+    const presets = this.models.filter(
+      model => model.origin === ModelOrigin.PRESET && model.filename,
+    );
+    for (const model of presets) {
+      const legacyPath = legacyPathOf(model);
+      const targetDir = `${documents}/models/preset/${model.author || 'unknown'}`;
+      const targetPath = `${targetDir}/${model.filename}`;
+      if (!isModelFilePath(legacyPath) || !isModelFilePath(targetPath)) {
+        continue;
+      }
+      try {
+        if (
+          !(await RNFS.exists(legacyPath)) ||
+          downloadManager.isDownloading(model.id)
+        ) {
+          continue;
+        }
+        if (await RNFS.exists(targetPath)) {
+          console.warn(
+            '[ModelStore] Legacy preset not moved, target exists:',
+            legacyPath,
+            targetPath,
+          );
+          continue;
+        }
+        await RNFS.mkdir(targetDir);
+        if (this.context || this.isContextLoading || this.benchmarkActive) {
+          return;
+        }
+        await RNFS.moveFile(legacyPath, targetPath);
+        for (const sharer of presets) {
+          if (legacyPathOf(sharer) === legacyPath) {
+            await this.checkFileExists(sharer);
+          }
+        }
+      } catch (error) {
+        console.warn(
+          '[ModelStore] Legacy preset relocation failed:',
+          model.id,
+          error,
+        );
+      }
+    }
+  };
+
   initializeStore = async () => {
     const storedVersion = this.version || 0;
     console.log('models: ', this.models);
@@ -873,6 +944,9 @@ class ModelStore {
     } catch (error) {
       console.warn('[ModelStore] projection cleanup drain failed:', error);
     }
+
+    await excludeModelsFromBackup();
+    await this.relocateLegacyPresetFiles();
 
     // Apply the bundled offline floor immediately (no network) so the list is
     // never empty while a slow rules fetch is in flight, then merge/reconcile.
@@ -1976,6 +2050,9 @@ class ModelStore {
       if (!metadata) {
         return;
       }
+      const has_trunk = metadata.nextn_predict_layers
+        ? await this.readHasTrunk(model, filePath, modelInfo)
+        : undefined;
       const tied_embd_bytes =
         Platform.OS === 'android'
           ? await readTiedEmbeddingBytes(
@@ -1990,7 +2067,7 @@ class ModelStore {
       );
 
       runInAction(() => {
-        model.ggufMetadata = {...metadata, tied_embd_bytes};
+        model.ggufMetadata = {...metadata, has_trunk, tied_embd_bytes};
         if (!model.params && paramCount) {
           model.params = paramCount;
         }
@@ -2000,13 +2077,46 @@ class ModelStore {
     }
   };
 
+  private readHasTrunk = async (
+    model: Model,
+    filePath: string,
+    modelInfo: object,
+  ): Promise<boolean | undefined> => {
+    const {version, alignment, data_offset} = modelInfo as Record<
+      string,
+      number
+    >;
+    try {
+      const names = await readLocalGGUFTensorNames(filePath, {
+        version,
+        alignment,
+        dataOffset: data_offset,
+      });
+      const hasTrunk = names.some(name => name.startsWith('blk.0.'));
+      console.log(
+        `[ModelStore] tensor names read: ${model.id} tensors=${names.length} has_trunk=${hasTrunk}`,
+      );
+      return hasTrunk;
+    } catch (error) {
+      console.warn(`[ModelStore] tensor names unread: ${model.id}`, error);
+      return undefined;
+    }
+  };
+
   /**
    * Load GGUF metadata for downloaded models whose stored metadata is missing
-   * or out of date.
+   * or out of date, or whose header has not answered the draft check yet (MTP
+   * layers with the trunk unread).
    * Runs in background, doesn't block startup.
    */
   private loadMissingGGUFMetadata = () => {
-    const modelsNeedingMetadata = this.models.filter(needsGGUFMetadata);
+    const modelsNeedingMetadata = this.models.filter(
+      m =>
+        needsGGUFMetadata(m) ||
+        (m.isDownloaded &&
+          isDraftVerdictPending(m) &&
+          m.modelType !== ModelType.PROJECTION),
+    );
 
     if (modelsNeedingMetadata.length === 0) {
       return;
@@ -2235,6 +2345,11 @@ class ModelStore {
       );
     }
 
+    if (isDraftOnlyModel(model)) {
+      this.logDraftOnlyRefusal(model);
+      return null;
+    }
+
     // === Phase 1: Pre-flight checks OUTSIDE mutex ===
 
     // Mark intent immediately - this is the "last-one-wins" tracking
@@ -2249,6 +2364,17 @@ class ModelStore {
     });
 
     try {
+      if (isDraftVerdictPending(model)) {
+        await this.fetchAndPersistGGUFMetadata(model);
+        if (isDraftOnlyModel(model)) {
+          this.logDraftOnlyRefusal(model);
+          if (this.pendingModelId === model.id) {
+            this.pendingModelId = null;
+          }
+          return null;
+        }
+      }
+
       // Resolve multimodal configuration
       const {isMultimodalInit, resolvedMmProjPath, projectionModel} =
         await this.resolveMultimodalConfig(model, mmProjPath);
@@ -2334,6 +2460,10 @@ class ModelStore {
         this.loadingModel = undefined;
       });
     }
+  };
+
+  private logDraftOnlyRefusal = (model: Model) => {
+    console.log(`[ModelStore] initContext refused: draft-only ${model.id}`);
   };
 
   /**
@@ -3449,17 +3579,18 @@ class ModelStore {
   };
 
   /**
-   * Returns available (i.e. downloaded models) models with projection models filtered out,
-   * plus remote models from configured servers.
+   * Models a chat can load: downloaded local models that are neither projection
+   * models nor draft-only, plus remote models from configured servers. For
+   * everything on disk, drafts included, read `displayModels`.
    */
   get availableModels(): Model[] {
     const localAvailable = filterProjectionModels(
       this.models.filter(
         model =>
-          // Include models that are either local or downloaded
-          model.isLocal ||
-          model.origin === ModelOrigin.LOCAL ||
-          model.isDownloaded,
+          (model.isLocal ||
+            model.origin === ModelOrigin.LOCAL ||
+            model.isDownloaded) &&
+          !isDraftOnlyModel(model),
       ),
     );
     return [...localAvailable, ...this.remoteModels];

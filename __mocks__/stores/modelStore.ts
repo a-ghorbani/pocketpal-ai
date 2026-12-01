@@ -28,6 +28,7 @@ import {
 } from '../../src/store/draftResolution';
 import {resolveModelCaps} from '../../src/utils/modelCaps';
 import {samplerDefaultsFor} from '../../src/utils/remoteCaps';
+import {isDraftOnlyModel} from '../../src/utils/mtp';
 import type {
   CapabilityEnv,
   ModelCapabilityView,
@@ -385,7 +386,9 @@ class MockModelStore {
   }
 
   get availableModels() {
-    return this.models.filter(model => model.isDownloaded);
+    return this.models.filter(
+      model => model.isDownloaded && !isDraftOnlyModel(model),
+    );
   }
 
   get effectiveDraftMode() {

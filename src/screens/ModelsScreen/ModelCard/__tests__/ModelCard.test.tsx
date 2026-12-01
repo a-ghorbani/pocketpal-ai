@@ -846,6 +846,32 @@ describe('ModelCard', () => {
       });
       expect(queryByText(mtpLabelPattern)).toBeNull();
     });
+
+    it.each([
+      ['without trunk tensors', false, true],
+      ['with trunk tensors', true, false],
+    ])(
+      'disables Load for a downloaded MTP header %s only when it is draft-only',
+      (_case, hasTrunk, draftOnly) => {
+        const model = createModel({
+          id: 'ggml-org/Qwen3.5-4B-GGUF/mtp-Qwen3.5-4B-Q4_0.gguf',
+          name: 'mtp-Qwen3.5-4B-Q4_0',
+          filename: 'mtp-Qwen3.5-4B-Q4_0.gguf',
+          isDownloaded: true,
+          ggufMetadata: {
+            architecture: 'qwen35',
+            n_layers: 33,
+            nextn_predict_layers: 1,
+            has_trunk: hasTrunk,
+          },
+        });
+
+        const {queryByTestId} = customRender(<ModelCard model={model} />);
+
+        expect(!!queryByTestId('draft-only-load-disabled')).toBe(draftOnly);
+        expect(!!queryByTestId('load-button')).toBe(!draftOnly);
+      },
+    );
   });
   describe('Remote model capabilities', () => {
     const visionCell = `model-card-vision-capability-${remoteModel.id}`;
