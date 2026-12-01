@@ -8,8 +8,6 @@ apply plugin: "com.facebook.react"
 // Firebase is used for App Check functionality, allowing unauthenticated users to submit their benchmark data securely.
 apply plugin: "com.google.gms.google-services"
 
-apply from: "../../node_modules/react-native-config/android/dotenv.gradle"
-
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
@@ -113,9 +111,8 @@ android {
             keyPassword 'android'
         }
         release {
-            // Read signing credentials from .env file or environment variables
-            def releaseStorePassword = project.env.get("APP_RELEASE_STORE_PASSWORD") ?: System.getenv("APP_RELEASE_STORE_PASSWORD")
-            def releaseKeyPassword = project.env.get("APP_RELEASE_KEY_PASSWORD") ?: System.getenv("APP_RELEASE_KEY_PASSWORD")
+            def releaseStorePassword = System.getenv("APP_RELEASE_STORE_PASSWORD")
+            def releaseKeyPassword = System.getenv("APP_RELEASE_KEY_PASSWORD")
 
             if (releaseStorePassword && releaseKeyPassword) {
                 storeFile file("pocketpal-release-key.keystore")
