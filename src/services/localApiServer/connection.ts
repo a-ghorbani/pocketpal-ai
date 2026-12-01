@@ -119,7 +119,7 @@ async function route(
     writeNoContent(channel, PREFLIGHT_HEADERS);
     return;
   }
-  const apiKey = ctx.getApiKey();
+  const apiKey = ctx.getApiKey() || undefined;
   if (apiKey === undefined && request.headers.origin !== undefined) {
     writeError(
       channel,
@@ -128,7 +128,10 @@ async function route(
     );
     return;
   }
-  if (apiKey && !isAuthorized(request.headers.authorization, apiKey)) {
+  if (
+    apiKey !== undefined &&
+    !isAuthorized(request.headers.authorization, apiKey)
+  ) {
     writeError(channel, 401, {
       message: 'Missing or wrong API key',
       type: 'authentication_error',

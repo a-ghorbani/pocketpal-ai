@@ -798,6 +798,25 @@ describe('routing', () => {
       expect(socket.output).toContain('"code":"forbidden_origin"');
       expect(serveChat).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['a browser request', {origin: 'https://app.example'}, 403],
+      ['curl', {}, 200],
+    ])(
+      'treats an empty key as no key for %s',
+      async (_label, extra, expected) => {
+        const {status} = await send(
+          raw({
+            method: 'GET',
+            path: '/v1/models',
+            body: '',
+            headers: {host: 'localhost', ...extra},
+          }),
+          makeContext(''),
+        );
+        expect(status).toBe(expected);
+      },
+    );
   });
 
   it('answers 400 bad_request for an authorized body that is not UTF-8', async () => {
