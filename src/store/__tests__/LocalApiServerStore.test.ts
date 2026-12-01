@@ -351,6 +351,21 @@ describe('LocalApiServerStore lifecycle', () => {
     expect(socket.output).toContain('Access-Control-Allow-Origin: *\r\n');
   });
 
+  it('keeps the web apps value its listener started with', async () => {
+    const server = await startWithoutKey();
+    runInAction(() => {
+      store.webAppsEnabled = true;
+    });
+    const socket = server.connect();
+    socket.receive(
+      'GET /v1/models HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n' +
+        'Origin: https://app.example\r\n\r\n',
+    );
+    await flush();
+    expect(socket.output).toMatch(/^HTTP\/1\.1 403 /);
+    expect(socket.output).toContain('"code":"web_apps_off"');
+  });
+
   it.each([1023, 65536, 80.5, NaN])('rejects port %p', port => {
     expect(store.setPort(port)).toBe(false);
     expect(store.port).toBe(8080);

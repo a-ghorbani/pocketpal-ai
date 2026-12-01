@@ -901,6 +901,190 @@ describe('routing', () => {
       },
     );
 
+    it.each([
+      ['off, no key', false, undefined, 403],
+      ['off, key set', false, 'secret', 403],
+      ['on, no key', true, undefined, 200],
+      ['on, key set', true, 'secret', 401],
+    ] as const)(
+      'routes a GET that carries Access-Control-Request-Method as a request, not a preflight (web apps %s)',
+      async (_label, webAppsEnabled, apiKey, expected) => {
+        const {status, text} = await send(
+          raw({
+            method: 'GET',
+            path: '/v1/models',
+            body: '',
+            headers: {
+              host: 'localhost',
+              origin: 'https://app.example',
+              'access-control-request-method': 'GET',
+            },
+          }),
+          makeContext(apiKey, webAppsEnabled),
+        );
+        expect(status).toBe(expected);
+        expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
+      },
+    );
+
+    const hostileOrigins = [
+      'null',
+      '<script>alert(1)</script>',
+      `https://${'a'.repeat(10 * 1024)}.example`,
+      'https://exämple.test',
+    ];
+
+    it.each(
+      hostileOrigins.flatMap(origin =>
+        SWITCH_AND_KEY.map(([state, on, apiKey]) => [
+          origin.slice(0, 40),
+          state,
+          apiKey,
+          origin,
+          on,
+        ]),
+      ),
+    )(
+      'copies no part of Origin %s into the head (web apps %s, key %s)',
+      async (_label, _state, apiKey, origin, webAppsEnabled) => {
+        const {text} = await send(
+          raw({
+            method: 'GET',
+            path: '/v1/models',
+            body: '',
+            headers: {host: 'localhost', origin: origin as string},
+          }),
+          makeContext(apiKey as string | undefined, webAppsEnabled as boolean),
+        );
+        const head = text.slice(0, text.indexOf('\r\n\r\n'));
+        expect(head).not.toContain(origin);
+        expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
+      },
+    );
+
+    describe('a page behind a rebound DNS name (foreign Host, matching Origin)', () => {
+      const rebound = (authorization?: string) =>
+        raw({
+          method: 'GET',
+          path: '/v1/models',
+          body: '',
+          headers: {
+            host: 'attacker.example:8080',
+            origin: 'http://attacker.example:8080',
+            ...(authorization && {authorization}),
+          },
+        });
+
+      it.each([
+        ['off, key set, right Bearer', false, 'secret', 'Bearer secret', 403],
+        ['on, key set, no Bearer', true, 'secret', undefined, 401],
+        ['on, key set, wrong Bearer', true, 'secret', 'Bearer guess', 401],
+        ['on, key set, right Bearer', true, 'secret', 'Bearer secret', 200],
+        ['on, no key', true, undefined, undefined, 200],
+      ] as const)(
+        'answers it by the switch and the key alone (%s)',
+        async (_label, webAppsEnabled, apiKey, authorization, expected) => {
+          const {status, json} = await send(
+            rebound(authorization),
+            makeContext(apiKey, webAppsEnabled),
+          );
+          expect(status).toBe(expected);
+          if (expected !== 200) {
+            expect(json.data).toBeUndefined();
+          }
+        },
+      );
+    });
+
+    describe('route errors a page can read (web apps on)', () => {
+      type State = [string, string | undefined, Record<string, string>];
+      type Request = [string, string, string, string, number];
+      const states: State[] = [
+        ['no key', undefined, {}],
+        ['key set, right Bearer', 'secret', {authorization: 'Bearer secret'}],
+      ];
+      const requests: Request[] = [
+        ['GET /v1/chat/completions', 'GET', '/v1/chat/completions', '', 405],
+        ['POST /v1/models', 'POST', '/v1/models', '{}', 405],
+        ['GET /v1/nope', 'GET', '/v1/nope', '', 404],
+        [
+          'a body that is not JSON',
+          'POST',
+          '/v1/chat/completions',
+          '{oops',
+          400,
+        ],
+      ];
+
+      it.each(
+        requests.flatMap(request =>
+          states.map((state): [...Request, ...State] => [...request, ...state]),
+        ),
+      )(
+        'answers %s readable cross-origin (%s)',
+        async (_l, method, path, body, expected, _s, apiKey, auth) => {
+          const {status, text} = await send(
+            raw({
+              method,
+              path,
+              body,
+              headers: {
+                host: 'localhost',
+                origin: 'https://app.example',
+                'content-type': 'application/json',
+                ...auth,
+              },
+            }),
+            makeContext(apiKey, true),
+          );
+          expect(status).toBe(expected);
+          expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
+          expect(serveChat).not.toHaveBeenCalled();
+        },
+      );
+
+      it('answers a body that is not UTF-8 with a readable 400', async () => {
+        const socket = connect(makeContext('secret', true));
+        socket.receive(
+          'POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\n' +
+            'Origin: https://app.example\r\nAuthorization: Bearer secret\r\n' +
+            'Content-Length: 2\r\n\r\n',
+        );
+        socket.receive(new Uint8Array([0xc3, 0x28]));
+        await flush();
+        expect(socket.output).toMatch(/^HTTP\/1\.1 400 /);
+        expect(corsLines(socket.output)).toEqual([
+          'Access-Control-Allow-Origin: *',
+        ]);
+        expect(serveChat).not.toHaveBeenCalled();
+      });
+
+      it('answers a third concurrent page request with a readable 503', async () => {
+        const held = heldChat();
+        const ctx = makeContext('secret', true);
+        const browserChat = raw({
+          headers: {
+            host: 'localhost',
+            origin: 'https://app.example',
+            authorization: 'Bearer secret',
+          },
+        });
+        connect(ctx).receive(browserChat);
+        connect(ctx).receive(browserChat);
+        const third = connect(ctx);
+        third.receive(browserChat);
+        await flush();
+
+        expect(third.output).toMatch(/^HTTP\/1\.1 503 /);
+        expect(third.output).toContain('"code":"server_busy"');
+        expect(corsLines(third.output)).toEqual([
+          'Access-Control-Allow-Origin: *',
+        ]);
+        held.finish(0);
+        held.finish(1);
+      });
+    });
+
     it('refuses an empty Origin with web apps off, even with a body that is not UTF-8', async () => {
       const socket = connect(makeContext());
       socket.receive(
