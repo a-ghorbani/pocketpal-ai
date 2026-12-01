@@ -9,6 +9,7 @@ import {
   ResponseSink,
   SSE_DONE,
   writeJson,
+  writeNoContent,
   writeSseData,
   writeSseHead,
 } from '../http';
@@ -35,9 +36,10 @@ const feed = (...chunks: (string | Uint8Array)[]) => {
 const post = (body: string, extra = '') =>
   `POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nContent-Length: ${Buffer.byteLength(body)}\r\n${extra}\r\n${body}`;
 
-const recordingSink = () => {
+const recordingSink = (crossOrigin = false) => {
   const writes: string[] = [];
   const sink: ResponseSink = {
+    crossOrigin,
     write: d => writes.push(d),
     end: jest.fn(),
   };
@@ -286,5 +288,28 @@ describe('writers', () => {
     expect(text()).toContain('Connection: close\r\n');
     expect(text()).not.toContain('Access-Control-');
     expect(text().endsWith('data: {"a":1}\n\ndata: [DONE]\n\n')).toBe(true);
+  });
+
+  it('puts Access-Control-Allow-Origin on every head of a cross-origin sink', () => {
+    const json = recordingSink(true);
+    writeJson(json.sink, 401, {});
+    expect(json.text()).toBe(
+      'HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n' +
+        'Access-Control-Allow-Origin: *\r\n' +
+        'Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}',
+    );
+
+    const sse = recordingSink(true);
+    writeSseHead(sse.sink);
+    expect(sse.text()).toContain('Access-Control-Allow-Origin: *\r\n');
+  });
+
+  it('writes 204 with no body and no length', () => {
+    const {sink, text} = recordingSink(true);
+    writeNoContent(sink, {'Access-Control-Max-Age': '7200'});
+    expect(text()).toBe(
+      'HTTP/1.1 204 No Content\r\nConnection: close\r\n' +
+        'Access-Control-Allow-Origin: *\r\nAccess-Control-Max-Age: 7200\r\n\r\n',
+    );
   });
 });

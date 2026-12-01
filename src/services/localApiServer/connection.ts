@@ -5,6 +5,7 @@ import {
   HttpRequest,
   writeError,
   writeJson,
+  writeNoContent,
 } from './http';
 
 export const MAX_OPEN_CONNECTIONS = 8;
@@ -42,6 +43,12 @@ export interface ConnectionContext {
 const ROUTES: Record<string, string> = {
   '/v1/models': 'GET',
   '/v1/chat/completions': 'POST',
+};
+
+const PREFLIGHT_HEADERS = {
+  'Access-Control-Allow-Methods': 'GET, POST',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, *',
+  'Access-Control-Max-Age': '7200',
 };
 
 const READ_ERRORS: Record<number, string> = {
@@ -97,12 +104,21 @@ function writeModels(channel: ResponseChannel, ctx: ConnectionContext) {
   });
 }
 
+const isPreflight = ({method, headers}: HttpRequest) =>
+  method === 'OPTIONS' &&
+  headers.origin !== undefined &&
+  headers['access-control-request-method'] !== undefined;
+
 /** Origin, auth, route and method are all checked before the body is decoded. */
 async function route(
   request: HttpRequest,
   channel: ResponseChannel,
   ctx: ConnectionContext,
 ): Promise<void> {
+  if (isPreflight(request)) {
+    writeNoContent(channel, PREFLIGHT_HEADERS);
+    return;
+  }
   const apiKey = ctx.getApiKey();
   if (apiKey === undefined && request.headers.origin !== undefined) {
     writeError(
@@ -185,6 +201,7 @@ export function handleConnection(
   let receivedAny = false;
   let endRequested = false;
   let pendingWrites = 0;
+  let crossOrigin = false;
 
   const onClosed = () => {
     if (closed) {
@@ -214,6 +231,9 @@ export function handleConnection(
   const channel: ResponseChannel = {
     get closed() {
       return closed;
+    },
+    get crossOrigin() {
+      return crossOrigin;
     },
     write(data) {
       if (closed || endRequested) {
@@ -275,6 +295,7 @@ export function handleConnection(
     }
     settled = true;
     clearTimeout(deadline);
+    crossOrigin = result.request.headers.origin !== undefined;
     route(result.request, channel, ctx)
       .catch(error => console.warn('[localApiServer] request failed:', error))
       .finally(() => channel.end());

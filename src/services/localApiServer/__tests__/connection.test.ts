@@ -10,6 +10,7 @@ import {
   READ_DEADLINE_MS,
 } from '../connection';
 import {MAX_HEAD_BYTES} from '../http';
+import * as captured from './fixtures/chromeRequests';
 
 jest.mock('buffer', () => jest.requireActual('buffer/'));
 jest.mock('../chatCompletion', () => ({serveChatCompletion: jest.fn()}));
@@ -36,6 +37,23 @@ const raw = ({
 
 const CHAT = raw();
 const MODELS = raw({method: 'GET', path: '/v1/models', body: ''});
+
+const PREFLIGHT_RESPONSE =
+  'HTTP/1.1 204 No Content\r\n' +
+  'Connection: close\r\n' +
+  'Access-Control-Allow-Origin: *\r\n' +
+  'Access-Control-Allow-Methods: GET, POST\r\n' +
+  'Access-Control-Allow-Headers: Authorization, Content-Type, *\r\n' +
+  'Access-Control-Max-Age: 7200\r\n\r\n';
+
+const ALLOW_ANY_ORIGIN = 'Access-Control-Allow-Origin: *\r\n';
+
+/** The response head's Access-Control-* lines. */
+const corsLines = (text: string) =>
+  text
+    .slice(0, text.indexOf('\r\n\r\n'))
+    .split('\r\n')
+    .filter(line => line.startsWith('Access-Control-'));
 
 const flush = async () => {
   for (let i = 0; i < 5; i++) {
@@ -384,7 +402,7 @@ describe('routing', () => {
         type: 'invalid_request_error',
         code: 'forbidden_origin',
       });
-      expect(text).not.toContain('Access-Control-');
+      expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
       expect(serveChat).not.toHaveBeenCalled();
     });
 
@@ -440,7 +458,7 @@ describe('routing', () => {
       expect(serveChat).toHaveBeenCalled();
     });
 
-    it('serves a browser request that has the key, without CORS', async () => {
+    it('serves a browser request that has the key, readable cross-origin', async () => {
       const {status, text} = await send(
         raw({
           method: 'GET',
@@ -455,11 +473,11 @@ describe('routing', () => {
         keyed(),
       );
       expect(status).toBe(200);
-      expect(text).not.toContain('Access-Control-');
+      expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
     });
 
-    it('answers a browser preflight without the key with 401, no CORS', async () => {
-      const {status, text} = await send(
+    it('answers a browser preflight without the key', async () => {
+      const {text} = await send(
         raw({
           method: 'OPTIONS',
           body: '',
@@ -471,8 +489,7 @@ describe('routing', () => {
         }),
         keyed(),
       );
-      expect(status).toBe(401);
-      expect(text).not.toContain('Access-Control-');
+      expect(text).toBe(PREFLIGHT_RESPONSE);
     });
 
     it('guards /v1/models too', async () => {
@@ -516,6 +533,86 @@ describe('routing', () => {
       }
       expect(Math.min(...elapsed)).toBeLessThan(50);
     });
+  });
+
+  describe('browser requests (captured Chrome heads)', () => {
+    const keyed = () => makeContext(captured.CAPTURED_KEY);
+
+    it.each([
+      ['keyed', 'KEYED_MODELS_PREFLIGHT', captured.CAPTURED_KEY],
+      ['keyed', 'KEYED_CHAT_PREFLIGHT', captured.CAPTURED_KEY],
+      ['keyed', 'KEYED_LAN_CHAT_PREFLIGHT', captured.CAPTURED_KEY],
+      ['keyed', 'KEYED_UNKNOWN_PREFLIGHT', captured.CAPTURED_KEY],
+      ['no-key', 'NO_KEY_CHAT_PREFLIGHT', undefined],
+    ] as const)(
+      'answers the %s preflight %s with the fixed 204, never admitted',
+      async (_label, name, apiKey) => {
+        const ctx = makeContext(apiKey);
+        const socket = connect(ctx);
+        socket.receive(captured[name]);
+        await flush();
+
+        expect(socket.output).toBe(PREFLIGHT_RESPONSE);
+        expect(socket.ended).toBe(true);
+        expect(ctx.admit).not.toHaveBeenCalled();
+        expect(serveChat).not.toHaveBeenCalled();
+      },
+    );
+
+    it('lists models to a keyed page, readable cross-origin', async () => {
+      const {status, json, text} = await send(captured.KEYED_MODELS, keyed());
+      expect(status).toBe(200);
+      expect(json.data[0].id).toBe('org/model.gguf');
+      expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
+    });
+
+    it.each(['KEYED_CHAT', 'KEYED_CHAT_STREAM'] as const)(
+      'serves %s on a cross-origin channel',
+      async name => {
+        await send(captured[name], keyed());
+        expect(serveChat).toHaveBeenCalledTimes(1);
+        const [, channel] = serveChat.mock.calls[0];
+        expect(channel.crossOrigin).toBe(true);
+      },
+    );
+
+    it.each([
+      ['KEYED_CHAT_WRONG_KEY', 401],
+      ['KEYED_MODELS_NO_BEARER', 401],
+      ['KEYED_UNKNOWN', 404],
+    ] as const)('answers %s with a readable %i', async (name, expected) => {
+      const ctx = keyed();
+      const {status, text} = await send(captured[name], ctx);
+      expect(status).toBe(expected);
+      expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
+      expect(ctx.admit).not.toHaveBeenCalled();
+      expect(serveChat).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      'NO_KEY_MODELS',
+      'NO_KEY_CHAT',
+      'NO_KEY_CHAT_ANY_BEARER',
+      'NO_KEY_CHAT_TEXT_PLAIN',
+      'SAME_ORIGIN_CHAT',
+    ] as const)(
+      'refuses %s without a key: readable 403, no data, never admitted',
+      async name => {
+        const ctx = makeContext();
+        const {status, json, text} = await send(captured[name], ctx);
+        expect(status).toBe(403);
+        expect(json).toEqual({
+          error: {
+            message: 'Browser requests need an API key',
+            type: 'invalid_request_error',
+            code: 'forbidden_origin',
+          },
+        });
+        expect(text).toContain(ALLOW_ANY_ORIGIN);
+        expect(ctx.admit).not.toHaveBeenCalled();
+        expect(serveChat).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it('answers 400 bad_request for an authorized body that is not UTF-8', async () => {

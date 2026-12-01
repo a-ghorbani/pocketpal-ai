@@ -55,6 +55,7 @@ const makeChannel = () => {
   const listeners = new Set<() => void>();
   let closed = false;
   const channel: ResponseChannel & {close(): void} = {
+    crossOrigin: false,
     write: data => {
       if (!closed) {
         writes.push(data);
