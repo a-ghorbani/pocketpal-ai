@@ -48,6 +48,22 @@ const PREFLIGHT_RESPONSE =
 
 const ALLOW_ANY_ORIGIN = 'Access-Control-Allow-Origin: *\r\n';
 
+const WEB_APPS_OFF = {
+  error: {
+    message:
+      'Web apps are off. Turn on "Allow web apps" in PocketPal, Local API server.',
+    type: 'invalid_request_error',
+    code: 'web_apps_off',
+  },
+};
+
+const SWITCH_AND_KEY = [
+  ['off', false, undefined],
+  ['off', false, 'secret'],
+  ['on', true, undefined],
+  ['on', true, 'secret'],
+] as const;
+
 /** The response head's Access-Control-* lines. */
 const corsLines = (text: string) =>
   text
@@ -63,11 +79,12 @@ const flush = async () => {
 
 const contexts: ConnectionContext[] = [];
 
-const makeContext = (apiKey?: string) => {
+const makeContext = (apiKey?: string, webAppsEnabled = false) => {
   let admitted = 0;
   const ctx: ConnectionContext & {admitted(): number} = {
     openConnections: new Set<OpenConnection>(),
-    getApiKey: () => apiKey,
+    webAppsEnabled,
+    getApiKey: jest.fn(() => apiKey),
     getServedModelId: () => 'org/model.gguf',
     listenerStartedAt: 1700000000,
     admit: jest.fn(() => {
@@ -417,30 +434,49 @@ describe('handleConnection', () => {
 });
 
 describe('routing', () => {
-  describe('without an API key', () => {
-    it.each([
-      ['POST', '/v1/chat/completions', 'https://evil.example'],
-      ['GET', '/v1/models', 'https://evil.example'],
-      ['OPTIONS', '/v1/chat/completions', 'https://evil.example'],
-      ['POST', '/v1/chat/completions', 'null'],
-    ])('refuses %s %s with Origin %s', async (method, path, origin) => {
-      const {status, json, text} = await send(
-        raw({
-          method,
-          path,
-          headers: {host: '127.0.0.1', origin, 'content-type': 'text/plain'},
-        }),
-      );
-      expect(status).toBe(403);
-      expect(json.error).toEqual({
-        message: 'Browser requests need an API key',
-        type: 'invalid_request_error',
-        code: 'forbidden_origin',
-      });
-      expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
-      expect(serveChat).not.toHaveBeenCalled();
-    });
+  describe('with web apps off', () => {
+    type Row = [string, string, string, string | undefined];
+    const rows: Row[] = [
+      ['POST', '/v1/chat/completions', 'https://evil.example', undefined],
+      ['GET', '/v1/models', 'https://evil.example', undefined],
+      ['OPTIONS', '/v1/chat/completions', 'https://evil.example', undefined],
+      ['POST', '/v1/chat/completions', 'null', undefined],
+      ['POST', '/v1/chat/completions', 'https://app.example', 'Bearer secret'],
+      ['GET', '/v1/models', 'https://app.example', 'Bearer wrong'],
+    ];
 
+    it.each(
+      rows.flatMap((row): [...Row, string | undefined][] => [
+        [...row, undefined],
+        [...row, 'secret'],
+      ]),
+    )(
+      'refuses %s %s with Origin %s, Authorization %s, key %s',
+      async (method, path, origin, authorization, apiKey) => {
+        const headers: Record<string, string> = {
+          host: '127.0.0.1',
+          origin,
+          'content-type': 'text/plain',
+        };
+        if (authorization) {
+          headers.authorization = authorization;
+        }
+        const ctx = makeContext(apiKey);
+        const {status, json, text} = await send(
+          raw({method, path, headers}),
+          ctx,
+        );
+        expect(status).toBe(403);
+        expect(json).toEqual(WEB_APPS_OFF);
+        expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
+        expect(ctx.getApiKey).not.toHaveBeenCalled();
+        expect(ctx.admit).not.toHaveBeenCalled();
+        expect(serveChat).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('without an API key', () => {
     it.each(['phone.local:8080', 'pocketpal.lan', undefined])(
       'serves Host %s',
       async host => {
@@ -505,7 +541,7 @@ describe('routing', () => {
             authorization: 'Bearer secret',
           },
         }),
-        keyed(),
+        makeContext('secret', true),
       );
       expect(status).toBe(200);
       expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
@@ -571,20 +607,27 @@ describe('routing', () => {
   });
 
   describe('browser requests (captured Chrome heads)', () => {
-    const keyed = () => makeContext(captured.CAPTURED_KEY);
+    const keyed = () => makeContext(captured.CAPTURED_KEY, true);
 
-    it.each([
-      ['keyed', 'KEYED_MODELS_PREFLIGHT', captured.CAPTURED_KEY],
-      ['keyed', 'KEYED_CHAT_PREFLIGHT', captured.CAPTURED_KEY],
-      ['keyed', 'KEYED_LAN_CHAT_PREFLIGHT', captured.CAPTURED_KEY],
-      ['keyed', 'KEYED_UNKNOWN_PREFLIGHT', captured.CAPTURED_KEY],
-      ['no-key', 'NO_KEY_CHAT_PREFLIGHT', undefined],
-    ] as const)(
-      'answers the %s preflight %s with the fixed 204, never admitted',
-      async (_label, name, apiKey) => {
-        const ctx = makeContext(apiKey);
+    it.each(
+      [
+        'KEYED_MODELS_PREFLIGHT',
+        'KEYED_CHAT_PREFLIGHT',
+        'KEYED_LAN_CHAT_PREFLIGHT',
+        'KEYED_UNKNOWN_PREFLIGHT',
+        'NO_KEY_CHAT_PREFLIGHT',
+      ].flatMap(name =>
+        SWITCH_AND_KEY.map(([label, on, apiKey]) => [name, label, on, apiKey]),
+      ),
+    )(
+      'answers the preflight %s (web apps %s, key %s) with the fixed 204, never admitted',
+      async (name, _label, webAppsEnabled, apiKey) => {
+        const ctx = makeContext(
+          apiKey as string | undefined,
+          webAppsEnabled as boolean,
+        );
         const socket = connect(ctx);
-        socket.receive(captured[name]);
+        socket.receive(captured[name as keyof typeof captured]);
         await flush();
 
         expect(socket.output).toBe(PREFLIGHT_RESPONSE);
@@ -624,52 +667,102 @@ describe('routing', () => {
       expect(serveChat).not.toHaveBeenCalled();
     });
 
-    it.each([
-      'NO_KEY_MODELS',
-      'NO_KEY_CHAT',
-      'NO_KEY_CHAT_ANY_BEARER',
-      'NO_KEY_CHAT_TEXT_PLAIN',
-      'SAME_ORIGIN_CHAT',
-    ] as const)(
-      'refuses %s without a key: readable 403, no data, never admitted',
-      async name => {
-        const ctx = makeContext();
-        const {status, json, text} = await send(captured[name], ctx);
+    it.each(
+      [
+        'KEYED_MODELS',
+        'KEYED_CHAT',
+        'KEYED_CHAT_STREAM',
+        'KEYED_CHAT_WRONG_KEY',
+        'NO_KEY_MODELS',
+        'NO_KEY_CHAT',
+        'NO_KEY_CHAT_ANY_BEARER',
+        'NO_KEY_CHAT_TEXT_PLAIN',
+        'SAME_ORIGIN_CHAT',
+      ].flatMap(name => [
+        [name, undefined],
+        [name, captured.CAPTURED_KEY],
+      ]),
+    )(
+      'refuses %s with web apps off (key %s): readable 403, key never read',
+      async (name, apiKey) => {
+        const ctx = makeContext(apiKey);
+        const {status, json, text} = await send(
+          captured[name as keyof typeof captured],
+          ctx,
+        );
         expect(status).toBe(403);
-        expect(json).toEqual({
-          error: {
-            message: 'Browser requests need an API key',
-            type: 'invalid_request_error',
-            code: 'forbidden_origin',
-          },
-        });
+        expect(json).toEqual(WEB_APPS_OFF);
         expect(text).toContain(ALLOW_ANY_ORIGIN);
+        expect(ctx.getApiKey).not.toHaveBeenCalled();
         expect(ctx.admit).not.toHaveBeenCalled();
         expect(serveChat).not.toHaveBeenCalled();
       },
     );
+
+    describe('web apps on, no key', () => {
+      it('lists models, readable cross-origin', async () => {
+        const {status, json, text} = await send(
+          captured.NO_KEY_MODELS,
+          makeContext(undefined, true),
+        );
+        expect(status).toBe(200);
+        expect(json.data[0].id).toBe('org/model.gguf');
+        expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
+      });
+
+      it.each([
+        'NO_KEY_CHAT',
+        'NO_KEY_CHAT_ANY_BEARER',
+        'NO_KEY_CHAT_TEXT_PLAIN',
+        'SAME_ORIGIN_CHAT',
+      ] as const)('serves %s on a cross-origin channel', async name => {
+        await send(captured[name], makeContext(undefined, true));
+        expect(serveChat).toHaveBeenCalledTimes(1);
+        const [body, channel] = serveChat.mock.calls[0];
+        expect(body.messages).toEqual([{role: 'user', content: 'hi'}]);
+        expect(channel.crossOrigin).toBe(true);
+      });
+    });
   });
 
   describe('clients without Origin', () => {
-    it.each([
+    type Row = [
+      string,
+      'CURL_MODELS' | 'SAME_ORIGIN_MODELS',
+      string | undefined,
+      number,
+    ];
+    const rows: Row[] = [
       ['curl, no key', 'CURL_MODELS', undefined, 200],
       ['curl, key set, no Bearer', 'CURL_MODELS', 'secret', 401],
       ['a same-origin GET, no key', 'SAME_ORIGIN_MODELS', undefined, 200],
-    ] as const)(
-      'answers %s with no Access-Control-* header',
-      async (_label, name, apiKey, expected) => {
-        const {status, text} = await send(captured[name], makeContext(apiKey));
+    ];
+
+    it.each(
+      rows.flatMap((row): [...Row, boolean][] => [
+        [...row, false],
+        [...row, true],
+      ]),
+    )(
+      'answers %s with no Access-Control-* header (web apps %s)',
+      async (_label, name, apiKey, expected, webAppsEnabled) => {
+        const {status, text} = await send(
+          captured[name],
+          makeContext(apiKey, webAppsEnabled),
+        );
         expect(status).toBe(expected);
         expect(corsLines(text)).toEqual([]);
       },
     );
 
     it.each([
-      [undefined, 405],
-      ['secret', 401],
+      [undefined, 405, false],
+      ['secret', 401, false],
+      [undefined, 405, true],
+      ['secret', 401, true],
     ])(
       'answers OPTIONS with Access-Control-Request-Method but no Origin by route (key %s)',
-      async (apiKey, expected) => {
+      async (apiKey, expected, webAppsEnabled) => {
         const {status, text} = await send(
           raw({
             method: 'OPTIONS',
@@ -679,7 +772,7 @@ describe('routing', () => {
               'access-control-request-method': 'POST',
             },
           }),
-          makeContext(apiKey),
+          makeContext(apiKey, webAppsEnabled),
         );
         expect(status).toBe(expected);
         expect(corsLines(text)).toEqual([]);
@@ -755,14 +848,22 @@ describe('routing', () => {
     ];
 
     it.each(
-      hostile.flatMap(([label, request]) => [
-        [label, 'no key', request, undefined],
-        [label, 'key set', request, 'secret'],
-      ]),
+      hostile.flatMap(([label, request]) =>
+        SWITCH_AND_KEY.map(([state, on, apiKey]) => [
+          label,
+          state,
+          apiKey,
+          request,
+          on,
+        ]),
+      ),
     )(
-      'answers a preflight with %s (%s) with the fixed bytes',
-      async (_label, _keyState, request, apiKey) => {
-        const ctx = makeContext(apiKey);
+      'answers a preflight with %s (web apps %s, key %s) with the fixed bytes',
+      async (_label, _state, apiKey, request, webAppsEnabled) => {
+        const ctx = makeContext(
+          apiKey as string | undefined,
+          webAppsEnabled as boolean,
+        );
         const {text} = await send(request as string, ctx);
         expect(text).toBe(PREFLIGHT_RESPONSE);
         expect(ctx.admit).not.toHaveBeenCalled();
@@ -770,15 +871,29 @@ describe('routing', () => {
     );
 
     it.each([
-      ['no key', undefined, {}, 403],
-      ['key set, no Bearer', 'secret', {}, 401],
-      ['key set, Bearer', 'secret', {authorization: 'Bearer secret'}, 405],
+      ['off, no key', false, undefined, {}, 403],
+      [
+        'off, key set, Bearer',
+        false,
+        'secret',
+        {authorization: 'Bearer secret'},
+        403,
+      ],
+      ['on, no key', true, undefined, {}, 405],
+      ['on, key set, no Bearer', true, 'secret', {}, 401],
+      [
+        'on, key set, Bearer',
+        true,
+        'secret',
+        {authorization: 'Bearer secret'},
+        405,
+      ],
     ] as const)(
-      'answers OPTIONS with Origin but no Access-Control-Request-Method (%s) readable',
-      async (_label, apiKey, extra, expected) => {
+      'answers OPTIONS with Origin but no Access-Control-Request-Method (web apps %s) readable',
+      async (_label, webAppsEnabled, apiKey, extra, expected) => {
         const {status, text} = await send(
           preflight({origin: 'https://app.example', ...extra}),
-          makeContext(apiKey),
+          makeContext(apiKey, webAppsEnabled),
         );
         expect(status).toBe(expected);
         expect(corsLines(text)).toEqual(['Access-Control-Allow-Origin: *']);
@@ -786,7 +901,7 @@ describe('routing', () => {
       },
     );
 
-    it('refuses an empty Origin without a key, even with a body that is not UTF-8', async () => {
+    it('refuses an empty Origin with web apps off, even with a body that is not UTF-8', async () => {
       const socket = connect(makeContext());
       socket.receive(
         'POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\n' +
@@ -795,28 +910,29 @@ describe('routing', () => {
       socket.receive(new Uint8Array([0xff, 0xfe]));
       await flush();
       expect(socket.output).toMatch(/^HTTP\/1\.1 403 /);
-      expect(socket.output).toContain('"code":"forbidden_origin"');
+      expect(socket.output).toContain('"code":"web_apps_off"');
       expect(serveChat).not.toHaveBeenCalled();
     });
 
     it.each([
-      ['a browser request', {origin: 'https://app.example'}, 403],
-      ['curl', {}, 200],
-    ])(
-      'treats an empty key as no key for %s',
-      async (_label, extra, expected) => {
-        const {status} = await send(
-          raw({
-            method: 'GET',
-            path: '/v1/models',
-            body: '',
-            headers: {host: 'localhost', ...extra},
-          }),
-          makeContext(''),
-        );
-        expect(status).toBe(expected);
-      },
-    );
+      ['a browser request', {origin: 'https://app.example'}],
+      ['curl', {}],
+    ])('treats an empty key as no key for %s', async (_label, extra) => {
+      const {status} = await send(
+        raw({
+          method: 'GET',
+          path: '/v1/models',
+          body: '',
+          headers: {
+            host: 'localhost',
+            authorization: 'Bearer anything',
+            ...extra,
+          },
+        }),
+        makeContext('', true),
+      );
+      expect(status).toBe(200);
+    });
   });
 
   it('answers 400 bad_request for an authorized body that is not UTF-8', async () => {

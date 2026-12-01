@@ -31,6 +31,7 @@ export interface OpenConnection {
 
 export interface ConnectionContext {
   openConnections: Set<OpenConnection>;
+  webAppsEnabled: boolean;
   getApiKey(): string | undefined;
   getServedModelId(): string | undefined;
   /** Unix seconds. */
@@ -119,15 +120,18 @@ async function route(
     writeNoContent(channel, PREFLIGHT_HEADERS);
     return;
   }
-  const apiKey = ctx.getApiKey() || undefined;
-  if (apiKey === undefined && request.headers.origin !== undefined) {
+  if (!ctx.webAppsEnabled && request.headers.origin !== undefined) {
     writeError(
       channel,
       403,
-      invalidRequest('Browser requests need an API key', 'forbidden_origin'),
+      invalidRequest(
+        'Web apps are off. Turn on "Allow web apps" in PocketPal, Local API server.',
+        'web_apps_off',
+      ),
     );
     return;
   }
+  const apiKey = ctx.getApiKey() || undefined;
   if (
     apiKey !== undefined &&
     !isAuthorized(request.headers.authorization, apiKey)
