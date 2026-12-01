@@ -1,6 +1,7 @@
 import {modelStore} from '../../../store';
 import {hasEnoughMemory} from '../../../hooks/useMemoryCheck';
 import {getModelMemoryRequirement} from '../../../utils/memoryEstimator';
+import {isDraftOnlyModel} from '../../../utils/mtp';
 import type {Pal} from '../../../types/pal';
 import type {Model} from '../../../utils/types';
 
@@ -19,10 +20,12 @@ const offerFor = (model: Model): ModelOffer =>
     : {kind: 'download', model};
 
 export const resolveModelOffer = async (localPal: Pal): Promise<ModelOffer> => {
-  const recommended = localPal.defaultModel
+  const palDefault = localPal.defaultModel
     ? (modelStore.models.find(m => m.id === localPal.defaultModel?.id) ??
       localPal.defaultModel)
     : undefined;
+  const recommended =
+    palDefault && !isDraftOnlyModel(palDefault) ? palDefault : undefined;
 
   if (recommended && modelStore.isModelAvailable(recommended.id)) {
     return {kind: 'ready', model: recommended};
@@ -32,7 +35,9 @@ export const resolveModelOffer = async (localPal: Pal): Promise<ModelOffer> => {
   }
 
   const candidates = modelStore.models.filter(
-    m => m.isRulePreset || modelStore.isModelAvailable(m.id),
+    m =>
+      (m.isRulePreset || modelStore.isModelAvailable(m.id)) &&
+      !isDraftOnlyModel(m),
   );
   const fitting: Model[] = [];
   for (const candidate of candidates) {

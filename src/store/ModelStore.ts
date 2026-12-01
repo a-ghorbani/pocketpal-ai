@@ -47,7 +47,8 @@ import {
 import {getRecommendedProjectionModel} from '../utils/multimodalHelpers';
 import {isModelFilePath} from '../utils/pathGuard';
 import {excludeModelsFromBackup} from '../utils/backupExclusion';
-import {isDraftOnlyModel} from '../utils/mtp';
+import {isDraftOnlyModel, isDraftVerdictPending} from '../utils/mtp';
+import {readLocalGGUFTensorNames} from '../utils/ggufHeader';
 import {getOriginalModelName} from '../utils/formatters';
 import {stopQuietly} from '../utils/stopQuietly';
 import type {OnboardingPalModelEntry} from './onboarding/onboardingPals';
@@ -733,9 +734,10 @@ class ModelStore {
   healDraftVisionClassification = () => {
     runInAction(() => {
       this.models.forEach(model => {
-        // A downloaded record without ggufMetadata is only draft-classified by
-        // its filename; wait for the header backfill so it can veto first.
-        if (model.isDownloaded && !model.ggufMetadata) {
+        // While the header cannot answer, a downloaded record is only
+        // draft-classified by its filename; wait for the header backfill so
+        // it can veto first.
+        if (model.isDownloaded && isDraftVerdictPending(model)) {
           return;
         }
         if (model.supportsMultimodal && isDraftOnlyModel(model)) {
@@ -762,7 +764,7 @@ class ModelStore {
     !model.supportsMultimodal &&
     model.modelType === undefined &&
     !isDraftOnlyModel(model) &&
-    !(model.isDownloaded && !model.ggufMetadata);
+    !(model.isDownloaded && isDraftVerdictPending(model));
 
   private markAsVision = (
     model: Model,
@@ -2086,8 +2088,11 @@ class ModelStore {
       // Context length from GGUF
       const context_length = getArchValue('context_length');
 
-      const nextn_predict_layers = getArchValue('nextn_predict_layers');
+      const nextn_predict_layers = getArchValue('nextn_predict_layers', 0);
       const embedding_length_out = getArchValue('embedding_length_out');
+      const has_trunk = nextn_predict_layers
+        ? await this.readHasTrunk(model, filePath, modelInfo)
+        : undefined;
 
       const metadata = {
         architecture,
@@ -2102,6 +2107,7 @@ class ModelStore {
         context_length,
         nextn_predict_layers,
         embedding_length_out,
+        has_trunk,
       };
 
       const paramCount = parseSizeLabel(
@@ -2119,15 +2125,42 @@ class ModelStore {
     }
   };
 
+  private readHasTrunk = async (
+    model: Model,
+    filePath: string,
+    modelInfo: object,
+  ): Promise<boolean | undefined> => {
+    const {version, alignment, data_offset} = modelInfo as Record<
+      string,
+      number
+    >;
+    try {
+      const names = await readLocalGGUFTensorNames(filePath, {
+        version,
+        alignment,
+        dataOffset: data_offset,
+      });
+      const hasTrunk = names.some(name => name.startsWith('blk.0.'));
+      console.log(
+        `[ModelStore] tensor names read: ${model.id} tensors=${names.length} has_trunk=${hasTrunk}`,
+      );
+      return hasTrunk;
+    } catch (error) {
+      console.warn(`[ModelStore] tensor names unread: ${model.id}`, error);
+      return undefined;
+    }
+  };
+
   /**
-   * Load GGUF metadata for downloaded models that don't have it yet.
+   * Load GGUF metadata for downloaded models whose header has not answered
+   * yet: no metadata, or MTP layers with the trunk unread.
    * Runs in background, doesn't block startup.
    */
   private loadMissingGGUFMetadata = () => {
     const modelsNeedingMetadata = this.models.filter(
       m =>
         m.isDownloaded &&
-        !m.ggufMetadata &&
+        isDraftVerdictPending(m) &&
         m.modelType !== ModelType.PROJECTION,
     );
 
@@ -2358,6 +2391,11 @@ class ModelStore {
       );
     }
 
+    if (isDraftOnlyModel(model)) {
+      this.logDraftOnlyRefusal(model);
+      return null;
+    }
+
     // === Phase 1: Pre-flight checks OUTSIDE mutex ===
 
     // Mark intent immediately - this is the "last-one-wins" tracking
@@ -2372,6 +2410,17 @@ class ModelStore {
     });
 
     try {
+      if (isDraftVerdictPending(model)) {
+        await this.fetchAndPersistGGUFMetadata(model);
+        if (isDraftOnlyModel(model)) {
+          this.logDraftOnlyRefusal(model);
+          if (this.pendingModelId === model.id) {
+            this.pendingModelId = null;
+          }
+          return null;
+        }
+      }
+
       // Resolve multimodal configuration
       const {isMultimodalInit, resolvedMmProjPath, projectionModel} =
         await this.resolveMultimodalConfig(model, mmProjPath);
@@ -2457,6 +2506,10 @@ class ModelStore {
         this.loadingModel = undefined;
       });
     }
+  };
+
+  private logDraftOnlyRefusal = (model: Model) => {
+    console.log(`[ModelStore] initContext refused: draft-only ${model.id}`);
   };
 
   /**
@@ -3572,17 +3625,18 @@ class ModelStore {
   };
 
   /**
-   * Returns available (i.e. downloaded models) models with projection models filtered out,
-   * plus remote models from configured servers.
+   * Models a chat can load: downloaded local models that are neither projection
+   * models nor draft-only, plus remote models from configured servers. For
+   * everything on disk, drafts included, read `displayModels`.
    */
   get availableModels(): Model[] {
     const localAvailable = filterProjectionModels(
       this.models.filter(
         model =>
-          // Include models that are either local or downloaded
-          model.isLocal ||
-          model.origin === ModelOrigin.LOCAL ||
-          model.isDownloaded,
+          (model.isLocal ||
+            model.origin === ModelOrigin.LOCAL ||
+            model.isDownloaded) &&
+          !isDraftOnlyModel(model),
       ),
     );
     return [...localAvailable, ...this.remoteModels];

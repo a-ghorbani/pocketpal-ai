@@ -1,5 +1,22 @@
-import {readGGUFHeaderForMTP} from '../ggufHeader';
-import {FixtureType, GGUFFixture, rangeFetchFor} from './ggufFixture';
+import * as RNFS from '@dr.pogodin/react-native-fs';
+
+import {readGGUFHeaderForMTP, readLocalGGUFTensorNames} from '../ggufHeader';
+import {
+  FixtureType,
+  GGUFFixture,
+  layeredTensorEntries,
+  localReadFor,
+  rangeFetchFor,
+  tensorInfoEntry,
+  tensorInfoFile,
+} from './ggufFixture';
+
+// Derived read-only from real GGUF files; sources are named in
+// src/store/__tests__/ModelStore.draftOnlyHeader.test.ts.
+import mtpQwen35_4B from '../../../jest/fixtures/ggufHeaders/mtp-Qwen3.5-4B-Q4_0.json';
+import mtpQwen38FlashNext from '../../../jest/fixtures/ggufHeaders/mtp-Qwen3.8-Flash-Next-Q4_0.json';
+import qwen35_08B from '../../../jest/fixtures/ggufHeaders/Qwen3.5-0.8B-Q4_0.json';
+import qwen35_4B from '../../../jest/fixtures/ggufHeaders/Qwen3.5-4B-Q4_K_M.json';
 
 const URL = 'https://host/file.gguf';
 
@@ -170,5 +187,414 @@ describe('readGGUFHeaderForMTP', () => {
     } finally {
       globalThis.TextDecoder = nativeTextDecoder;
     }
+  });
+});
+
+describe('readLocalGGUFTensorNames', () => {
+  const PATH = '/models/file.gguf';
+  type Layout = {version: number; alignment: number; dataOffset: number};
+  type RealHeader = {
+    modelInfo: {version: number; alignment: number; data_offset: number};
+    tensorNames: string[];
+    prefix: {offset: number; base64: string};
+    tail: {offset: number; length: number; base64: string};
+  };
+
+  const scan = ({bytes, layout}: {bytes: Uint8Array; layout: Layout}) => {
+    (RNFS.read as jest.Mock).mockImplementation(localReadFor(bytes));
+    return readLocalGGUFTensorNames(PATH, layout);
+  };
+  // Serves only the two captured ranges of the real file.
+  const scanReal = (header: RealHeader) => {
+    const ranges = [header.prefix, header.tail].map(range => ({
+      start: range.offset,
+      bytes: Buffer.from(range.base64, 'base64'),
+    }));
+    (RNFS.read as jest.Mock).mockImplementation(
+      async (_path: string, length: number, position: number) => {
+        const range = ranges.find(
+          ({start, bytes}) =>
+            position >= start && position + length <= start + bytes.length,
+        );
+        if (!range) {
+          throw new Error(`range ${position}+${length} not captured`);
+        }
+        return range.bytes
+          .subarray(position - range.start, position - range.start + length)
+          .toString('base64');
+      },
+    );
+    const {version, alignment, data_offset} = header.modelInfo;
+    return readLocalGGUFTensorNames(PATH, {
+      version,
+      alignment,
+      dataOffset: data_offset,
+    });
+  };
+  const tied = [
+    tensorInfoEntry({name: 'token_embd.weight', dims: [64, 256], ggmlType: 14}),
+    tensorInfoEntry({
+      name: 'blk.0.attn_q.weight',
+      dims: [64, 64],
+      offset: 13440,
+    }),
+  ];
+  const tiedNames = ['token_embd.weight', 'blk.0.attn_q.weight'];
+
+  afterEach(() => {
+    (RNFS.read as jest.Mock).mockReset();
+  });
+
+  it.each([
+    ['mtp-Qwen3.5-4B-Q4_0', mtpQwen35_4B, 0],
+    ['mtp-Qwen3.8-Flash-Next-Q4_0', mtpQwen38FlashNext, 0],
+    ['Qwen3.5-0.8B-Q4_0', qwen35_08B, 14],
+    ['Qwen3.5-4B-Q4_K_M', qwen35_4B, 14],
+  ])(
+    'reads every tensor name of the real %s in file order',
+    async (_name, header, trunkTensors) => {
+      const names = await scanReal(header);
+
+      expect(names).toEqual(header.tensorNames);
+      expect(names.filter(n => n.startsWith('blk.0.'))).toHaveLength(
+        trunkTensors,
+      );
+    },
+  );
+
+  it('reads the prefix and only the tensor-info tail below the data offset', async () => {
+    const tensorCount = mtpQwen35_4B.tensorNames.length;
+
+    await scanReal(mtpQwen35_4B);
+
+    const calls = (RNFS.read as jest.Mock).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toEqual([PATH, 24, 0, 'base64']);
+    const [, length, position] = calls[1];
+    expect(length).toBe(tensorCount * 119 + 32);
+    expect(position + length).toBe(mtpQwen35_4B.modelInfo.data_offset);
+  });
+
+  it('decodes base64 that arrives broken into lines', async () => {
+    const file = tensorInfoFile({entries: tied});
+    (RNFS.read as jest.Mock).mockImplementation(
+      async (path: string, length: number, position: number) =>
+        (await localReadFor(file.bytes)(path, length, position)).replace(
+          /.{1,64}/g,
+          '$&\r\n',
+        ),
+    );
+
+    await expect(readLocalGGUFTensorNames(PATH, file.layout)).resolves.toEqual(
+      tiedNames,
+    );
+  });
+
+  it('reads a tail whose window reaches back to the prefix', async () => {
+    const file = tensorInfoFile({entries: tied});
+
+    await expect(scan(file)).resolves.toEqual(tiedNames);
+    expect((RNFS.read as jest.Mock).mock.calls[1][2]).toBe(24);
+  });
+
+  it('reads a section of maximal entries ending a full alignment before the data', async () => {
+    const name = 'x'.repeat(63);
+    const file = tensorInfoFile({
+      entries: [tensorInfoEntry({name, dims: [1, 1, 1, 1]})],
+      kv: new Uint8Array(18),
+    });
+
+    const entryStart = file.bytes.indexOf(0x78) - 8;
+    expect(file.layout.dataOffset - entryStart).toBe(119 + 31);
+    await expect(scan(file)).resolves.toEqual([name]);
+  });
+
+  it('reads maximal entries with maximal padding through a window of n * 119 + alignment bytes', async () => {
+    const names = Array.from({length: 4}, (_, i) => String(i).repeat(63));
+    const entries = names.map((name, i) =>
+      tensorInfoEntry({name, dims: [1, 1, 1, 1], offset: i * 32}),
+    );
+    const file = tensorInfoFile({entries, kv: new Uint8Array(1037)});
+
+    expect(file.layout.dataOffset - (24 + 1037)).toBe(4 * 119 + 31);
+    await expect(scan(file)).resolves.toEqual(names);
+    expect((RNFS.read as jest.Mock).mock.calls[1][1]).toBe(4 * 119 + 32);
+  });
+
+  it('reads a section whose first tensors share data offset 0', async () => {
+    const file = tensorInfoFile({
+      entries: [
+        tensorInfoEntry({name: 'a', dims: [0]}),
+        tied[0],
+        tensorInfoEntry({name: 'b', offset: 13440}),
+      ],
+    });
+
+    await expect(scan(file)).resolves.toEqual(['a', 'token_embd.weight', 'b']);
+  });
+
+  it('reads a section behind a KV section whose last bytes read as an entry at offset 0', async () => {
+    const file = tensorInfoFile({
+      entries: tied,
+      kv: tensorInfoEntry({name: 'general.name', dims: []}),
+    });
+
+    await expect(scan(file)).resolves.toEqual(tiedNames);
+  });
+
+  it('ends a name scan at the first 8 bytes of the window', async () => {
+    // llama.cpp accepts it: the only KV is a u8 array whose tail holds entries
+    // at offset 0 behind the first tensor, back to printable bytes where the
+    // window starts.
+    const entries = [
+      tensorInfoEntry({name: 'token_embd.weight', dims: [64, 256]}),
+      tensorInfoEntry({
+        name: 'blk.0.attn_q.weight',
+        dims: [64, 64],
+        offset: 64 * 256 * 4,
+      }),
+    ];
+    const sectionLength = entries.reduce((n, e) => n + e.length, 0);
+    const windowLength = entries.length * 119 + 32;
+    const decoys = Array.from({length: 4}, () =>
+      tensorInfoEntry({name: 'A', dims: []}),
+    );
+    const decoyLength = decoys.reduce((n, e) => n + e.length, 0);
+    // printable bytes, then the n_dims, type and offset of an entry whose
+    // name would start before the window
+    const lead = new Uint8Array(windowLength - sectionLength - decoyLength);
+    lead.fill(0x41, 0, lead.length - 16);
+    const key = Buffer.from('decoys');
+    const kvHeaderLength = 8 + key.length + 4 + 4 + 8;
+    const filler = (32 - ((24 + kvHeaderLength + windowLength) % 32)) % 32;
+    const values = Buffer.concat([new Uint8Array(filler), lead, ...decoys]);
+    const kvHeader = new DataView(new ArrayBuffer(kvHeaderLength));
+    kvHeader.setBigUint64(0, BigInt(key.length), true);
+    key.forEach((b, i) => kvHeader.setUint8(8 + i, b));
+    kvHeader.setUint32(8 + key.length, FixtureType.ARRAY, true);
+    kvHeader.setUint32(12 + key.length, FixtureType.UINT8, true);
+    kvHeader.setBigUint64(16 + key.length, BigInt(values.length), true);
+    const file = tensorInfoFile({
+      entries,
+      kv: Buffer.concat([new Uint8Array(kvHeader.buffer), values]),
+    });
+    new DataView(file.bytes.buffer).setBigUint64(16, 1n, true);
+
+    expect(file.layout.dataOffset - windowLength).toBe(
+      24 + kvHeaderLength + filler,
+    );
+    await expect(scan(file)).resolves.toEqual(tiedNames);
+  });
+
+  it.each([64, 1024])(
+    'reads a section aligned to %i bytes',
+    async alignment => {
+      const {names, entries} = layeredTensorEntries(40, {alignment});
+      const file = tensorInfoFile({
+        entries,
+        alignment,
+        kv: new Uint8Array(alignment + 5),
+      });
+
+      await expect(scan(file)).resolves.toEqual(names);
+    },
+  );
+
+  it.each([1442, 8192])(
+    'reads %i tensors, past the size of a 48-layer MTP target',
+    async count => {
+      const {names, entries} = layeredTensorEntries(count);
+      const file = tensorInfoFile({entries, kv: new Uint8Array(4096)});
+
+      await expect(scan(file)).resolves.toEqual(names);
+    },
+  );
+
+  it.each([
+    ['version 1', {version: 1}],
+    ['alignment 48', {alignment: 48}],
+    ['alignment 2048', {alignment: 2048}],
+    ['alignment 0', {alignment: 0}],
+    ['data offset 0', {dataOffset: 0}],
+    ['data offset 23', {dataOffset: 23}],
+    ['data offset 1.5', {dataOffset: 1.5}],
+    ['data offset past 64 MiB', {dataOffset: 64 * 1024 * 1024 + 1}],
+    ['data offset NaN', {dataOffset: NaN}],
+  ])('rejects %s without reading', async (_case, override) => {
+    const file = tensorInfoFile({entries: tied});
+
+    await expect(
+      scan({...file, layout: {...file.layout, ...override}}),
+    ).rejects.toThrow(/out of range/);
+    expect(RNFS.read).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['0 tensors', 0],
+    ['8193 tensors', 8193],
+    ['2^32 tensors', 2 ** 32],
+  ])('rejects a prefix with %s', async (_case, tensorCount) => {
+    await expect(
+      scan(tensorInfoFile({entries: tied, tensorCount})),
+    ).rejects.toThrow(/tensor count/);
+    expect(RNFS.read).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a prefix with 2^32 + 2 tensors, whose low word alone would fit', async () => {
+    await expect(
+      scan(tensorInfoFile({entries: tied, tensorCount: 2 ** 32 + 2})),
+    ).rejects.toThrow(/tensor count/);
+  });
+
+  it('rejects a prefix without the GGUF magic', async () => {
+    const file = tensorInfoFile({entries: tied});
+    file.bytes[0] = 0x48;
+
+    await expect(scan(file)).rejects.toThrow(/prefix/);
+  });
+
+  it('rejects a prefix whose version differs from the reported one', async () => {
+    const file = tensorInfoFile({entries: tied, version: 2});
+
+    await expect(
+      scan({...file, layout: {...file.layout, version: 3}}),
+    ).rejects.toThrow(/prefix/);
+  });
+
+  it('rejects a read that returns fewer bytes than requested', async () => {
+    const file = tensorInfoFile({entries: tied});
+
+    await expect(
+      scan({...file, bytes: file.bytes.slice(0, file.bytes.length - 1)}),
+    ).rejects.toThrow(/fewer bytes/);
+  });
+
+  it('rejects a read that fails', async () => {
+    const file = tensorInfoFile({entries: tied});
+    (RNFS.read as jest.Mock).mockRejectedValue(new Error('EIO'));
+
+    await expect(readLocalGGUFTensorNames(PATH, file.layout)).rejects.toThrow(
+      'EIO',
+    );
+  });
+
+  it.each([
+    ['a space in a name', 'blk.0.attn q.weight'],
+    ['a non-ASCII byte in a name', 'blk.0.attn_\xe9.weight'],
+    ['a DEL byte in a name', 'blk.0.attn_\x7f.weight'],
+    ['an empty name', ''],
+  ])('rejects %s', async (_case, name) => {
+    const file = tensorInfoFile({
+      entries: [tied[0], tensorInfoEntry({name, offset: 13440})],
+    });
+
+    await expect(scan(file)).rejects.toThrow(/no consistent end/);
+  });
+
+  it('rejects a name length whose high word is set', async () => {
+    const entry = tensorInfoEntry({name: 'blk.0.attn_q.weight', offset: 13440});
+    new DataView(entry.buffer).setUint32(4, 1, true);
+    const file = tensorInfoFile({entries: [tied[0], entry]});
+
+    await expect(scan(file)).rejects.toThrow(/no consistent end/);
+  });
+
+  it('rejects a first tensor whose data offset is not 0', async () => {
+    const file = tensorInfoFile({
+      entries: [
+        tensorInfoEntry({
+          name: 'token_embd.weight',
+          dims: [64, 256],
+          offset: 32,
+        }),
+      ],
+    });
+
+    await expect(scan(file)).rejects.toThrow(/no consistent end/);
+  });
+
+  it.each([
+    ['decrease from one tensor to the next', [0, 64, 32]],
+    ['are not a multiple of the alignment', [0, 48, 64]],
+  ])('rejects data offsets that %s', async (_case, offsets) => {
+    const file = tensorInfoFile({
+      entries: offsets.map((offset, i) =>
+        tensorInfoEntry({name: `t${i}`, offset}),
+      ),
+    });
+
+    await expect(scan(file)).rejects.toThrow(/no consistent end/);
+  });
+
+  it('rejects an entry that reads as two layouts', async () => {
+    // Dims [8, 4, "abcd"] also read as a scalar named "abcd" whose length
+    // prefix is the dim 4.
+    const file = tensorInfoFile({
+      entries: [
+        tied[0],
+        tensorInfoEntry({
+          name: 'blk.0.ffn_up.weight',
+          dims: [8, 4, 0x64636261],
+          offset: 13440,
+        }),
+      ],
+    });
+
+    await expect(scan(file)).rejects.toThrow(/no consistent end/);
+  });
+
+  it('rejects a window too short for the reported tensor count', async () => {
+    await expect(
+      scan(tensorInfoFile({entries: tied, tensorCount: 3})),
+    ).rejects.toThrow(/no consistent end/);
+  });
+
+  it('rejects a tail with two consistent ends', async () => {
+    // A one-tensor section ending at byte 57 and a decoy entry ending at the
+    // data offset, both within one alignment of it.
+    const decoy = tensorInfoEntry({name: 'b'});
+    const file = tensorInfoFile({
+      entries: [tensorInfoEntry({name: 'a'})],
+      alignment: 64,
+      padding: Buffer.concat([new Uint8Array(6), decoy]),
+    });
+
+    expect(file.layout.dataOffset).toBe(96);
+    await expect(scan(file)).rejects.toThrow(/more than one consistent end/);
+  });
+
+  it('reads a crafted tail whose padding is full of entries carrying the last offset', async () => {
+    // llama.cpp accepts it: unique names, chained offsets, and padding it
+    // never checks.
+    const tensorCount = 1024;
+    const alignment = 1024;
+    const names = Array.from({length: tensorCount}, (_, i) =>
+      i === 0 ? 'token_embd.weight' : `t${i.toString(36).padStart(4, '0')}`,
+    );
+    const entries = names.map((name, i) =>
+      i === 0
+        ? tensorInfoEntry({name, dims: [64, 256], ggmlType: 14})
+        : tensorInfoEntry({name, dims: [], offset: i * alignment}),
+    );
+    const infoLength = entries.reduce((n, e) => n + e.length, 0);
+    const kvEnd =
+      Math.ceil((24 + infoLength) / alignment) * alignment - infoLength + 1;
+    const fake = tensorInfoEntry({
+      name: 'A',
+      dims: [],
+      offset: (tensorCount - 1) * alignment,
+    });
+    const padding = new Uint8Array(alignment - 1);
+    for (let at = 0; at + fake.length <= padding.length; at += fake.length) {
+      padding.set(fake, at);
+    }
+    const file = tensorInfoFile({
+      entries,
+      alignment,
+      kv: new Uint8Array(kvEnd - 24),
+      padding,
+    });
+
+    await expect(scan(file)).resolves.toEqual(names);
   });
 });

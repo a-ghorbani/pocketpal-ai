@@ -170,3 +170,107 @@ export const rangeFetchFor = (bytes: Uint8Array): jest.Mock =>
         ),
     };
   });
+
+/** An `RNFS.read(path, length, position, 'base64')` mock over the bytes. */
+export const localReadFor =
+  (bytes: Uint8Array) =>
+  async (_path: string, length: number, position: number) =>
+    Buffer.from(bytes.subarray(position, position + length)).toString('base64');
+
+export interface TensorInfoEntry {
+  name: string;
+  dims?: number[];
+  ggmlType?: number;
+  offset?: number;
+}
+
+/** One tensor-info entry as GGUF v2/v3 writes it. */
+export const tensorInfoEntry = ({
+  name,
+  dims = [1],
+  ggmlType = 0,
+  offset = 0,
+}: TensorInfoEntry): Uint8Array => {
+  const nameBytes = Buffer.from(name, 'latin1');
+  const out = new DataView(
+    new ArrayBuffer(8 + nameBytes.length + 4 + 8 * dims.length + 12),
+  );
+  let at = 0;
+  const u32 = (v: number) => {
+    out.setUint32(at, v, true);
+    at += 4;
+  };
+  const u64 = (v: number) => {
+    out.setBigUint64(at, BigInt(v), true);
+    at += 8;
+  };
+  u64(nameBytes.length);
+  nameBytes.forEach(b => out.setUint8(at++, b));
+  u32(dims.length);
+  dims.forEach(u64);
+  u32(ggmlType);
+  u64(offset);
+  return new Uint8Array(out.buffer);
+};
+
+/**
+ * A GGUF that ends at its data offset: the 24-byte prefix, `kv` filler bytes
+ * standing in for the KV section, the tensor-info `entries`, then `padding`
+ * (zeros up to `alignment` unless given). `tensorCount` defaults to the
+ * number of entries.
+ */
+export const tensorInfoFile = ({
+  entries,
+  alignment = 32,
+  version = 3,
+  tensorCount = entries.length,
+  kv = new Uint8Array(0),
+  padding,
+}: {
+  entries: Uint8Array[];
+  alignment?: number;
+  version?: number;
+  tensorCount?: number;
+  kv?: Uint8Array;
+  padding?: Uint8Array;
+}) => {
+  const prefix = new DataView(new ArrayBuffer(24));
+  prefix.setUint32(0, 0x46554747, true);
+  prefix.setUint32(4, version, true);
+  prefix.setBigUint64(8, BigInt(tensorCount), true);
+  const infoEnd = 24 + kv.length + entries.reduce((n, e) => n + e.length, 0);
+  const pad =
+    padding ??
+    new Uint8Array(Math.ceil(infoEnd / alignment) * alignment - infoEnd);
+  const bytes = Buffer.concat([
+    new Uint8Array(prefix.buffer),
+    kv,
+    ...entries,
+    pad,
+  ]);
+  return {
+    bytes: new Uint8Array(bytes),
+    layout: {version, alignment, dataOffset: bytes.length},
+  };
+};
+
+/**
+ * Entries for `count` tensors laid out like a model: `blk.<i>.<suffix>`
+ * names, data offsets rising by `alignment`.
+ */
+export const layeredTensorEntries = (
+  count: number,
+  {alignment = 32, firstLayer = 0, perLayer = 30} = {},
+): {names: string[]; entries: Uint8Array[]} => {
+  const names = Array.from(
+    {length: count},
+    (_, i) =>
+      `blk.${firstLayer + Math.floor(i / perLayer)}.t${i % perLayer}.weight`,
+  );
+  return {
+    names,
+    entries: names.map((name, i) =>
+      tensorInfoEntry({name, dims: [64, 64], offset: i * alignment}),
+    ),
+  };
+};

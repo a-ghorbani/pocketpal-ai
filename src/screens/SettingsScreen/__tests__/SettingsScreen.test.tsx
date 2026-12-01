@@ -462,6 +462,39 @@ describe('SettingsScreen', () => {
       );
     });
 
+    it('lists a downloaded draft-only model that chat pickers hide', async () => {
+      jest.useFakeTimers();
+      runInAction(() => {
+        modelStore.contextInitParams.speculativeEnabled = true;
+        modelStore.models = [
+          {
+            id: 'ggml-org/Qwen3.5-4B-GGUF/mtp-Qwen3.5-4B-Q4_0.gguf',
+            name: 'mtp-Qwen3.5-4B-Q4_0',
+            filename: 'mtp-Qwen3.5-4B-Q4_0.gguf',
+            isDownloaded: true,
+            ggufMetadata: {
+              architecture: 'qwen35',
+              n_layers: 33,
+              nextn_predict_layers: 1,
+              has_trunk: false,
+            },
+          } as any,
+        ];
+      });
+      expect(modelStore.availableModels).toEqual([]);
+      const {getByTestId, getByText} = render(<SettingsScreen />, {
+        withSafeArea: true,
+        withNavigation: true,
+      });
+
+      await openSpeculative(getByTestId, getByText);
+
+      openMenu(getByTestId('speculative-draft-model-picker'));
+      await waitFor(() => {
+        expect(getByText('mtp-Qwen3.5-4B-Q4_0')).toBeTruthy();
+      });
+    });
+
     it('picking None clears the draft model (undefined)', async () => {
       jest.useFakeTimers();
       setupDraftModels();

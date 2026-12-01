@@ -570,6 +570,7 @@ export interface GGUFMetadata {
   context_length?: number; // Native context length from GGUF
   nextn_predict_layers?: number; // <arch>.nextn_predict_layers; >0 ⇒ embedded MTP draft layers
   embedding_length_out?: number; // <arch>.embedding_length_out; draft output width (n_embd_out)
+  has_trunk?: boolean; // a `blk.0.*` tensor exists; read only when nextn_predict_layers > 0, absent until read
 }
 
 export interface Model {
