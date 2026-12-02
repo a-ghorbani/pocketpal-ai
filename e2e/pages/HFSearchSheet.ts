@@ -11,7 +11,9 @@
 declare const driver: WebdriverIO.Browser;
 
 import {BasePage, ChainableElement} from './BasePage';
-import {Selectors} from '../helpers/selectors';
+import {Selectors, isAndroid} from '../helpers/selectors';
+
+const SEARCH_TYPE_ATTEMPTS = 3;
 
 export class HFSearchSheet extends BasePage {
   /**
@@ -64,7 +66,11 @@ export class HFSearchSheet extends BasePage {
   async search(query: string): Promise<void> {
     const input = await this.waitForElement(Selectors.hfSearch.searchInput);
     await input.click();
-    await input.setValue(query);
+    if (isAndroid()) {
+      await input.setValue(query);
+    } else {
+      await this.typeQueryIOS(input, query);
+    }
     await this.dismissKeyboard();
     // Brief pause for search debounce and results to load
     await driver.pause(1500);
@@ -106,6 +112,32 @@ export class HFSearchSheet extends BasePage {
         }
       }
     }
+  }
+
+  // A clear just before typing loses the first keystrokes on iOS 27 ("bartowski" lands as
+  // "bowski"), so type into the field as found and clear only when the result is wrong.
+  private async typeQueryIOS(
+    input: ChainableElement,
+    query: string,
+  ): Promise<void> {
+    let typed = '';
+    for (let attempt = 1; attempt <= SEARCH_TYPE_ATTEMPTS; attempt++) {
+      if (attempt > 1) {
+        await input.clearValue();
+        await driver.pause(1000);
+      }
+      await input.addValue(query);
+      typed = await input.getAttribute('value');
+      if (typed === query) {
+        return;
+      }
+      console.log(
+        `HF search attempt ${attempt}: field holds "${typed}", expected "${query}"`,
+      );
+    }
+    throw new Error(
+      `HF search field holds "${typed}" after ${SEARCH_TYPE_ATTEMPTS} attempts, expected "${query}"`,
+    );
   }
 
   // Keyed on the search bar: XCUITest reports the sheet's container view as not visible on RN 0.87.
