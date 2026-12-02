@@ -64,16 +64,25 @@ function calculateKVCacheMemory(
   return keyCacheSize + valueCacheSize;
 }
 
+// Two reserves dominate the compute buffer: the logits, which scale with how
+// many positions the context may emit in one decode (llama.cpp's
+// n_outputs_max), and the activations, which scale with n_ubatch. A target
+// context can emit a full ubatch, so the two coincide there and nOutputs can be
+// left out. A draft context emits one token per sequence, so llama.cpp sizes
+// its logits from n_parallel instead -- a difference worth about a gigabyte on
+// a large-vocab model.
 function calculateComputeBuffer(
   metadata: GGUFMetadata,
   contextSettings: ContextInitParams,
+  nOutputs?: number,
 ): number {
   // Defensive: Convert to numbers in case metadata was persisted as strings
   const n_vocab = Number(metadata.n_vocab);
   const n_embd = Number(metadata.n_embd);
   const {n_ubatch} = contextSettings;
+  const n_outputs = nOutputs ?? n_ubatch;
 
-  return (n_vocab + n_embd) * n_ubatch * 4;
+  return (n_vocab * n_outputs + n_embd * n_ubatch) * 4;
 }
 
 export function stateCacheBudgetMb(tier: Tier | null): number {
@@ -124,8 +133,10 @@ export function getModelMemoryRequirement(
     const computeBuffer = calculateComputeBuffer(metadata, contextSettings);
 
     // An embedded MTP draft gets its own context at the first completion: a
-    // KV cache for the MTP layers, and a compute buffer that llama.cpp
-    // reserves at about twice the target's once speculation starts.
+    // KV cache for the MTP layers, and a compute buffer of its own. llama.rn
+    // derives that context with common_base_params_to_speculative(), which
+    // sets n_outputs_max = n_parallel, so the draft's logits reserve is sized
+    // per sequence rather than per ubatch (llama.rn 274b3fc, 0.13.0-rc.11).
     let embeddedDraftSize = 0;
     if (
       contextSettings.speculativeEnabled &&
@@ -143,7 +154,11 @@ export function getModelMemoryRequirement(
               'f16') as CacheType,
           },
         ) +
-        2 * computeBuffer;
+        calculateComputeBuffer(
+          metadata,
+          contextSettings,
+          contextSettings.n_parallel ?? 1,
+        );
     }
 
     const baseMemory = weightsSize + kvCacheSize + computeBuffer;

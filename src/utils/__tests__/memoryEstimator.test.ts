@@ -318,9 +318,11 @@ describe('memoryEstimator', () => {
     });
 
     describe('embedded MTP draft', () => {
-      // Qwen3.5-0.8B (unsloth/Qwen3.5-0.8B-MTP-GGUF). With n_ctx 2048 and
-      // n_ubatch 512, llama.rn 0.13 reserves 4.00 MiB of KV and 974.95 MiB of
-      // compute for the MTP draft context.
+      // Qwen3.5-0.8B (unsloth/Qwen3.5-0.8B-MTP-GGUF). With n_ctx 2048,
+      // n_ubatch 512 and n_parallel 1, llama.rn 0.13.0-rc.11 reserves 4.00 MiB
+      // of KV and 2.95 MiB of compute for the MTP draft context. The compute
+      // figure was ~974 MiB before llama.rn 274b3fc, which stopped the draft
+      // inheriting the target's n_outputs_max.
       const mtpModel = {
         ...baseModel,
         ggufMetadata: {
@@ -346,11 +348,28 @@ describe('memoryEstimator', () => {
         const on = getModelMemoryRequirement(mtpModel, undefined, speculative);
 
         const {n_ctx, n_ubatch} = contextSettings;
+        const n_parallel = contextSettings.n_parallel ?? 1;
         const draftKv = 2 * (1 * n_ctx * 256 * 2 * 2.0);
-        const draftCompute = 2 * (248320 + 1024) * n_ubatch * 4;
+        const draftCompute = (248320 * n_parallel + 1024 * n_ubatch) * 4;
         expect(draftKv / 1024 ** 2).toBe(4);
-        expect(draftCompute / 1024 ** 2).toBeCloseTo(974.95, -1);
+        expect(draftCompute / 1024 ** 2).toBeCloseTo(2.95, 1);
         expect(on).toBeCloseTo(off + (draftKv + draftCompute) * 1.1, 0);
+      });
+
+      // Guards the n_outputs_max distinction: the draft's logits reserve is
+      // per sequence, so raising n_parallel grows it by a whole vocab each
+      // time, while the activation half stays put.
+      it('scales the draft logits reserve with n_parallel', () => {
+        const one = getModelMemoryRequirement(mtpModel, undefined, {
+          ...speculative,
+          n_parallel: 1,
+        });
+        const four = getModelMemoryRequirement(mtpModel, undefined, {
+          ...speculative,
+          n_parallel: 4,
+        });
+
+        expect(four - one).toBeCloseTo(248320 * 3 * 4 * 1.1, 0);
       });
 
       it('adds nothing when a paired draft replaces the embedded one', () => {
