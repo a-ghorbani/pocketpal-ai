@@ -20,7 +20,9 @@
  *   E2E_NO_RESET          - Keep the installed app and its data when 'true'
  *                           (default: false = reinstall the app every session)
  *   E2E_SKIP_INSTALL      - Use the app already on the device when 'true'; no
- *                           E2E_APP_PATH is read (default: false = install it)
+ *                           E2E_APP_PATH is read, and on a real device the app
+ *                           and its data are kept, whatever E2E_NO_RESET says
+ *                           (default: false = install it)
  *   E2E_AUTO_ACCEPT_ALERTS - Auto-accept every alert, system or app, unless 'false'
  *                           (default: true)
  */

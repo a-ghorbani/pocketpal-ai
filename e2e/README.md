@@ -203,7 +203,7 @@ Both `wdio.ios.local.conf.ts` and `wdio.android.local.conf.ts` accept these env 
 | `E2E_XCODE_SIGNING_ID` | `Apple Development` | N/A | Code signing identity for WDA |
 | `E2E_WDA_URL` | _(none: Appium builds WDA)_ | N/A | WebDriverAgent already running on the device |
 | `E2E_NO_RESET` | `false` (reinstall each session) | `false` | `true` keeps the installed app and its data |
-| `E2E_SKIP_INSTALL` | `false` | N/A | `true` uses the app already on the device; `E2E_APP_PATH` is ignored |
+| `E2E_SKIP_INSTALL` | `false` | N/A | `true` uses the app already on the device; `E2E_APP_PATH` is ignored; on a real device the app and its data are kept, whatever `E2E_NO_RESET` says |
 | `E2E_AUTO_ACCEPT_ALERTS` | `true` | N/A | `false` leaves every alert, system or app, for the spec |
 
 ### Real iPhone without Xcode
