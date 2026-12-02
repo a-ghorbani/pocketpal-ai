@@ -201,6 +201,24 @@ Both `wdio.ios.local.conf.ts` and `wdio.android.local.conf.ts` accept these env 
 | `E2E_APPIUM_PORT` | `4723` | `4723` | Appium server port |
 | `E2E_XCODE_ORG_ID` | _(none)_ | N/A | Apple Team ID (required for real iOS devices) |
 | `E2E_XCODE_SIGNING_ID` | `Apple Development` | N/A | Code signing identity for WDA |
+| `E2E_WDA_URL` | _(none: Appium builds WDA)_ | N/A | WebDriverAgent already running on the device |
+| `E2E_NO_RESET` | `false` (reinstall each session) | `false` | `true` keeps the installed app and its data |
+| `E2E_SKIP_INSTALL` | `false` | N/A | `true` uses the app already on the device; `E2E_APP_PATH` is ignored; on a real device the app and its data are kept, whatever `E2E_NO_RESET` says |
+| `E2E_AUTO_ACCEPT_ALERTS` | `true` | N/A | `false` leaves every alert, system or app, for the spec |
+
+### Real iPhone without Xcode
+
+With a dev-signed WebDriverAgent installed on the iPhone and started outside Appium (for example over XCTest with `pymobiledevice3`, its port forwarded to the host), the iOS config drives the phone from a host without Xcode, Linux included. Appium installs and uninstalls the app over usbmuxd, so reset and reinstall work as on a Mac:
+
+```bash
+E2E_WDA_URL=http://127.0.0.1:8100 \
+E2E_DEVICE_UDID=<udid> E2E_PLATFORM_VERSION=<ios version> \
+E2E_APP_PATH=/path/to/PocketPal.ipa \
+E2E_AUTO_ACCEPT_ALERTS=false \
+npx wdio run wdio.ios.local.conf.ts --spec specs/quick-smoke.spec.ts
+```
+
+The IPA must be signed for that phone. The config starts its own Appium, so stop any other Appium on the same port. Specs that wait for an app alert to be auto-accepted fail with `E2E_AUTO_ACCEPT_ALERTS=false`.
 
 ### Multi-Device Setup
 
