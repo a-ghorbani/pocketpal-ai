@@ -14,6 +14,11 @@ import {BasePage, ChainableElement} from './BasePage';
 import {Selectors, isAndroid} from '../helpers/selectors';
 
 const SEARCH_TYPE_ATTEMPTS = 3;
+const FIRST_KEYSTROKE_SETTLE_MS = 1000;
+const RESULTS_STABLE_MS = 3000;
+const RESULTS_SETTLE_TIMEOUT_MS = 20000;
+const IOS_RESULT_ROWS =
+  '-ios predicate string:name BEGINSWITH "hf-model-item-"';
 
 export class HFSearchSheet extends BasePage {
   /**
@@ -114,8 +119,9 @@ export class HFSearchSheet extends BasePage {
     }
   }
 
-  // A clear just before typing loses the first keystrokes on iOS 27 ("bartowski" lands as
-  // "bowski"), so type into the field as found and clear only when the result is wrong.
+  // The search bar re-renders on its first character (its clear button mounts) and drops the
+  // keystrokes typed meanwhile, so the first character goes in alone. A retype fires overlapping
+  // searches whose results land in any order, so a retry waits for the result list to settle.
   private async typeQueryIOS(
     input: ChainableElement,
     query: string,
@@ -126,9 +132,14 @@ export class HFSearchSheet extends BasePage {
         await input.clearValue();
         await driver.pause(1000);
       }
-      await input.addValue(query);
+      await input.addValue(query.slice(0, 1));
+      await driver.pause(FIRST_KEYSTROKE_SETTLE_MS);
+      await input.addValue(query.slice(1));
       typed = await input.getAttribute('value');
       if (typed === query) {
+        if (attempt > 1) {
+          await this.waitForResultsToSettle();
+        }
         return;
       }
       console.log(
@@ -138,6 +149,33 @@ export class HFSearchSheet extends BasePage {
     throw new Error(
       `HF search field holds "${typed}" after ${SEARCH_TYPE_ATTEMPTS} attempts, expected "${query}"`,
     );
+  }
+
+  private async waitForResultsToSettle(): Promise<void> {
+    const deadline = Date.now() + RESULTS_SETTLE_TIMEOUT_MS;
+    let rows = await this.resultRowIds();
+    let stableSince = Date.now();
+    while (Date.now() - stableSince < RESULTS_STABLE_MS) {
+      if (Date.now() >= deadline) {
+        throw new Error(
+          `HF search results still changing after ${RESULTS_SETTLE_TIMEOUT_MS}ms`,
+        );
+      }
+      await driver.pause(500);
+      const current = await this.resultRowIds();
+      if (current !== rows) {
+        rows = current;
+        stableSince = Date.now();
+      }
+    }
+  }
+
+  private async resultRowIds(): Promise<string> {
+    const ids: string[] = [];
+    for (const row of await driver.$$(IOS_RESULT_ROWS)) {
+      ids.push(await row.getAttribute('name'));
+    }
+    return ids.join(',');
   }
 
   // Keyed on the search bar: XCUITest reports the sheet's container view as not visible on RN 0.87.
