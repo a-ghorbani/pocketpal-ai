@@ -60,6 +60,7 @@ describe('LocalApiServerCard', () => {
       lastError: undefined,
       port: 8080,
       lanEnabled: false,
+      webAppsEnabled: false,
       hasApiKey: false,
       lanAddress: undefined,
       baseUrl: undefined,
@@ -164,14 +165,42 @@ describe('LocalApiServerCard', () => {
     expect(queryByText('Not on Wi-Fi, so no network URL is shown.')).toBeNull();
   });
 
-  it('says any app but a browser page can use a server without a key', () => {
+  it('says any app can use a server without a key', () => {
     const {getByText} = render(<LocalApiServerCard />);
     expect(
-      getByText(
-        'No key: any app that can reach the server can use it, except browser pages.',
-      ),
+      getByText('No key: any app that can reach the server can use it.'),
     ).toBeTruthy();
   });
+
+  it.each([
+    ['off', false, false, false],
+    ['off with a key', false, true, false],
+    ['on with no key', true, false, true],
+    ['on with a key', true, true, false],
+  ])(
+    'shows the web apps row %s, warning only when on with no key',
+    (_label, webAppsEnabled, hasApiKey, warns) => {
+      setState({webAppsEnabled, hasApiKey});
+      const {getByTestId, getByText, queryByTestId} = render(
+        <LocalApiServerCard />,
+      );
+      expect(getByText('Allow web apps')).toBeTruthy();
+      expect(
+        getByText('Lets websites in your browser use this server.'),
+      ).toBeTruthy();
+      expect(getByTestId('local-api-server-web-apps-switch').props.value).toBe(
+        webAppsEnabled,
+      );
+      const warning = queryByTestId('local-api-server-web-apps-warning');
+      if (warns) {
+        expect(warning?.props.children).toBe(
+          'Any website you open can use your model. Set an API key to limit it.',
+        );
+      } else {
+        expect(warning).toBeNull();
+      }
+    },
+  );
 
   it.each([
     [
@@ -285,6 +314,16 @@ describe('LocalApiServerCard', () => {
     expect(store.setLanEnabled).toHaveBeenCalledWith(true);
   });
 
+  it('sets the web apps switch through the store', () => {
+    const {getByTestId} = render(<LocalApiServerCard />);
+    fireEvent(
+      getByTestId('local-api-server-web-apps-switch'),
+      'onValueChange',
+      true,
+    );
+    expect(store.setWebAppsEnabled).toHaveBeenCalledWith(true);
+  });
+
   it('sets a key through a sheet and never shows it back', async () => {
     const {getByTestId, queryByTestId, queryByText, queryByDisplayValue} =
       render(<LocalApiServerCard />);
@@ -315,11 +354,15 @@ describe('LocalApiServerCard', () => {
     expect(getByTestId('local-api-server-port-input').props.editable).toBe(
       false,
     );
-    expect(
-      getByTestId('local-api-server-lan-switch').props.disabled ??
-        getByTestId('local-api-server-lan-switch').props.accessibilityState
-          ?.disabled,
-    ).toBe(true);
+    for (const id of [
+      'local-api-server-lan-switch',
+      'local-api-server-web-apps-switch',
+    ]) {
+      expect(
+        getByTestId(id).props.disabled ??
+          getByTestId(id).props.accessibilityState?.disabled,
+      ).toBe(true);
+    }
   });
 
   it.each(['Save', 'Cancel', 'sheet-close'])(

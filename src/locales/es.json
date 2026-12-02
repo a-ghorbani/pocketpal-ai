@@ -263,7 +263,7 @@
       "notOnWifi": "No estás conectado a una red Wi-Fi, así que no se muestra ninguna URL de red.",
       "apiKey": "Clave de API",
       "apiKeySet": "Las solicitudes deben enviar esta clave",
-      "apiKeyNotSet": "Sin clave: cualquier aplicación que pueda acceder al servidor puede usarlo, excepto las páginas del navegador.",
+      "apiKeyNotSet": "Sin clave: cualquier aplicación que pueda acceder al servidor puede usarlo.",
       "setApiKey": "Establecer clave",
       "clearApiKey": "Borrar clave",
       "apiKeyPlaceholder": "Introduce una clave de API",

@@ -263,7 +263,7 @@
       "notOnWifi": "当前未连接 Wi-Fi，因此不显示网络 URL。",
       "apiKey": "API 密钥",
       "apiKeySet": "请求必须带上此密钥",
-      "apiKeyNotSet": "未设置密钥：除浏览器页面外，任何能访问此服务器的应用都能使用它。",
+      "apiKeyNotSet": "未设置密钥：任何能访问此服务器的应用都能使用它。",
       "setApiKey": "设置密钥",
       "clearApiKey": "清除密钥",
       "apiKeyPlaceholder": "输入 API 密钥",

@@ -153,12 +153,14 @@ export function createRequestReader(): RequestReader {
 }
 
 export interface ResponseSink {
+  readonly crossOrigin: boolean;
   write(data: string): void;
   end(): void;
 }
 
 const STATUS_TEXT: Record<number, string> = {
   200: 'OK',
+  204: 'No Content',
   400: 'Bad Request',
   401: 'Unauthorized',
   403: 'Forbidden',
@@ -171,10 +173,16 @@ const STATUS_TEXT: Record<number, string> = {
   503: 'Service Unavailable',
 };
 
-function responseHead(status: number, headers: Record<string, string>) {
-  const lines = Object.entries({Connection: 'close', ...headers}).map(
-    ([name, value]) => `${name}: ${value}`,
-  );
+function responseHead(
+  sink: ResponseSink,
+  status: number,
+  headers: Record<string, string>,
+) {
+  const lines = Object.entries({
+    Connection: 'close',
+    ...(sink.crossOrigin && {'Access-Control-Allow-Origin': '*'}),
+    ...headers,
+  }).map(([name, value]) => `${name}: ${value}`);
   return `HTTP/1.1 ${status} ${STATUS_TEXT[status] ?? ''}\r\n${lines.join('\r\n')}\r\n\r\n`;
 }
 
@@ -186,7 +194,7 @@ export function writeJson(
 ): void {
   const text = JSON.stringify(body);
   sink.write(
-    responseHead(status, {
+    responseHead(sink, status, {
       'Content-Type': 'application/json',
       'Content-Length': String(Buffer.byteLength(text)),
       ...headers,
@@ -203,9 +211,16 @@ export function writeError(
   writeJson(sink, status, errorBody(error), headers);
 }
 
+export function writeNoContent(
+  sink: ResponseSink,
+  headers: Record<string, string>,
+): void {
+  sink.write(responseHead(sink, 204, headers));
+}
+
 export function writeSseHead(sink: ResponseSink): void {
   sink.write(
-    responseHead(200, {
+    responseHead(sink, 200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
     }),

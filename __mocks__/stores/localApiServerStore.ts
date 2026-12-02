@@ -14,6 +14,7 @@ class MockLocalApiServerStore {
   lastError: LocalApiServerError | undefined = undefined;
   port = 8080;
   lanEnabled = false;
+  webAppsEnabled = false;
   hasApiKey = false;
   lanAddress: string | undefined = undefined;
   baseUrl: string | undefined = undefined;
@@ -39,6 +40,12 @@ class MockLocalApiServerStore {
     });
     return true;
   });
+  setWebAppsEnabled = jest.fn((webAppsEnabled: boolean) => {
+    runInAction(() => {
+      this.webAppsEnabled = webAppsEnabled;
+    });
+    return true;
+  });
   setApiKey = jest.fn(async () => {
     runInAction(() => {
       this.hasApiKey = true;
@@ -59,6 +66,7 @@ class MockLocalApiServerStore {
       setEnabled: false,
       setPort: false,
       setLanEnabled: false,
+      setWebAppsEnabled: false,
       setApiKey: false,
       clearApiKey: false,
       start: false,

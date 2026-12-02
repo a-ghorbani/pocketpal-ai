@@ -263,7 +263,7 @@
       "notOnWifi": "Wi-Fiに接続していないため、ネットワーク用のURLは表示されません。",
       "apiKey": "APIキー",
       "apiKeySet": "リクエストにはこのキーが必要です",
-      "apiKeyNotSet": "キーなし：サーバーに接続できるアプリはどれでも利用できます（ブラウザのページを除く）。",
+      "apiKeyNotSet": "キーなし：サーバーに接続できるアプリはどれでも利用できます。",
       "setApiKey": "キーを設定",
       "clearApiKey": "キーをクリア",
       "apiKeyPlaceholder": "APIキーを入力",

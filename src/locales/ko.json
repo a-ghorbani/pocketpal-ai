@@ -1339,7 +1339,7 @@
       "notOnWifi": "Wi-Fi에 연결되어 있지 않아 네트워크 URL이 표시되지 않습니다.",
       "apiKey": "API 키",
       "apiKeySet": "요청에 이 키를 함께 보내야 합니다",
-      "apiKeyNotSet": "키 없음: 브라우저 페이지를 제외하고, 서버에 접근할 수 있는 모든 앱이 사용할 수 있습니다.",
+      "apiKeyNotSet": "키 없음: 서버에 접근할 수 있는 모든 앱이 사용할 수 있습니다.",
       "setApiKey": "키 설정",
       "clearApiKey": "키 삭제",
       "apiKeyPlaceholder": "API 키 입력",

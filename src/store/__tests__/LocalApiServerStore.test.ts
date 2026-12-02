@@ -64,11 +64,19 @@ describe('LocalApiServerStore', () => {
     expect(store.baseUrl).toBeUndefined();
   });
 
-  it('persists only the port and the LAN switch', () => {
+  it('persists only the port, the LAN switch and the web apps switch', () => {
     expect(persistOptions).toMatchObject({
       name: 'LocalApiServerStore',
-      properties: ['port', 'lanEnabled'],
+      properties: ['port', 'lanEnabled', 'webAppsEnabled'],
     });
+  });
+
+  it('starts with web apps off when nothing is stored', () => {
+    let fresh!: typeof store;
+    jest.isolateModules(() => {
+      fresh = require('../LocalApiServerStore').localApiServerStore;
+    });
+    expect(fresh.webAppsEnabled).toBe(false);
   });
 
   it('learns whether a key exists from the Keychain at launch', () => {
@@ -130,6 +138,7 @@ describe('LocalApiServerStore lifecycle', () => {
     runInAction(() => {
       store.port = 8080;
       store.lanEnabled = false;
+      store.webAppsEnabled = false;
       store.lastError = undefined;
       store.lanAddress = undefined;
     });
@@ -298,10 +307,63 @@ describe('LocalApiServerStore lifecycle', () => {
     await startRunning();
     expect(store.setPort(9000)).toBe(false);
     expect(store.setLanEnabled(true)).toBe(false);
+    expect(store.setWebAppsEnabled(true)).toBe(false);
     await expect(store.setApiKey('k')).resolves.toBe(false);
     await expect(store.clearApiKey()).resolves.toBe(false);
     expect(store.port).toBe(8080);
     expect(store.lanEnabled).toBe(false);
+    expect(store.webAppsEnabled).toBe(false);
+  });
+
+  it.each(['starting', 'failed'] as const)(
+    'refuses the web apps switch while %s',
+    async status => {
+      store.setEnabled(true);
+      if (status === 'failed') {
+        await flush();
+        lastServer().emitError(new Error('EADDRINUSE'));
+      }
+      expect(store.status).toBe(status);
+      expect(store.setWebAppsEnabled(true)).toBe(false);
+      expect(store.webAppsEnabled).toBe(false);
+    },
+  );
+
+  it('serves browser requests by the web apps switch read at start', async () => {
+    const BROWSER_MODELS =
+      'GET /v1/models HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n' +
+      'Origin: https://app.example\r\n\r\n';
+
+    let server = await startWithoutKey();
+    let socket = server.connect();
+    socket.receive(BROWSER_MODELS);
+    await flush();
+    expect(socket.output).toMatch(/^HTTP\/1\.1 403 /);
+    expect(socket.output).toContain('"code":"web_apps_off"');
+
+    store.setEnabled(false);
+    expect(store.setWebAppsEnabled(true)).toBe(true);
+    server = await startWithoutKey();
+    socket = server.connect();
+    socket.receive(BROWSER_MODELS);
+    await flush();
+    expect(socket.output).toMatch(/^HTTP\/1\.1 200 /);
+    expect(socket.output).toContain('Access-Control-Allow-Origin: *\r\n');
+  });
+
+  it('keeps the web apps value its listener started with', async () => {
+    const server = await startWithoutKey();
+    runInAction(() => {
+      store.webAppsEnabled = true;
+    });
+    const socket = server.connect();
+    socket.receive(
+      'GET /v1/models HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n' +
+        'Origin: https://app.example\r\n\r\n',
+    );
+    await flush();
+    expect(socket.output).toMatch(/^HTTP\/1\.1 403 /);
+    expect(socket.output).toContain('"code":"web_apps_off"');
   });
 
   it.each([1023, 65536, 80.5, NaN])('rejects port %p', port => {

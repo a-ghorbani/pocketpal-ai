@@ -50,11 +50,12 @@ const fakeContext = () => {
   };
 };
 
-const makeChannel = () => {
+const makeChannel = (crossOrigin = false) => {
   const writes: string[] = [];
   const listeners = new Set<() => void>();
   let closed = false;
   const channel: ResponseChannel & {close(): void} = {
+    crossOrigin,
     write: data => {
       if (!closed) {
         writes.push(data);
@@ -340,6 +341,29 @@ describe('serveChatCompletion', () => {
     expect(text()).not.toContain('late');
     expect(fake.context.stopCompletion).toHaveBeenCalledTimes(1);
     expect(leases[0].end).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a cross-origin 503 no_model readable by the page', async () => {
+    const {channel, text} = makeChannel(true);
+    await serveChatCompletion(body(), channel);
+    expect(statusOf(text())).toBe(503);
+    expect(text()).toContain('Access-Control-Allow-Origin: *\r\n');
+  });
+
+  it('sends a cross-origin stream error frame on a head the page can read', async () => {
+    const fake = withLocalModel();
+    const {channel, text} = makeChannel(true);
+    const served = serveChatCompletion(body({stream: true}), channel);
+    await flush();
+    fake.emit({content: 'a'});
+    mockStore.abortActiveGeneration();
+    await served;
+
+    const head = text().slice(0, text().indexOf('\r\n\r\n'));
+    expect(head).toMatch(/^HTTP\/1\.1 200 /);
+    expect(head).toContain('Access-Control-Allow-Origin: *');
+    expect(head).toContain('Content-Type: text/event-stream');
+    expect(framesOf(text())[1].error.code).toBe('generation_aborted');
   });
 
   it.each([false, true])(

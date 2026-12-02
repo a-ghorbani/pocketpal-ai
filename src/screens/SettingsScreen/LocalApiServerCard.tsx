@@ -253,6 +253,33 @@ export const LocalApiServerCard: React.FC = observer(() => {
             <View style={styles.switchContainer}>
               <View style={styles.textContainer}>
                 <Text variant="titleMedium" style={styles.textLabel}>
+                  {copy.webApps}
+                </Text>
+                <Text variant="labelSmall" style={styles.textDescription}>
+                  {copy.webAppsDescription}
+                </Text>
+                {store.webAppsEnabled && !store.hasApiKey && (
+                  <Text
+                    variant="labelSmall"
+                    style={styles.textDescription}
+                    testID="local-api-server-web-apps-warning">
+                    {copy.webAppsWarning}
+                  </Text>
+                )}
+              </View>
+              <Switch
+                testID="local-api-server-web-apps-switch"
+                value={store.webAppsEnabled}
+                disabled={!editable}
+                onValueChange={value => {
+                  store.setWebAppsEnabled(value);
+                }}
+              />
+            </View>
+
+            <View style={styles.switchContainer}>
+              <View style={styles.textContainer}>
+                <Text variant="titleMedium" style={styles.textLabel}>
                   {copy.apiKey}
                 </Text>
                 <Text variant="labelSmall" style={styles.textDescription}>
