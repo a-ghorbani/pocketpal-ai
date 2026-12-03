@@ -7,16 +7,17 @@ import {
 import type {VadResult} from './types';
 
 /**
- * Energy-based voice-activity gate. Runs on the captured 16 kHz mono buffer
- * BEFORE the decoder, because Whisper is autoregressive and hallucinates text
- * on silence. The buffer is split into `ASR_VAD_FRAME_MS` frames; a frame is
- * voiced when its RMS reaches `ASR_VAD_RMS_FLOOR`. A buffer with less than
- * `ASR_MIN_SPEECH_MS` of voiced frames is rejected and never transcribed.
- * Gating per frame keeps the silence before and after speech in a long hold
- * from diluting quiet but clear speech below the floor.
+ * Fixed-floor voice-activity test on a 16 kHz mono buffer. The buffer is
+ * split into `ASR_VAD_FRAME_MS` frames; a frame is voiced when its RMS reaches
+ * `ASR_VAD_RMS_FLOOR` (-40 dBFS) whatever the room, and the buffer passes with
+ * at least `ASR_MIN_SPEECH_MS` of voiced frames. Gating per frame keeps the
+ * silence before and after speech in a long hold from diluting clear speech
+ * below the floor.
  *
- * This is deliberately NOT whisper.rn's `initWhisperVad()` (issue #308 crash);
- * the energy threshold is the v1 endpoint/gate.
+ * A quiet microphone can keep normal speech under this floor, so decoding is
+ * gated by the room-relative `speechVad` (speechDetector.ts) instead. This
+ * test is for where only plainly loud speech should count, such as saving
+ * the language whisper detected.
  *
  * @param samples normalized float32 PCM samples in [-1, 1]
  */
