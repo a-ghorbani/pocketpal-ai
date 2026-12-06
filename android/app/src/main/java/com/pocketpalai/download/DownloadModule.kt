@@ -11,7 +11,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
 @ReactModule(name = NativeDownloadModuleSpec.NAME)
-class DownloadModule(reactContext: ReactApplicationContext) : NativeDownloadModuleSpec(reactContext) {
+class DownloadModule(reactContext: ReactApplicationContext) :
+    NativeDownloadModuleSpec(reactContext), LifecycleEventListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val downloadDao = DownloadDatabase.getInstance(reactContext).downloadDao()
     private val controller = DownloadController(
@@ -23,6 +24,7 @@ class DownloadModule(reactContext: ReactApplicationContext) : NativeDownloadModu
 
     init {
         Log.d(TAG, "Initializing DownloadModule")
+        reactContext.addLifecycleEventListener(this)
 
         scope.launch {
             Log.d(TAG, "Logging initial download database state")
@@ -245,6 +247,25 @@ class DownloadModule(reactContext: ReactApplicationContext) : NativeDownloadModu
             putString("message", "Download cancelled by user")
         }
         sendEvent("onDownloadCancelled", params)
+    }
+
+    override fun onHostResume() {
+        scope.launch {
+            try {
+                controller.resumeWaiting()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to resume waiting downloads", e)
+            }
+        }
+    }
+
+    override fun onHostPause() {}
+
+    override fun onHostDestroy() {}
+
+    override fun invalidate() {
+        reactApplicationContext.removeLifecycleEventListener(this)
+        super.invalidate()
     }
 
     override fun onCatalystInstanceDestroy() {
