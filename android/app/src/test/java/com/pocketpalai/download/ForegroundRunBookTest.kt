@@ -5,6 +5,7 @@ import com.pocketpal.download.ForegroundRunBook.Companion.notificationId
 import com.pocketpal.download.ForegroundRunBook.Shown
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
@@ -260,7 +261,7 @@ class ForegroundRunBookTest {
         val outcomes = ArrayDeque(List(7) { Outcome.RESCHEDULE } + Outcome.DONE)
         var calls = 0
 
-        ForegroundRunBook.runWithBackoff(StopSignal()) { calls++; outcomes.removeFirst() }
+        ForegroundRunBook.runWithBackoff(StopSignal(), wroteBytes = { false }) { calls++; outcomes.removeFirst() }
 
         assertEquals(8, calls)
         assertEquals(30_000L + 60_000 + 120_000 + 240_000 + 300_000 * 3, currentTime)
@@ -271,7 +272,9 @@ class ForegroundRunBookTest {
     fun stopEndsTheBackoffAtOnce() = runTest {
         val signal = StopSignal()
         var calls = 0
-        val loop = launch { ForegroundRunBook.runWithBackoff(signal) { calls++; Outcome.RESCHEDULE } }
+        val loop = launch {
+            ForegroundRunBook.runWithBackoff(signal, wroteBytes = { false }) { calls++; Outcome.RESCHEDULE }
+        }
         runCurrent()
 
         advanceTimeBy(1_000)
@@ -289,7 +292,7 @@ class ForegroundRunBookTest {
         val signal = StopSignal()
         var calls = 0
 
-        ForegroundRunBook.runWithBackoff(signal) {
+        ForegroundRunBook.runWithBackoff(signal, wroteBytes = { false }) {
             calls++
             signal.stop()
             Outcome.RESCHEDULE
@@ -297,6 +300,47 @@ class ForegroundRunBookTest {
 
         assertEquals(1, calls)
         assertEquals(0L, currentTime)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aRunThatWroteBytesRestartsTheBackoffAtThirtySeconds() = runTest {
+        assertEquals(List(6) { 30_000L }, waitsAfterGiveUps(List(6) { true }))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun runsThatWroteNothingKeepDoublingFromTheLastReset() = runTest {
+        assertEquals(
+            listOf(30_000L, 60_000, 120_000, 30_000, 60_000),
+            waitsAfterGiveUps(listOf(true, false, false, true, false)),
+        )
+    }
+
+    @Test
+    fun backoffStepRestartsOnBytesAndOtherwiseDoublesToTheCap() {
+        assertEquals(30_000L, ForegroundRunBook.nextBackoffMs(null, wroteBytes = false))
+        assertEquals(30_000L, ForegroundRunBook.nextBackoffMs(null, wroteBytes = true))
+        assertEquals(30_000L, ForegroundRunBook.nextBackoffMs(300_000, wroteBytes = true))
+        assertEquals(240_000L, ForegroundRunBook.nextBackoffMs(120_000, wroteBytes = false))
+        assertEquals(300_000L, ForegroundRunBook.nextBackoffMs(240_000, wroteBytes = false))
+        assertEquals(300_000L, ForegroundRunBook.nextBackoffMs(300_000, wroteBytes = false))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun TestScope.waitsAfterGiveUps(wrote: List<Boolean>): List<Long> {
+        val pending = ArrayDeque(wrote)
+        var lastWrote = false
+        val runStarts = mutableListOf<Long>()
+
+        ForegroundRunBook.runWithBackoff(StopSignal(), wroteBytes = { lastWrote }) {
+            runStarts += currentTime
+            if (pending.isEmpty()) return@runWithBackoff Outcome.DONE
+            lastWrote = pending.removeFirst()
+            Outcome.RESCHEDULE
+        }
+
+        return runStarts.zipWithNext { start, next -> next - start }
     }
 
     private companion object {

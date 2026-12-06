@@ -96,7 +96,8 @@ class DownloadForegroundService : Service() {
         Log.d(TAG, "Starting foreground run ${entry.token} for ${entry.downloadId}")
         scope.launch {
             try {
-                val row = DownloadDatabase.getInstance(applicationContext).downloadDao().getDownload(entry.downloadId)
+                val dao = DownloadDatabase.getInstance(applicationContext).downloadDao()
+                val row = dao.getDownload(entry.downloadId)
                 if (row != null) {
                     val title = File(row.destination).name
                     var posted: Shown? = null
@@ -108,7 +109,10 @@ class DownloadForegroundService : Service() {
                     }
                     post(row.downloadedBytes, row.totalBytes)
                     val engine = DownloadEngine.get(applicationContext)
-                    ForegroundRunBook.runWithBackoff(entry.signal) {
+                    ForegroundRunBook.runWithBackoff(
+                        entry.signal,
+                        wroteBytes = { dao.getDownload(entry.downloadId)?.stalledRuns == 0 },
+                    ) {
                         engine.run(entry.downloadId, entry.signal, entry.progressIntervalMs, ::post)
                     }
                 }

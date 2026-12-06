@@ -140,13 +140,20 @@ internal class ForegroundRunBook(
 
         fun notificationId(downloadId: String) = downloadId.hashCode()
 
-        suspend fun runWithBackoff(signal: StopSignal, run: suspend () -> DownloadEngine.Outcome) {
-            var backoffMs = FIRST_BACKOFF_MS
+        suspend fun runWithBackoff(
+            signal: StopSignal,
+            wroteBytes: suspend () -> Boolean,
+            run: suspend () -> DownloadEngine.Outcome,
+        ) {
+            var backoffMs: Long? = null
             while (run() == DownloadEngine.Outcome.RESCHEDULE && !signal.stopped) {
+                backoffMs = nextBackoffMs(backoffMs, wroteBytes())
                 withTimeoutOrNull(backoffMs) { signal.awaitStop() }
                 if (signal.stopped) return
-                backoffMs = (backoffMs * 2).coerceAtMost(MAX_BACKOFF_MS)
             }
         }
+
+        fun nextBackoffMs(previousMs: Long?, wroteBytes: Boolean): Long =
+            if (previousMs == null || wroteBytes) FIRST_BACKOFF_MS else (previousMs * 2).coerceAtMost(MAX_BACKOFF_MS)
     }
 }
