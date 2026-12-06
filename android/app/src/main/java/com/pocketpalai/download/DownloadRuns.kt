@@ -11,14 +11,9 @@ class StopSignal {
         private set
 
     @Volatile
-    var userStop = false
-        private set
-
-    @Volatile
     var call: Call? = null
 
-    fun stop(user: Boolean) {
-        if (user) userStop = true
+    fun stop() {
         stopped = true
         call?.cancel()
     }
@@ -46,7 +41,7 @@ class DownloadRuns {
     }
 
     fun stop(downloadId: String) {
-        signals[downloadId]?.forEach { it.stop(user = false) }
+        signals[downloadId]?.forEach { it.stop() }
     }
 
     fun isActive(downloadId: String): Boolean = !signals[downloadId].isNullOrEmpty()
