@@ -56,7 +56,25 @@ class DownloadSchedulerTest {
         override suspend fun hasUnfinished(downloadId: String) = downloadId in unfinished
     }
 
-    private fun scheduler(uidt: UidtPort) = DownloadScheduler(context, runs, uidt, work)
+    private class FakeForeground(private val accepts: Boolean = true) : ForegroundPort {
+        val admitted = mutableListOf<Pair<String, Long>>()
+        val running = mutableSetOf<String>()
+
+        override fun admit(downloadId: String, progressIntervalMs: Long): Boolean {
+            admitted += downloadId to progressIntervalMs
+            if (accepts) running += downloadId
+            return accepts
+        }
+
+        override fun isRunning(downloadId: String) = downloadId in running
+    }
+
+    private val foreground = FakeForeground()
+
+    private fun scheduler(uidt: UidtPort) = DownloadScheduler(context, runs, uidt, work, foreground, foregroundRoute = false)
+
+    private fun routed(uidt: UidtPort, port: ForegroundPort = foreground) =
+        DownloadScheduler(context, runs, uidt, work, port, foregroundRoute = true)
 
     @Test
     fun acceptedUserInitiatedJobSkipsWorkManager() = runBlocking {
@@ -135,6 +153,60 @@ class DownloadSchedulerTest {
         scheduler.schedule(ID, 0)
 
         assertTrue(scheduler.hasRunner(ID))
+    }
+
+    @Test
+    fun offRouteNeverAdmitsTheService() = runBlocking {
+        scheduler(FakeUidt { JobScheduler.RESULT_FAILURE }).schedule(ID, 0)
+
+        assertTrue(foreground.admitted.isEmpty())
+    }
+
+    @Test
+    fun routeAdmitsOnlyTheService() = runBlocking {
+        val uidt = FakeUidt { JobScheduler.RESULT_SUCCESS }
+        val signal = runs.register(ID)
+
+        routed(uidt).schedule(ID, 1_000, 250)
+
+        assertEquals(listOf(ID to 250L), foreground.admitted)
+        assertTrue(uidt.scheduled.isEmpty())
+        assertTrue(work.enqueued.isEmpty())
+        assertTrue(signal.stopped)
+        assertEquals(listOf(ID.hashCode()), uidt.cancelled)
+    }
+
+    @Test
+    fun refusedServiceStartFallsBackToNoJob() = runBlocking {
+        val uidt = FakeUidt { JobScheduler.RESULT_SUCCESS }
+
+        routed(uidt, FakeForeground(accepts = false)).schedule(ID, 0)
+
+        assertTrue(uidt.scheduled.isEmpty())
+        assertTrue(work.enqueued.isEmpty())
+    }
+
+    @Test
+    fun onRouteOnlyALiveServiceEntryCountsAsARunner() = runBlocking {
+        val uidt = FakeUidt { JobScheduler.RESULT_SUCCESS }
+        scheduler(uidt).schedule(ID, 0)
+        work.enqueue(ID, 0)
+        runs.register(ID)
+        val scheduler = routed(uidt)
+
+        assertFalse(scheduler.hasRunner(ID))
+        foreground.running += ID
+        assertTrue(scheduler.hasRunner(ID))
+    }
+
+    @Test
+    fun routeNeedsAndroid14AndAXiaomiManufacturer() {
+        assertTrue(RunnerPolicy.usesForegroundService(34, "Xiaomi"))
+        assertTrue(RunnerPolicy.usesForegroundService(36, " xiaomi "))
+        assertFalse(RunnerPolicy.usesForegroundService(33, "Xiaomi"))
+        assertFalse(RunnerPolicy.usesForegroundService(36, "Google"))
+        assertFalse(RunnerPolicy.usesForegroundService(36, "samsung"))
+        assertFalse(RunnerPolicy.usesForegroundService(36, null))
     }
 
     private companion object {
