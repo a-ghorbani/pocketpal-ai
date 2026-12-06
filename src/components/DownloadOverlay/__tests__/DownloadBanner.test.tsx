@@ -8,7 +8,7 @@ import {createModel} from '../../../../jest/fixtures/models';
 import {DownloadBanner} from '../DownloadBanner';
 import {modelStore, palStore, uiStore} from '../../../store';
 import {downloadManager} from '../../../services/downloads';
-import {createErrorState} from '../../../utils/errors';
+import {createErrorState, SystemStopError} from '../../../utils/errors';
 import {ROUTES} from '../../../utils/navigationConstants';
 
 const mockNavigate = jest.fn();
@@ -29,10 +29,10 @@ const failedModel = createModel({
 });
 const runningModel = createModel({id: 'running-model', name: 'Running Model'});
 
-const failWith = (modelId?: string) =>
+const failWith = (modelId?: string, error: Error = new Error('stalled')) =>
   runInAction(() => {
     modelStore.downloadError = createErrorState(
-      new Error('stalled'),
+      error,
       'download',
       'huggingface',
       modelId ? {modelId} : undefined,
@@ -130,6 +130,32 @@ describe('DownloadBanner', () => {
         "Download didn't finish, Failed Model, +2 more in progress",
       ),
     ).toBeTruthy();
+  });
+
+  it('shows the system-stop message under the name and announces it', () => {
+    const message =
+      'Your phone stopped this download. Tap Retry to continue from where it stopped.';
+    failWith(failedModel.id, new SystemStopError(message));
+
+    const {getByTestId, getByLabelText} = render(<DownloadBanner />, {
+      withNavigation: true,
+    });
+
+    expect(getByTestId('download-banner-failed-message')).toHaveTextContent(
+      message,
+    );
+    expect(
+      getByLabelText(`Download didn't finish, Failed Model, ${message}`),
+    ).toBeTruthy();
+    expect(getByTestId('download-banner-retry')).toBeTruthy();
+  });
+
+  it('shows no message line for other failures', () => {
+    failWith(failedModel.id);
+
+    const {queryByTestId} = render(<DownloadBanner />, {withNavigation: true});
+
+    expect(queryByTestId('download-banner-failed-message')).toBeNull();
   });
 
   it('retries from the Retry pill', () => {

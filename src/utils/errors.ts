@@ -69,6 +69,14 @@ export class RemoteHttpError extends Error {
   }
 }
 
+/** A download the phone or Android stopped, not the user. */
+export class SystemStopError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SystemStopError';
+  }
+}
+
 /**
  * ServerError - Used for backend server errors
  * Examples: 500 errors, API unavailable, etc.
@@ -91,6 +99,7 @@ export interface ErrorState {
     | 'storage'
     | 'server'
     | 'multimodal'
+    | 'systemStop'
     | 'unknown';
   service?: 'huggingface' | 'firebase' | 'localapi';
   message: string;
@@ -165,6 +174,9 @@ export function createErrorState(
     }
   } else if (error instanceof NetworkError) {
     code = 'network';
+    message = error.message;
+  } else if (error instanceof SystemStopError) {
+    code = 'systemStop';
     message = error.message;
   } else if (error instanceof ServerError) {
     code = 'server';

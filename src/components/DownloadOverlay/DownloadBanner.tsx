@@ -59,10 +59,15 @@ export const DownloadBanner: React.FC = observer(() => {
       failedModel.id,
       failedModel.name,
     );
+    const failedMessage =
+      modelStore.downloadError?.code === 'systemStop'
+        ? modelStore.downloadError.message
+        : undefined;
     const activeCount = modelStore.activeDownloads.length;
     const failedLabel = [
       failedTitle,
       failedSubject,
+      ...(failedMessage ? [failedMessage] : []),
       ...(activeCount > 0
         ? [
             l10n.downloadBanner.extraInProgress.replace(
@@ -108,6 +113,13 @@ export const DownloadBanner: React.FC = observer(() => {
                 </View>
               ) : null}
             </View>
+            {failedMessage ? (
+              <Text
+                testID="download-banner-failed-message"
+                style={styles.failedMessage}>
+                {failedMessage}
+              </Text>
+            ) : null}
           </View>
         </Pressable>
         <Pressable

@@ -6,7 +6,11 @@ import {Linking} from 'react-native';
 import {hfStore} from '../../../store';
 import {createModel} from '../../../../jest/fixtures/models';
 import {l10n} from '../../../locales';
-import {createErrorState, ErrorState} from '../../../utils/errors';
+import {
+  createErrorState,
+  ErrorState,
+  SystemStopError,
+} from '../../../utils/errors';
 
 // Mock Linking - need to spy on the actual Linking object
 const mockOpenURL = jest.fn().mockImplementation(() => Promise.resolve());
@@ -216,5 +220,36 @@ describe('DownloadErrorDialog', () => {
     expect(getByTestId('error-message-text').props.children).toBe(
       'Something unexpected happened',
     );
+  });
+
+  it('shows a system stop as a retryable failure without the Hugging Face link', () => {
+    const message = l10n.en.errors.downloadStoppedBySystem;
+    const error = createErrorState(
+      new SystemStopError(message),
+      'download',
+      'huggingface',
+      {modelId: 'test-model'},
+    );
+
+    const {getByText, getByTestId, queryByText} = render(
+      <DownloadErrorDialog
+        visible={true}
+        onDismiss={mockDismiss}
+        error={error}
+        model={mockModel}
+        onTryAgain={mockTryAgain}
+      />,
+    );
+
+    expect(
+      getByText(l10n.en.components.downloadErrorDialog.downloadFailedTitle),
+    ).toBeTruthy();
+    expect(getByTestId('error-message-text').props.children).toBe(message);
+    expect(
+      queryByText(l10n.en.components.downloadErrorDialog.viewOnHuggingFace),
+    ).toBeNull();
+    expect(queryByText('Download stopped')).toBeNull();
+    fireEvent.press(getByText(l10n.en.components.downloadErrorDialog.tryAgain));
+    expect(mockTryAgain).toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@ import {
   NetworkError,
   ServerError,
   AppCheckError,
+  SystemStopError,
 } from '../errors';
 
 // Mock uiStore
@@ -155,6 +156,17 @@ describe('errors.ts', () => {
 
       expect(errorState.code).toBe('network');
       expect(errorState.message).toBe('Connection lost');
+    });
+
+    it('should handle SystemStopError instances', () => {
+      const errorState = createErrorState(
+        new SystemStopError('Your phone stopped this download.'),
+        'download',
+        'huggingface',
+      );
+
+      expect(errorState.code).toBe('systemStop');
+      expect(errorState.message).toBe('Your phone stopped this download.');
     });
 
     it('should handle ServerError instances', () => {

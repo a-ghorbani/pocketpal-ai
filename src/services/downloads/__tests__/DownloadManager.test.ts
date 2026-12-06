@@ -7,7 +7,7 @@ import {basicModel} from '../../../../jest/fixtures/models';
 import {DownloadManager, DownloadCancelledError} from '../DownloadManager';
 import {ensureNotificationPermission} from '../../../utils/androidPermission';
 import * as utils from '../../../utils';
-import {NetworkError} from '../../../utils/errors';
+import {NetworkError, SystemStopError} from '../../../utils/errors';
 import {l10n} from '../../../locales';
 
 jest.mock('../../../utils/androidPermission', () => ({
@@ -174,6 +174,16 @@ describe('DownloadManager', () => {
       expect(reported.message).toBe(l10n.en.errors.downloadNotTheModel);
     });
 
+    it('reports a leftover "Download stopped" as a system stop, never the raw text', async () => {
+      const {onError, emitFailure} = await startAndCaptureFailure();
+
+      emitFailure({downloadId: 'download123', error: 'Download stopped'});
+
+      const reported = onError.mock.calls[0][1];
+      expect(reported).toBeInstanceOf(SystemStopError);
+      expect(reported.message).toBe(l10n.en.errors.downloadStoppedBySystem);
+    });
+
     it('passes any other engine error through unchanged', async () => {
       const {onError, emitFailure} = await startAndCaptureFailure();
 
@@ -181,6 +191,7 @@ describe('DownloadManager', () => {
 
       const reported = onError.mock.calls[0][1];
       expect(reported).not.toBeInstanceOf(NetworkError);
+      expect(reported).not.toBeInstanceOf(SystemStopError);
       expect(reported.message).toBe('Client error: 404');
     });
   });
