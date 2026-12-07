@@ -263,7 +263,7 @@
       "notOnWifi": "O telemóvel não está ligado ao Wi-Fi, por isso não é mostrado nenhum URL de rede.",
       "apiKey": "Chave de API",
       "apiKeySet": "Os pedidos têm de enviar esta chave",
-      "apiKeyNotSet": "Sem chave: qualquer app que consiga alcançar o servidor pode usá-lo.",
+      "apiKeyNotSet": "Sem chave: qualquer app que consiga alcançar o servidor pode usá-lo, exceto páginas abertas no navegador.",
       "setApiKey": "Definir chave",
       "clearApiKey": "Limpar chave",
       "apiKeyPlaceholder": "Insira uma chave de API",
