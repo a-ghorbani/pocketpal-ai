@@ -170,6 +170,7 @@ describe('useOnboardingHandlers', () => {
       const palData = (palStore.createPal as jest.Mock).mock.calls[0][0];
       expect(palData.name).toBe('Codie');
       expect(palData.systemPrompt).toBe(CODIE_SYSTEM_PROMPT);
+      expect(palData.completionSettings).toEqual({enable_thinking: false});
       expect(palData.defaultModel?.id).toBe(CODIE_BALANCED_ID);
       expect(palData.source).toBe('local');
 
@@ -181,6 +182,57 @@ describe('useOnboardingHandlers', () => {
       expect(modelStore.checkSpaceAndDownload).toHaveBeenCalledWith(
         CODIE_BALANCED_ID,
       );
+    });
+
+    it.each([
+      ['smartchat', 'Pip'],
+      ['education', 'Sage'],
+      ['roleplay', 'Echo'],
+      ['creative_writing', 'Muse'],
+    ] as const)(
+      'topic=%s with no %s yet: creates the pal without completionSettings',
+      async (topic, name) => {
+        palStore.pals = [];
+        uiStore.onboardingState.selectedModelId = entryId(
+          TOPIC_TO_PAL[topic].models.find(m => m.recommended)!,
+        );
+        uiStore.onboardingState.selectedTopic = topic;
+
+        const {result} = renderHook(() => useOnboardingHandlers(6));
+        await act(async () => {
+          await result.current.finish();
+        });
+
+        const palData = (palStore.createPal as jest.Mock).mock.calls[0][0];
+        expect(palData.name).toBe(name);
+        expect(palData).not.toHaveProperty('completionSettings');
+      },
+    );
+
+    it('topic=coding with an existing Codie: updates only the model and greeting', async () => {
+      palStore.pals = [
+        {
+          id: 'codie-id',
+          name: 'Codie',
+          source: 'local',
+          type: 'local',
+          description: 'desc',
+          systemPrompt: 'old prompt',
+          capabilities: {},
+        } as any,
+      ];
+      uiStore.onboardingState.selectedModelId = CODIE_BALANCED_ID;
+      uiStore.onboardingState.selectedTopic = 'coding';
+
+      const {result} = renderHook(() => useOnboardingHandlers(6));
+      await act(async () => {
+        await result.current.finish();
+      });
+
+      expect(palStore.createPal).not.toHaveBeenCalled();
+      const [palId, patch] = (palStore.updatePal as jest.Mock).mock.calls[0];
+      expect(palId).toBe('codie-id');
+      expect(Object.keys(patch).sort()).toEqual(['defaultModel', 'greeting']);
     });
 
     it('topic=null falls back to Pip (the else→pip mapping)', async () => {
