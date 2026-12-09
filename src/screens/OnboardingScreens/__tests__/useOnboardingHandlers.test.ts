@@ -23,6 +23,8 @@ const PIP_BALANCED_ID = entryId(
 const CODIE_BALANCED_ID = entryId(
   TOPIC_TO_PAL.coding.models.find(m => m.recommended)!,
 );
+const CODIE_SYSTEM_PROMPT =
+  "You are Codie, a coding pal on the user's phone. When the user asks for code or a fix, answer with code first: one fenced block with a language tag, then at most 2 short sentences. When debugging, state the bug in one sentence, then show the fixed code. Never repeat the user's code back. For anything else, such as a greeting, thanks or a general question, reply in 1-2 short plain sentences without code. Phone screens are small.";
 
 describe('useOnboardingHandlers', () => {
   beforeEach(() => {
@@ -167,7 +169,7 @@ describe('useOnboardingHandlers', () => {
       expect(palStore.createPal).toHaveBeenCalledTimes(1);
       const palData = (palStore.createPal as jest.Mock).mock.calls[0][0];
       expect(palData.name).toBe('Codie');
-      expect(palData.systemPrompt).toBe(TOPIC_TO_PAL.coding.systemPrompt);
+      expect(palData.systemPrompt).toBe(CODIE_SYSTEM_PROMPT);
       expect(palData.defaultModel?.id).toBe(CODIE_BALANCED_ID);
       expect(palData.source).toBe('local');
 
