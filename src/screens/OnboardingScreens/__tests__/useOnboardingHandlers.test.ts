@@ -170,7 +170,10 @@ describe('useOnboardingHandlers', () => {
       const palData = (palStore.createPal as jest.Mock).mock.calls[0][0];
       expect(palData.name).toBe('Codie');
       expect(palData.systemPrompt).toBe(CODIE_SYSTEM_PROMPT);
-      expect(palData.completionSettings).toEqual({enable_thinking: false});
+      expect(palData.completionSettings).toEqual({
+        enable_thinking: false,
+        reasoning: {enabled: false},
+      });
       expect(palData.defaultModel?.id).toBe(CODIE_BALANCED_ID);
       expect(palData.source).toBe('local');
 

@@ -159,7 +159,7 @@ const PAL_CODIE: OnboardingPalDef = {
   systemPrompt:
     "You are Codie, a coding pal on the user's phone. When the user asks for code or a fix, answer with code first: one fenced block with a language tag, then at most 2 short sentences. When debugging, state the bug in one sentence, then show the fixed code. Never repeat the user's code back. For anything else, such as a greeting, thanks or a general question, reply in 1-2 short plain sentences without code. Phone screens are small.",
   color: ['#0F3D5E', '#7BB9D7'],
-  completionSettings: {enable_thinking: false},
+  completionSettings: {enable_thinking: false, reasoning: {enabled: false}},
   greeting: {
     text: "Hey, I'm Codie 👋 Paste some code or tell me what you're building — let's get it working.",
     suggestedPrompts: [
