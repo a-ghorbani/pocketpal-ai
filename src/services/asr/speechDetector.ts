@@ -1,6 +1,7 @@
 import {
   ASR_CHUNK_BYTES,
   ASR_DIGITAL_SILENCE_DBFS,
+  ASR_MIN_SPEECH_MS,
   ASR_NOISE_RANK,
   ASR_NOISE_WINDOW_MS,
   ASR_SAMPLE_RATE,
@@ -9,8 +10,10 @@ import {
   ASR_SPEECH_MARGIN_DB,
 } from './constants';
 import {int16PcmToFloat32} from './energyVad';
+import type {VadResult} from './types';
 
-const FRAME_MS = (ASR_CHUNK_BYTES / (ASR_SAMPLE_RATE * 2)) * 1000;
+const BYTES_PER_MS = (ASR_SAMPLE_RATE * 2) / 1000;
+const FRAME_MS = ASR_CHUNK_BYTES / BYTES_PER_MS;
 const WINDOW_FRAMES = Math.round(ASR_NOISE_WINDOW_MS / FRAME_MS);
 
 export interface SpeechInChunk {
@@ -79,4 +82,29 @@ export class SpeechDetector {
       Math.max(ASR_SPEECH_FLOOR_DBFS, room + ASR_SPEECH_MARGIN_DB),
     );
   }
+}
+
+/**
+ * Gate for a whole captured buffer before it is decoded: the buffer passes
+ * with at least `ASR_MIN_SPEECH_MS` of speech, judged frame by frame as a
+ * SpeechDetector judges a live stream, against the room heard earlier in the
+ * buffer. Whisper is autoregressive and hallucinates text on silence, so a
+ * buffer that fails is never decoded.
+ *
+ * This is deliberately NOT whisper.rn's `initWhisperVad()` (issue #308 crash).
+ */
+export function speechVad(pcm: Uint8Array): VadResult {
+  const durationMs = pcm.length / BYTES_PER_MS;
+  const voicedMs = new SpeechDetector().push(pcm).speechBytes / BYTES_PER_MS;
+  const samples = int16PcmToFloat32(pcm);
+  let sumSquares = 0;
+  for (let i = 0; i < samples.length; i++) {
+    sumSquares += samples[i]! * samples[i]!;
+  }
+  return {
+    passed: voicedMs >= ASR_MIN_SPEECH_MS,
+    rms: samples.length > 0 ? Math.sqrt(sumSquares / samples.length) : 0,
+    voicedMs,
+    durationMs,
+  };
 }

@@ -7,6 +7,13 @@ import {asrStore, chatSessionStore, ttsStore} from '../../../store';
 
 import {CascadeVoiceEngine} from '../cascadeEngine';
 import type {VoiceTurnEvents} from '../types';
+import {
+  mixed,
+  roomAt,
+  speechAt,
+  steadyRoomPcm,
+  toPcm,
+} from '../../../../jest/fixtures/asr';
 
 const transcribe = jest.spyOn(whisperAsrEngine, 'transcribe');
 const cancelTranscription = jest.spyOn(whisperAsrEngine, 'cancelTranscription');
@@ -118,6 +125,19 @@ describe('CascadeVoiceEngine', () => {
       await expect(turn.done).resolves.toBe('empty');
       expect(transcribe).not.toHaveBeenCalled();
       expect(port.send).not.toHaveBeenCalled();
+    });
+
+    it('transcribes quiet speech from a quiet microphone', async () => {
+      // The phrase at -45 dBFS over a -57 dBFS room: under a fixed -40 dBFS
+      // floor, but well above the room.
+      const utterance = toPcm(
+        mixed(roomAt(steadyRoomPcm(), -57, 3500), speechAt(-45), 300),
+      );
+      const turn = engine.runTurn(utterance, makePort(), events());
+      await flush();
+
+      expect(transcribe).toHaveBeenCalledTimes(1);
+      turn.interrupt();
     });
 
     it('sends nothing for an empty transcript', async () => {
