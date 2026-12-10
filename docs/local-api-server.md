@@ -13,9 +13,34 @@ Any other path returns `404`, and a wrong method returns `405`.
 
 ## Authentication
 
-If you set an API key, send it as `Authorization: Bearer <key>`. A missing or wrong key returns `401`.
+If you set an API key, send it as `Authorization: Bearer <key>`. A missing or wrong key returns `401`. Use a long random key: a web page can try keys as fast as the server answers.
 
-Web pages can't call the server, with or without a key: it sends no CORS headers. If no API key is set, a request that carries an `Origin` header is refused with `403`.
+## Web apps
+
+Browsers send an `Origin` header with requests from web pages. Until you turn on **Allow web apps** (off by default; turn the server off to change it), every such request is refused with `403` and code `web_apps_off`. Apps and scripts, which send no `Origin`, are not affected.
+
+With **Allow web apps** on, web pages are treated like any other client:
+
+- With an API key set, they need the key.
+- With no key, any website you open can use the model while the server runs.
+
+CORS preflight (`OPTIONS`) requests are answered without the key, and every response to a web page carries `Access-Control-Allow-Origin: *`.
+
+Whether a page can reach the server also depends on the browser:
+
+| Page | Result |
+|---|---|
+| A page served over plain `http://` from another device on your network, or from the Android phone running the server | Works. |
+| An `https://` website in Chrome (Android or desktop) | Works after you allow Chrome's local network prompt. |
+| A public `http://` website in Chrome | Blocked by Chrome. |
+| An `https://` website in Safari or any iPhone browser | Blocked as mixed content. |
+| An `https://` website in Firefox calling a network address | Likely blocked. |
+
+On iPhone, iOS pauses the server a few seconds after PocketPal leaves the screen, so a browser on the same iPhone can't reach it. Open the page on another device on your network.
+
+On Android, a browser in front of PocketPal can use the server only while the model stays loaded: turn off **Auto Offload/Load** (Settings), or requests get `503` `no_model`.
+
+A website can also block local addresses itself (its Content Security Policy), whatever the server sends.
 
 ## Chat completion request
 

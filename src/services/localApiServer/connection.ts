@@ -5,6 +5,7 @@ import {
   HttpRequest,
   writeError,
   writeJson,
+  writeNoContent,
 } from './http';
 
 export const MAX_OPEN_CONNECTIONS = 8;
@@ -30,6 +31,7 @@ export interface OpenConnection {
 
 export interface ConnectionContext {
   openConnections: Set<OpenConnection>;
+  webAppsEnabled: boolean;
   getApiKey(): string | undefined;
   getServedModelId(): string | undefined;
   /** Unix seconds. */
@@ -42,6 +44,12 @@ export interface ConnectionContext {
 const ROUTES: Record<string, string> = {
   '/v1/models': 'GET',
   '/v1/chat/completions': 'POST',
+};
+
+const PREFLIGHT_HEADERS = {
+  'Access-Control-Allow-Methods': 'GET, POST',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, *',
+  'Access-Control-Max-Age': '7200',
 };
 
 const READ_ERRORS: Record<number, string> = {
@@ -97,21 +105,33 @@ function writeModels(channel: ResponseChannel, ctx: ConnectionContext) {
   });
 }
 
+const isPreflight = ({method, headers}: HttpRequest) =>
+  method === 'OPTIONS' &&
+  headers.origin !== undefined &&
+  headers['access-control-request-method'] !== undefined;
+
 /** Origin, auth, route and method are all checked before the body is decoded. */
 async function route(
   request: HttpRequest,
   channel: ResponseChannel,
   ctx: ConnectionContext,
 ): Promise<void> {
-  const apiKey = ctx.getApiKey();
-  if (apiKey === undefined && request.headers.origin !== undefined) {
+  if (isPreflight(request)) {
+    writeNoContent(channel, PREFLIGHT_HEADERS);
+    return;
+  }
+  if (!ctx.webAppsEnabled && request.headers.origin !== undefined) {
     writeError(
       channel,
       403,
-      invalidRequest('Browser requests need an API key', 'forbidden_origin'),
+      invalidRequest(
+        'Web apps are off. Turn on "Allow web apps" in PocketPal, Local API server.',
+        'web_apps_off',
+      ),
     );
     return;
   }
+  const apiKey = ctx.getApiKey();
   if (apiKey && !isAuthorized(request.headers.authorization, apiKey)) {
     writeError(channel, 401, {
       message: 'Missing or wrong API key',
@@ -185,6 +205,7 @@ export function handleConnection(
   let receivedAny = false;
   let endRequested = false;
   let pendingWrites = 0;
+  let crossOrigin = false;
 
   const onClosed = () => {
     if (closed) {
@@ -214,6 +235,9 @@ export function handleConnection(
   const channel: ResponseChannel = {
     get closed() {
       return closed;
+    },
+    get crossOrigin() {
+      return crossOrigin;
     },
     write(data) {
       if (closed || endRequested) {
@@ -246,6 +270,7 @@ export function handleConnection(
   const answerReadError = (status: number) => {
     settled = true;
     clearTimeout(deadline);
+    crossOrigin = true;
     writeError(channel, status, readError(status));
     channel.end();
   };
@@ -275,6 +300,7 @@ export function handleConnection(
     }
     settled = true;
     clearTimeout(deadline);
+    crossOrigin = result.request.headers.origin !== undefined;
     route(result.request, channel, ctx)
       .catch(error => console.warn('[localApiServer] request failed:', error))
       .finally(() => channel.end());
