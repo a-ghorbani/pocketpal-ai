@@ -15,6 +15,7 @@ class DownloadController(
     private val clock: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val foregroundRoute: Boolean = RunnerPolicy.foregroundService,
 ) {
     data class StartRequest(
         val url: String,
@@ -91,14 +92,24 @@ class DownloadController(
 
     suspend fun reattach(downloadId: String): DownloadEntity? = withContext(io) {
         val row = dao.getDownload(downloadId) ?: return@withContext null
-        if (row.status !in ACTIVE) return@withContext row
+        if (!foregroundRoute) return@withContext reattachRow(row)
+        runs.withStartLock(row.destination) { dao.getDownload(downloadId)?.let { reattachRow(it) } }
+    }
+
+    suspend fun resumeWaiting() = withContext(io) {
+        if (!foregroundRoute) return@withContext
+        active().filter { it.status in ACTIVE }.forEach { reattach(it.id) }
+    }
+
+    private suspend fun reattachRow(row: DownloadEntity): DownloadEntity {
+        if (row.status !in ACTIVE) return row
         val newestLive = dao.byDestination(row.destination).firstOrNull { it.status in LIVE }
         when {
             newestLive == null -> {}
             newestLive.id != row.id -> retire(row)
             !scheduler.hasRunner(row.id) -> scheduler.schedule(row.id, row.totalBytes)
         }
-        row
+        return row
     }
 
     suspend fun onFailedEmitted(downloadId: String) = withContext(io) { dao.markFailureReported(downloadId) }

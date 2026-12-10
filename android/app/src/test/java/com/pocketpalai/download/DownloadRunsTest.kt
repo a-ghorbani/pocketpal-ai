@@ -17,19 +17,17 @@ class DownloadRunsTest {
         assertTrue(runs.isActive("a"))
         runs.stop("a")
         assertTrue(second.stopped)
-        assertFalse(second.userStop)
         assertFalse(first.stopped)
     }
 
     @Test
-    fun userStopStaysOnItsOwnInstance() {
+    fun stopStaysOnItsOwnInstance() {
         val first = runs.register("a")
         val second = runs.register("a")
 
-        first.stop(user = true)
+        first.stop()
 
-        assertTrue(first.userStop)
-        assertFalse(second.userStop)
+        assertTrue(first.stopped)
         assertFalse(second.stopped)
     }
 

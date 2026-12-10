@@ -4,6 +4,7 @@ import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import android.util.Log
@@ -34,6 +35,85 @@ interface WorkPort {
     fun enqueue(downloadId: String, progressIntervalMs: Long)
     suspend fun cancel(downloadId: String)
     suspend fun hasUnfinished(downloadId: String): Boolean
+}
+
+interface ForegroundPort {
+    fun admit(downloadId: String, progressIntervalMs: Long): Boolean
+    fun isRunning(downloadId: String): Boolean
+}
+
+object RunnerPolicy {
+    val foregroundService: Boolean = usesForegroundService(Build.VERSION.SDK_INT, Build.MANUFACTURER)
+
+    fun usesForegroundService(sdk: Int, manufacturer: String?): Boolean =
+        sdk >= 34 && manufacturer?.trim().equals("xiaomi", ignoreCase = true)
+}
+
+class ForegroundEntries(private val runs: DownloadRuns) {
+    class Entry(val token: Long, val downloadId: String, val signal: StopSignal, val progressIntervalMs: Long)
+
+    private val entries = HashMap<Long, Entry>()
+    private val current = HashMap<String, Long>()
+    private var lastToken = 0L
+
+    @Synchronized
+    fun add(downloadId: String, progressIntervalMs: Long): Entry =
+        Entry(++lastToken, downloadId, runs.register(downloadId), progressIntervalMs).also {
+            entries[it.token] = it
+            current[downloadId] = it.token
+        }
+
+    @Synchronized
+    fun get(token: Long): Entry? = entries[token]
+
+    @Synchronized
+    fun isCurrent(token: Long): Boolean = entries[token]?.let { current[it.downloadId] == token } == true
+
+    @Synchronized
+    fun hasCurrent(downloadId: String): Boolean = downloadId in current
+
+    @Synchronized
+    fun isRunning(downloadId: String): Boolean =
+        current[downloadId]?.let { entries[it] }?.signal?.stopped == false
+
+    @Synchronized
+    fun drop(token: Long) {
+        val entry = entries.remove(token) ?: return
+        current.remove(entry.downloadId, token)
+        runs.unregister(entry.downloadId, entry.signal)
+    }
+
+    companion object {
+        val process = ForegroundEntries(DownloadRuns.process)
+    }
+}
+
+@RequiresApi(34)
+class ServiceForegroundPort(
+    private val context: Context,
+    private val entries: ForegroundEntries = ForegroundEntries.process,
+) : ForegroundPort {
+    override fun admit(downloadId: String, progressIntervalMs: Long): Boolean {
+        val entry = entries.add(downloadId, progressIntervalMs)
+        return try {
+            context.startForegroundService(
+                Intent(context, DownloadForegroundService::class.java)
+                    .putExtra(DownloadForegroundService.KEY_DOWNLOAD_ID, downloadId)
+                    .putExtra(DownloadForegroundService.KEY_TOKEN, entry.token)
+            )
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Foreground service refused for $downloadId: ${e.javaClass.simpleName}")
+            entries.drop(entry.token)
+            false
+        }
+    }
+
+    override fun isRunning(downloadId: String): Boolean = entries.isRunning(downloadId)
+
+    private companion object {
+        const val TAG = "ServiceForegroundPort"
+    }
 }
 
 class WorkManagerPort(context: Context) : WorkPort {
@@ -78,10 +158,18 @@ class DownloadScheduler(
     private val runs: DownloadRuns,
     private val uidt: UidtPort = JobSchedulerUidt(context),
     private val work: WorkPort = WorkManagerPort(context),
+    private val foreground: ForegroundPort = ServiceForegroundPort(context.applicationContext),
+    private val foregroundRoute: Boolean = RunnerPolicy.foregroundService,
 ) : RunnerScheduler {
 
     override suspend fun schedule(downloadId: String, totalBytes: Long, progressIntervalMs: Long) {
         cancelRunners(downloadId)
+        if (foregroundRoute) {
+            if (!foreground.admit(downloadId, progressIntervalMs)) {
+                Log.w(TAG, "Download $downloadId waits for the app to return to the foreground")
+            }
+            return
+        }
         if (Build.VERSION.SDK_INT >= 34 && scheduleUserInitiated(downloadId, totalBytes, progressIntervalMs)) {
             return
         }
@@ -99,10 +187,12 @@ class DownloadScheduler(
         runs.stop(downloadId)
     }
 
-    override suspend fun hasRunner(downloadId: String): Boolean =
-        runs.isActive(downloadId) ||
+    override suspend fun hasRunner(downloadId: String): Boolean {
+        if (foregroundRoute) return foreground.isRunning(downloadId)
+        return runs.isActive(downloadId) ||
             (Build.VERSION.SDK_INT >= 34 && uidt.isPending(jobId(downloadId))) ||
             work.hasUnfinished(downloadId)
+    }
 
     @RequiresApi(34)
     private fun scheduleUserInitiated(downloadId: String, totalBytes: Long, progressIntervalMs: Long): Boolean {

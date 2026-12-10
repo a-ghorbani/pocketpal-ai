@@ -147,7 +147,12 @@ export const DownloadErrorDialog: React.FC<DownloadErrorDialogProps> = ({
   const getActions = () => {
     const actions: DialogAction[] = [];
 
-    if (model?.hfUrl && !isTokenDisabledWhenAuthError && !notEnoughSpace) {
+    if (
+      model?.hfUrl &&
+      !isTokenDisabledWhenAuthError &&
+      !notEnoughSpace &&
+      error?.code !== 'systemStop'
+    ) {
       actions.push({
         label: alerts.viewOnHuggingFace,
         onPress: () => {

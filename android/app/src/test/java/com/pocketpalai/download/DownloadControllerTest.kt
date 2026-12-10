@@ -286,6 +286,62 @@ class DownloadControllerTest {
         assertTrue(scheduler.events.isEmpty())
     }
 
+    private fun routed(dao: DownloadDao = this.dao) =
+        DownloadController(dao, runs, scheduler, foregroundRoute = true)
+
+    @Test
+    fun resumeWaitingSchedulesEachWaitingDownloadOnce() = runBlocking {
+        insert("queued", DownloadStatus.QUEUED, dest = File(tmp.root, "a.gguf").path)
+        insert("running", DownloadStatus.RUNNING, dest = File(tmp.root, "b.gguf").path)
+        val controller = routed()
+
+        controller.resumeWaiting()
+        controller.resumeWaiting()
+
+        assertEquals(listOf("schedule:queued", "schedule:running"), scheduler.events.sorted())
+    }
+
+    @Test
+    fun resumeWaitingSkipsRowsThatAreNotWaiting() = runBlocking {
+        insert("paused", DownloadStatus.PAUSED, dest = File(tmp.root, "a.gguf").path)
+        insert("failed", DownloadStatus.RUNNING, dest = File(tmp.root, "b.gguf").path)
+        dao.casStatus("failed", listOf("RUNNING"), DownloadStatus.FAILED, "boom")
+        insert("done", DownloadStatus.COMPLETED, dest = File(tmp.root, "c.gguf").path)
+        insert("cancelled", DownloadStatus.CANCELLED, dest = File(tmp.root, "d.gguf").path)
+        insert("running", DownloadStatus.RUNNING, dest = File(tmp.root, "e.gguf").path)
+        scheduler.running += "running"
+
+        routed().resumeWaiting()
+
+        assertTrue(scheduler.events.isEmpty())
+    }
+
+    @Test
+    fun resumeWaitingOffTheRouteDoesNothing() = runBlocking {
+        insert("queued", DownloadStatus.QUEUED)
+
+        controller.resumeWaiting()
+
+        assertTrue(scheduler.events.isEmpty())
+    }
+
+    @Test
+    fun onTheRouteReattachAndResumeWaitingAdmitOnce() = runBlocking {
+        insert("a", DownloadStatus.QUEUED)
+        val slowRunnerCheck = object : RunnerScheduler by scheduler {
+            override suspend fun hasRunner(downloadId: String): Boolean =
+                scheduler.hasRunner(downloadId).also { delay(100) }
+        }
+        val controller = DownloadController(dao, runs, slowRunnerCheck, foregroundRoute = true)
+
+        listOf(
+            async(Dispatchers.Default) { controller.reattach("a") },
+            async(Dispatchers.Default) { controller.resumeWaiting() },
+        ).awaitAll()
+
+        assertEquals(listOf("schedule:a"), scheduler.events)
+    }
+
     private companion object {
         const val URL = "https://huggingface.co/x/resolve/main/model.gguf"
         const val E1 = "\"etag-1\""

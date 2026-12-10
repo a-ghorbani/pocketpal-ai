@@ -838,28 +838,9 @@ class DownloadEngineTest {
 
         assertTrue("took $elapsedMs ms", elapsedMs < 5_000)
         assertTrue(signal.stopped)
-        assertFalse(signal.userStop)
         assertEquals(DownloadStatus.QUEUED, row().status)
         assertTrue(part.length() > 0)
         withTimeout(1_000) { runs.withDestinationLock(destination.path) {} }
-    }
-
-    @Test
-    fun userStopFailsAndAwaitsReporting() = runBlocking {
-        insert()
-        serve({ throttled() })
-        val signal = runs.register(ID)
-        val running = async(Dispatchers.Default) { engine().run(ID, signal, 0) }
-        awaitPartBytes()
-
-        signal.stop(user = true)
-
-        assertEquals(Outcome.DONE, withTimeout(5_000) { running.await() })
-        assertEquals(DownloadStatus.FAILED, row().status)
-        assertEquals(DownloadEngine.STOPPED_ERROR, row().error)
-        assertTrue(row().failureUnreported)
-        assertTrue(part.length() > 0)
-        assertEquals(part.length(), row().downloadedBytes)
     }
 
     @Test

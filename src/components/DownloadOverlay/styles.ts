@@ -59,6 +59,10 @@ export const bannerStyles = (theme: Theme) =>
     failedSubject: {
       flexShrink: 1,
     },
+    failedMessage: {
+      ...theme.typography.captionS,
+      color: theme.colors.onSurfaceVariant,
+    },
     eta: {
       ...theme.typography.captionS,
       color: theme.colors.outlineVariant,

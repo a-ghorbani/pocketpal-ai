@@ -16,8 +16,9 @@ class DownloadJobServiceTest {
     @Test
     fun stopReasonsMapToStopKinds() {
         assertEquals(StopKind.APP, DownloadJobService.stopKind(JobParameters.STOP_REASON_CANCELLED_BY_APP))
-        assertEquals(StopKind.USER, DownloadJobService.stopKind(JobParameters.STOP_REASON_USER))
         listOf(
+            JobParameters.STOP_REASON_USER,
+            JobParameters.STOP_REASON_BACKGROUND_RESTRICTION,
             JobParameters.STOP_REASON_CONSTRAINT_CONNECTIVITY,
             JobParameters.STOP_REASON_DEVICE_STATE,
             JobParameters.STOP_REASON_TIMEOUT,
@@ -29,7 +30,6 @@ class DownloadJobServiceTest {
     @Test
     fun onlySystemStopsReschedule() {
         assertTrue(DownloadJobService.reschedules(StopKind.SYSTEM))
-        assertFalse(DownloadJobService.reschedules(StopKind.USER))
         assertFalse(DownloadJobService.reschedules(StopKind.APP))
     }
 }
