@@ -130,6 +130,9 @@ export const useOnboardingHandlers = (step: OnboardingStep) => {
           color: palDef.color,
           source: 'local',
           ...(greeting ? {greeting} : {}),
+          ...(palDef.completionSettings
+            ? {completionSettings: {...palDef.completionSettings}}
+            : {}),
         };
         await palStore.createPal(palData);
       }

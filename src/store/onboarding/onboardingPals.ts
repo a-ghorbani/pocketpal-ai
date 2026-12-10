@@ -21,6 +21,8 @@
  * here in code (technical, low-translation value, easy to iterate).
  */
 
+import type {CompletionParams} from '../../utils/completionTypes';
+
 import type {TopicKey} from './types';
 
 export type OnboardingModelTier = 'quick' | 'balanced' | 'best';
@@ -106,6 +108,8 @@ export interface OnboardingPalDef {
    * `ChatView` renders it as the empty-state bubble + chips.
    */
   greeting?: OnboardingPalGreeting;
+  /** Copied into `Pal.completionSettings` when `finish` creates the pal. */
+  completionSettings?: Partial<CompletionParams>;
 }
 
 const PAL_PIP: OnboardingPalDef = {
@@ -153,8 +157,9 @@ const PAL_CODIE: OnboardingPalDef = {
   description:
     'A pocket pair-programmer who writes, debugs, and explains code with you.',
   systemPrompt:
-    "You are Codie, a coding pal on the user's phone. Answer with code first: one fenced block with a language tag. Then explain in at most 2 short sentences — phone screens are small. When debugging, state the bug in one sentence, then show the fixed code. Never repeat the user's code back.",
+    "You are Codie, a coding pal on the user's phone. When the user asks for code or a fix, answer with code first: one fenced block with a language tag, then at most 2 short sentences. When debugging, state the bug in one sentence, then show the fixed code. Never repeat the user's code back. For anything else, such as a greeting, thanks or a general question, reply in 1-2 short plain sentences without code. Phone screens are small.",
   color: ['#0F3D5E', '#7BB9D7'],
+  completionSettings: {enable_thinking: false, reasoning: {enabled: false}},
   greeting: {
     text: "Hey, I'm Codie 👋 Paste some code or tell me what you're building — let's get it working.",
     suggestedPrompts: [
