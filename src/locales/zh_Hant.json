@@ -1354,7 +1354,10 @@
         "listenFailed": "伺服器無法啟動。請將它關閉再開啟，或改用其他連接埠。",
         "stoppedListening": "伺服器意外停止。請將它關閉再開啟。",
         "keyUnavailable": "無法讀取 API 金鑰。請解鎖手機，然後將伺服器關閉再開啟。"
-      }
+      },
+      "webApps": "允許網頁應用程式連線",
+      "webAppsDescription": "讓瀏覽器中的網站可以使用此伺服器。",
+      "webAppsWarning": "您開啟的任何網站都能使用您的模型。請設定 API 金鑰以限制存取。"
     }
   },
   "storage": {
@@ -1390,7 +1393,8 @@
     "hfAuthorizationError": "抱歉，Hugging Face 授權錯誤：沒有存取此資源的權限",
     "authorizationError": "授權錯誤：沒有存取此資源的權限",
     "hfServerError": "Hugging Face 伺服器錯誤：API 伺服器問題",
-    "downloadNotTheModel": "收到的檔案不是模型檔案。請檢查您的網路連線並重試。"
+    "downloadNotTheModel": "收到的檔案不是模型檔案。請檢查您的網路連線並重試。",
+    "downloadStoppedBySystem": "這台手機停止了這次下載。點擊「重試」即可從中斷處繼續下載。"
   },
   "simulator": {
     "cameraNotAvailable": "模擬器中沒有相機可用。請使用實體設備。"
