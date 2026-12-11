@@ -6,7 +6,11 @@ import {
   MenuProps as PaperMenuProps,
 } from 'react-native-paper';
 
-import {useMenuStatusBarHeight, useTheme} from '../../hooks';
+import {
+  useMenuStatusBarHeight,
+  usePopupBackHandler,
+  useTheme,
+} from '../../hooks';
 
 import {createStyles} from './styles';
 import {MenuItem, MenuItemProps} from './MenuItem';
@@ -53,6 +57,10 @@ export const Menu: React.FC<MenuProps> & {
   // Guard: don't open menu with no children (prevents PaperMenu layout hang)
   const effectiveVisible =
     menuProps.visible && React.Children.toArray(children).length > 0;
+
+  // Android hardware back dismisses the menu while it is visible; nested
+  // SubMenus register later and therefore close first (LIFO dispatch).
+  usePopupBackHandler(effectiveVisible, menuProps.onDismiss);
 
   return (
     <PaperMenu
