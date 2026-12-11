@@ -278,7 +278,10 @@
         "listenFailed": "Pelayan tidak dapat dimulakan. Matikan dan hidupkannya semula, atau pilih port lain.",
         "stoppedListening": "Pelayan berhenti secara tidak dijangka. Matikan dan hidupkannya semula.",
         "keyUnavailable": "Tidak dapat membaca kunci API. Buka kunci telefon anda, kemudian matikan pelayan dan hidupkannya semula."
-      }
+      },
+      "webApps": "Benarkan aplikasi web",
+      "webAppsDescription": "Membenarkan halaman web dalam pelayar anda menggunakan pelayan ini.",
+      "webAppsWarning": "Mana-mana halaman web yang anda buka boleh menggunakan model anda. Tetapkan kunci API untuk mengehadkannya."
     }
   },
   "memory": {
@@ -1549,7 +1552,8 @@
     "cameraErrorMessage": "Gagal mengambil gambar",
     "galleryErrorTitle": "Ralat Galeri",
     "galleryErrorMessage": "Gagal memilih imej",
-    "downloadNotTheModel": "Fail yang diterima bukan fail model. Semak sambungan anda dan cuba lagi."
+    "downloadNotTheModel": "Fail yang diterima bukan fail model. Semak sambungan anda dan cuba lagi.",
+    "downloadStoppedBySystem": "Telefon anda telah menghentikan muat turun ini. Ketik Cuba lagi untuk menyambung dari tempat ia terhenti."
   },
   "simulator": {
     "cameraNotAvailable": "Kamera tidak tersedia dalam simulator. Sila gunakan peranti fizikal."
