@@ -278,7 +278,10 @@
         "listenFailed": "No se ha podido iniciar el servidor. Desactívalo y vuelve a activarlo, o elige otro puerto.",
         "stoppedListening": "El servidor se ha detenido de forma inesperada. Desactívalo y vuelve a activarlo.",
         "keyUnavailable": "No se ha podido leer la clave de API. Desbloquea el teléfono; después, desactiva el servidor y vuelve a activarlo."
-      }
+      },
+      "webApps": "Permitir aplicaciones web",
+      "webAppsDescription": "Permite que las páginas web de tu navegador usen este servidor.",
+      "webAppsWarning": "Cualquier página web que abras puede usar tu modelo. Establece una clave de API para limitarlo."
     }
   },
   "memory": {
@@ -1557,7 +1560,8 @@
     "cameraErrorMessage": "No se pudo tomar la foto",
     "galleryErrorTitle": "Error de la galería",
     "galleryErrorMessage": "No se pudieron seleccionar las imágenes",
-    "downloadNotTheModel": "El archivo recibido no es el modelo. Comprueba tu conexión e inténtalo de nuevo."
+    "downloadNotTheModel": "El archivo recibido no es el modelo. Comprueba tu conexión e inténtalo de nuevo.",
+    "downloadStoppedBySystem": "Tu teléfono detuvo esta descarga. Toca Reintentar para continuar desde donde se quedó."
   },
   "simulator": {
     "cameraNotAvailable": "La cámara no está disponible en el simulador. Usa un dispositivo físico."
