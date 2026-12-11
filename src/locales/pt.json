@@ -278,7 +278,10 @@
         "listenFailed": "Não foi possível iniciar o servidor. Desligue-o e volte a ligá-lo ou escolha outra porta.",
         "stoppedListening": "O servidor parou inesperadamente. Desligue-o e volte a ligá-lo.",
         "keyUnavailable": "Não foi possível ler a chave de API. Desbloqueie o telemóvel e depois desligue e volte a ligar o servidor."
-      }
+      },
+      "webApps": "Permitir apps web",
+      "webAppsDescription": "Permite que as páginas web abertas no navegador usem este servidor.",
+      "webAppsWarning": "Qualquer página web que abrir pode usar o seu modelo. Defina uma chave de API para limitar o acesso."
     }
   },
   "memory": {
@@ -1557,7 +1560,8 @@
     "cameraErrorMessage": "Falha ao tirar a foto",
     "galleryErrorTitle": "Erro da Galeria",
     "galleryErrorMessage": "Falha ao selecionar imagens",
-    "downloadNotTheModel": "O ficheiro recebido não é o ficheiro do modelo. Verifique a sua conexão e tente novamente."
+    "downloadNotTheModel": "O ficheiro recebido não é o ficheiro do modelo. Verifique a sua conexão e tente novamente.",
+    "downloadStoppedBySystem": "O seu telemóvel parou esta descarga. Toque em Tentar Novamente para continuar de onde ficou."
   },
   "simulator": {
     "cameraNotAvailable": "Câmara não disponível no simulador. Use um dispositivo físico."
