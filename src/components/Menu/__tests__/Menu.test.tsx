@@ -1,6 +1,7 @@
 import React from 'react';
+import {BackHandler, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {act, fireEvent, render} from '../../../../jest/test-utils';
+import {act, cleanup, fireEvent, render} from '../../../../jest/test-utils';
 import {measuresIncludeStatusBar} from '../../../utils/edgeToEdge';
 import {Menu} from '../Menu';
 
@@ -157,6 +158,112 @@ describe('Menu', () => {
       expect(onDismiss).not.toHaveBeenCalled();
 
       await elapse(600);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Android back', () => {
+    type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+    let backHandlers: Handler[] = [];
+
+    const pressBack = (): boolean => {
+      for (const handler of [...backHandlers].reverse()) {
+        if (handler({type: 'hardwareBackPress', timeStamp: 0})) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const elapse = (ms: number) =>
+      act(() => new Promise<void>(resolve => setTimeout(resolve, ms)));
+
+    beforeEach(() => {
+      backHandlers = [];
+      jest
+        .spyOn(BackHandler, 'addEventListener')
+        .mockImplementation((_event, handler) => {
+          backHandlers.push(handler);
+          return {
+            remove: () => {
+              backHandlers = backHandlers.filter(h => h !== handler);
+            },
+          };
+        });
+    });
+
+    afterEach(() => {
+      cleanup();
+      jest.restoreAllMocks();
+    });
+
+    it('dismisses through onDismiss on back', () => {
+      const onDismiss = jest.fn();
+      render(
+        <Menu visible={true} onDismiss={onDismiss} anchor={undefined}>
+          <Menu.Item label="Item 1" onPress={() => {}} />
+        </Menu>,
+      );
+
+      expect(backHandlers).toHaveLength(1);
+
+      let handled = false;
+      act(() => {
+        handled = pressBack();
+      });
+
+      expect(handled).toBe(true);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it('owns no back handler while hidden', () => {
+      render(
+        <Menu visible={false} onDismiss={() => {}} anchor={undefined}>
+          <Menu.Item label="Item 1" onPress={() => {}} />
+        </Menu>,
+      );
+
+      expect(BackHandler.addEventListener).not.toHaveBeenCalled();
+      expect(backHandlers).toHaveLength(0);
+    });
+
+    it('closes an open submenu first and the menu on a second back', async () => {
+      const onDismiss = jest.fn();
+      // The jest preset's View#measure is a no-op, so MenuItem never gets a
+      // layout and its submenu never opens. Feed it one to exercise nesting.
+      const measureSpy = jest.spyOn(View.prototype, 'measure') as jest.Mock;
+      measureSpy.mockImplementation((callback: (...args: number[]) => void) => {
+        callback(0, 0, 120, 48, 16, 300);
+      });
+
+      const {getByText} = render(
+        <Menu visible={true} onDismiss={onDismiss} anchor={undefined}>
+          <Menu.Item
+            label="Advanced"
+            submenu={[
+              <Menu.Item key="option" label="Option" onPress={() => {}} />,
+            ]}
+          />
+        </Menu>,
+      );
+      // Let the open animation mount the items, like renderOpenMenu above.
+      await elapse(600);
+
+      fireEvent.press(getByText('Advanced'));
+      expect(backHandlers).toHaveLength(2);
+
+      let handled = false;
+      act(() => {
+        handled = pressBack();
+      });
+      expect(handled).toBe(true);
+      // The submenu consumed the first back; the parent menu stays open.
+      expect(onDismiss).not.toHaveBeenCalled();
+      expect(backHandlers).toHaveLength(1);
+
+      act(() => {
+        pressBack();
+      });
       expect(onDismiss).toHaveBeenCalledTimes(1);
     });
   });

@@ -1,12 +1,12 @@
 import React from 'react';
-import {Dimensions, Keyboard} from 'react-native';
+import {BackHandler, Dimensions, Keyboard} from 'react-native';
 import {BottomSheetModal, useBottomSheetInternal} from '@gorhom/bottom-sheet';
 import {
   useSafeAreaFrame,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
-import {act, render} from '../../../../jest/test-utils';
+import {act, cleanup, render} from '../../../../jest/test-utils';
 
 import {Sheet} from '../Sheet';
 import {SheetBackground} from '../SheetBackground';
@@ -184,5 +184,60 @@ describe('Sheet', () => {
     const modal = UNSAFE_getByType(BottomSheetModal);
     expect(modal.props.onChange).toBe(onChange);
     expect(modal.props.onAnimate).toBe(onAnimate);
+  });
+
+  describe('Android back', () => {
+    type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+    let backHandlers: Handler[] = [];
+
+    const pressBack = (): boolean => {
+      for (const handler of [...backHandlers].reverse()) {
+        if (handler({type: 'hardwareBackPress', timeStamp: 0})) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    beforeEach(() => {
+      backHandlers = [];
+      jest
+        .spyOn(BackHandler, 'addEventListener')
+        .mockImplementation((_event, handler) => {
+          backHandlers.push(handler);
+          return {
+            remove: () => {
+              backHandlers = backHandlers.filter(h => h !== handler);
+            },
+          };
+        });
+    });
+
+    afterEach(() => {
+      cleanup();
+      jest.restoreAllMocks();
+    });
+
+    it('closes through onClose on back', () => {
+      const onClose = jest.fn();
+      render(<Sheet isVisible onClose={onClose} />);
+
+      expect(backHandlers).toHaveLength(1);
+
+      let handled = false;
+      act(() => {
+        handled = pressBack();
+      });
+
+      expect(handled).toBe(true);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('owns no back handler while hidden', () => {
+      render(<Sheet />);
+
+      expect(BackHandler.addEventListener).not.toHaveBeenCalled();
+      expect(backHandlers).toHaveLength(0);
+    });
   });
 });

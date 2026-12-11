@@ -1,6 +1,7 @@
 import React from 'react';
+import {BackHandler} from 'react-native';
 
-import {render} from '../../../../../jest/test-utils';
+import {act, cleanup, fireEvent, render} from '../../../../../jest/test-utils';
 import {FABGroup} from '../FABGroup';
 
 // FAB.Group from react-native-paper renders all action items in the tree but
@@ -71,5 +72,78 @@ describe('FABGroup', () => {
     expect(
       getByLabelText('Add Remote Model', {includeHiddenElements: true}),
     ).toBeTruthy();
+  });
+
+  describe('Android back', () => {
+    type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+    let backHandlers: Handler[] = [];
+
+    const pressBack = (): boolean => {
+      for (const handler of [...backHandlers].reverse()) {
+        if (handler({type: 'hardwareBackPress', timeStamp: 0})) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    beforeEach(() => {
+      backHandlers = [];
+      jest
+        .spyOn(BackHandler, 'addEventListener')
+        .mockImplementation((_event, handler) => {
+          backHandlers.push(handler);
+          return {
+            remove: () => {
+              backHandlers = backHandlers.filter(h => h !== handler);
+            },
+          };
+        });
+    });
+
+    afterEach(() => {
+      cleanup();
+      jest.restoreAllMocks();
+    });
+
+    const renderFabGroup = () =>
+      render(
+        <FABGroup
+          onAddHFModel={mockOnAddHFModel}
+          onAddLocalModel={mockOnAddLocalModel}
+          onAddRemoteModel={mockOnAddRemoteModel}
+        />,
+      );
+
+    it('owns no back handler while the speed dial is closed', () => {
+      renderFabGroup();
+
+      expect(BackHandler.addEventListener).not.toHaveBeenCalled();
+      expect(backHandlers).toHaveLength(0);
+    });
+
+    it('closes the open speed dial on back', () => {
+      const {getByTestId} = renderFabGroup();
+
+      expect(getByTestId('fab-group').props.accessibilityLabel).toBe(
+        'Open menu',
+      );
+
+      fireEvent.press(getByTestId('fab-group'));
+      expect(getByTestId('fab-group').props.accessibilityLabel).toBe(
+        'Close menu',
+      );
+      expect(backHandlers).toHaveLength(1);
+
+      let handled = false;
+      act(() => {
+        handled = pressBack();
+      });
+
+      expect(handled).toBe(true);
+      expect(getByTestId('fab-group').props.accessibilityLabel).toBe(
+        'Open menu',
+      );
+    });
   });
 });
