@@ -6,6 +6,8 @@ import DeviceInfo from 'react-native-device-info';
 
 import {createModel} from '../../../jest/fixtures/models';
 import {checkNow} from '../../services/memory';
+import {budgetFor} from '../../services/memory/budget';
+import {classify} from '../../services/memory/policy';
 import {ttsRuntime} from '../../services/tts/runtime';
 import type {Engine} from '../../services/tts/types';
 import {isHighEndDevice} from '../../utils/deviceCapabilities';
@@ -16,6 +18,14 @@ import {modelStore, uiStore} from '..';
 jest.mock('../../services/deviceRules/rules', () => ({
   fetchRules: jest.fn().mockResolvedValue(null),
 }));
+jest.mock('../../services/memory/budget', () => {
+  const actual = jest.requireActual('../../services/memory/budget');
+  return {...actual, budgetFor: jest.fn(actual.budgetFor)};
+});
+jest.mock('../../services/memory/policy', () => {
+  const actual = jest.requireActual('../../services/memory/policy');
+  return {...actual, classify: jest.fn(actual.classify)};
+});
 jest.mock('../../utils/deviceCapabilities', () => ({
   ...jest.requireActual('../../utils/deviceCapabilities'),
   isHighEndDevice: jest.fn().mockResolvedValue(true),
@@ -97,6 +107,12 @@ describe('load memory check', () => {
   afterEach(async () => {
     await modelStore.releaseContext().catch(() => undefined);
     jest.restoreAllMocks();
+    (budgetFor as jest.Mock).mockImplementation(
+      jest.requireActual('../../services/memory/budget').budgetFor,
+    );
+    (classify as jest.Mock).mockImplementation(
+      jest.requireActual('../../services/memory/policy').classify,
+    );
     (isHighEndDevice as jest.Mock).mockResolvedValue(true);
     runInAction(() => {
       modelStore.models = [];
@@ -226,18 +242,63 @@ describe('load memory check', () => {
       supportsMultimodal: true,
       defaultProjectionModel: projector.id,
     });
+    (model.ggufMetadata as any).future_bytes = 123;
+    const originalParams = modelStore.contextInitParams;
     runInAction(() => {
       modelStore.models = [model, projector];
+      modelStore.contextInitParams = {
+        ...originalParams,
+        future_setting: 'on',
+      } as typeof originalParams;
     });
 
-    await modelStore.initContext(model);
+    try {
+      await modelStore.initContext(model);
 
-    expect(requirement.mock.calls[0]).toEqual([
-      model,
-      projector,
-      modelStore.memoryEstimateSettings,
-      undefined,
-    ]);
+      expect(requirement.mock.calls[0]).toEqual([
+        model,
+        projector,
+        modelStore.memoryEstimateSettings,
+        undefined,
+      ]);
+      expect(requirement.mock.calls[0][2]).toMatchObject({
+        future_setting: 'on',
+      });
+      expect(requirement.mock.calls[0][0].ggufMetadata).toMatchObject({
+        future_bytes: 123,
+      });
+    } finally {
+      runInAction(() => {
+        modelStore.contextInitParams = originalParams;
+      });
+    }
+  });
+
+  it('follows the budget alone', async () => {
+    requirement.mockReturnValue(100 * GB);
+    (budgetFor as jest.Mock).mockReturnValue({
+      kind: 'line',
+      fitBytes: Infinity,
+      totalBytes: 0,
+    });
+
+    await load(local());
+
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it('follows the policy alone', async () => {
+    requirement.mockReturnValue(GB);
+    (classify as jest.Mock).mockReturnValue('tight');
+    answerAlert(1);
+
+    await load(local());
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      alerts().memoryWarningTitle,
+      alerts().memoryWarningMessage,
+      expect.any(Array),
+    );
   });
 
   describe('prepareMetadataForCheck', () => {
