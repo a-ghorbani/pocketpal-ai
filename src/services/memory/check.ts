@@ -30,10 +30,4 @@ export const check = (
 export const checkNow = async (
   set: MemorySet,
   op: MemoryOperation,
-): Promise<MemoryCheck> => {
-  try {
-    return check(set, op, await readTotalMemory());
-  } catch (error) {
-    return {kind: 'unavailable', error};
-  }
-};
+): Promise<MemoryCheck> => check(set, op, await readTotalMemory());

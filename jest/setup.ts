@@ -174,7 +174,8 @@ jest.mock('../src/hooks/useMemoryCheck', () => ({
 // The real exports resolve lazily: loading them here would load the store,
 // which imports this module while its mock is still being built.
 jest.mock('../src/services/memory', () => {
-  const stubs: Record<PropertyKey, unknown> = {
+  const actual = () => jest.requireActual('../src/services/memory');
+  return {
     __esModule: true,
     checkNow: jest.fn().mockResolvedValue({
       kind: 'checked',
@@ -184,13 +185,28 @@ jest.mock('../src/services/memory', () => {
       totalBytes: 0,
       rows: [],
     }),
+    get check() {
+      return actual().check;
+    },
+    get need() {
+      return actual().need;
+    },
+    get readTotalMemory() {
+      return actual().readTotalMemory;
+    },
+    get pairedDraft() {
+      return actual().pairedDraft;
+    },
+    get proposeChat() {
+      return actual().proposeChat;
+    },
+    get residentNow() {
+      return actual().residentNow;
+    },
+    get withAdded() {
+      return actual().withAdded;
+    },
   };
-  return new Proxy(stubs, {
-    get: (target, key) =>
-      key in target
-        ? target[key]
-        : jest.requireActual('../src/services/memory')[key],
-  });
 });
 
 jest.mock('../src/services/downloads', () => ({
