@@ -35,6 +35,7 @@ import {
 } from './draftResolution';
 import {checkGpuSupport} from '../utils/deviceCapabilities';
 import {resolveDeviceSelection} from '../utils/deviceSelection';
+import {LOAD_LAZY_MODE} from '../utils/lazyTensors';
 import {
   deepMerge,
   getSHA256Hash,
@@ -664,6 +665,7 @@ class ModelStore {
       use_mlock: this.contextInitParams.use_mlock,
       use_mmap: effectiveUseMmap,
       no_extra_bufts: this.contextInitParams.no_extra_bufts,
+      lazy_mode: LOAD_LAZY_MODE,
       state_cache_budget_mb: stateCacheBudgetMb(this.deviceTier),
     };
 

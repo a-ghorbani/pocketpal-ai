@@ -1,0 +1,13 @@
+import type {ContextParams} from 'llama.rn';
+
+export type LazyMode = NonNullable<ContextParams['lazy_mode']>;
+
+export const LOAD_LAZY_MODE: LazyMode = 'on';
+
+// Mirrors the (architecture, tensor) pairs the vendored llama.cpp creates with
+// TENSOR_READ_LAZY; scripts/__tests__/llamarn-lazy-tensors.test.ts fails when they differ.
+export const LAZY_TENSORS: Readonly<Record<string, readonly string[]>> = {
+  gemma4: ['per_layer_token_embd.weight'],
+  qwen4exp: ['per_layer_token_embd.weight'],
+  deepseek41: ['per_layer_token_embd.weight'],
+};
