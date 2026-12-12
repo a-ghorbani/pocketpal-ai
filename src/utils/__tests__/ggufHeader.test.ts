@@ -629,6 +629,47 @@ describe('readLocalGGUFTensorTail', () => {
       spans: {},
     });
   });
+
+  it('returns every entry of a requested name with the next entry offset', async () => {
+    const file = tensorInfoFile({
+      entries: [
+        tensorInfoEntry({name: 'ple.weight', offset: 0}),
+        tensorInfoEntry({name: 'blk.0.weight', offset: 64}),
+        tensorInfoEntry({name: 'ple.weight', offset: 96}),
+        tensorInfoEntry({name: 'ple.weightx', offset: 128}),
+      ],
+    });
+    (RNFS.read as jest.Mock).mockImplementation(localReadFor(file.bytes));
+
+    const tail = await readLocalGGUFTensorTail(PATH, file.layout, [
+      'ple.weight',
+      'absent.weight',
+    ]);
+
+    expect(tail.spans).toEqual({
+      'ple.weight': [
+        {offset: 0, nextOffset: 64},
+        {offset: 96, nextOffset: 128},
+      ],
+      'absent.weight': [],
+    });
+  });
+
+  it('leaves the next offset out for the last tensor', async () => {
+    const file = tensorInfoFile({
+      entries: [
+        tensorInfoEntry({name: 'blk.0.weight', offset: 0}),
+        tensorInfoEntry({name: 'ple.weight', offset: 64}),
+      ],
+    });
+    (RNFS.read as jest.Mock).mockImplementation(localReadFor(file.bytes));
+
+    const tail = await readLocalGGUFTensorTail(PATH, file.layout, [
+      'ple.weight',
+    ]);
+
+    expect(tail.spans).toEqual({'ple.weight': [{offset: 64}]});
+  });
 });
 
 describe('readLocalGGUFTensorNames', () => {

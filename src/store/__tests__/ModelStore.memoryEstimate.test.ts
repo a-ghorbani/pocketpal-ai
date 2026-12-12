@@ -13,7 +13,7 @@ import {
   MemoryEstimateSettings,
   PRE_PROBE_FIT_MARGIN,
 } from '../../utils/memoryEstimator';
-import {readLocalGGUFTensorTail} from '../../utils/ggufHeader';
+import {GGUFTensorTail, readLocalGGUFTensorTail} from '../../utils/ggufHeader';
 import {createDefaultContextInitParams} from '../../utils/contextInitParamsVersions';
 import {isMTPCapable} from '../../utils/mtp';
 import {
@@ -501,6 +501,7 @@ describe('lazy tensors through the metadata read', () => {
         expect(model.ggufMetadata?.tied_embd_bytes === undefined).toBe(
           os === 'ios',
         );
+        expect(RNFS.read).toHaveBeenCalledTimes(2);
       },
     );
 
@@ -529,6 +530,52 @@ describe('lazy tensors through the metadata read', () => {
           lowered,
       ).toBeCloseTo(1614807040 * PRE_PROBE_FIT_MARGIN, 0);
       expect(lowered).toBeLessThan(model.size);
+    });
+  });
+
+  describe('on android, each field from the same read stands alone', () => {
+    const actual = jest.requireActual('../../utils/ggufHeader')
+      .readLocalGGUFTensorTail as typeof readLocalGGUFTensorTail;
+    const tamperedRead = (tamper: (tail: GGUFTensorTail) => GGUFTensorTail) =>
+      (readLocalGGUFTensorTail as jest.Mock).mockImplementation(
+        async (...args: Parameters<typeof readLocalGGUFTensorTail>) =>
+          tamper(await actual(...args)),
+      );
+    let warn: jest.SpyInstance;
+
+    beforeEach(() => {
+      setOS('android');
+      warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => warn.mockRestore());
+
+    it('keeps the lazy bytes when the token_embd descriptor is unrecognised', async () => {
+      tamperedRead(tail => ({...tail, tokenEmbd: {type: 9999, dims: [1]}}));
+
+      const model = await read('gemma-4-E2B-it-Q4_0');
+
+      expect(model.ggufMetadata?.lazy_bytes).toBe(
+        ggufTail('gemma-4-E2B-it-Q4_0').lazyBytes,
+      );
+      expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the tied copy when the lazy tensor is listed twice', async () => {
+      tamperedRead(tail => {
+        const [ple] = tail.spans['per_layer_token_embd.weight'];
+        return {
+          ...tail,
+          spans: {'per_layer_token_embd.weight': [ple, ple]},
+        };
+      });
+
+      const model = await read('gemma-4-E2B-it-Q4_0');
+
+      expect(model.ggufMetadata?.lazy_bytes).toBeUndefined();
+      expect(model.ggufMetadata?.tied_embd_bytes).toEqual(expect.any(Number));
+      expect(warn).toHaveBeenCalledTimes(1);
     });
   });
 

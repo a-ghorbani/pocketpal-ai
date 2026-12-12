@@ -252,4 +252,58 @@ describe('the lazy tensor scan', () => {
       ),
     ).toBe(false);
   });
+
+  it('adds every architecture of a fallthrough case group', () => {
+    const scan = scanLazyPairs({
+      ...vendorTree,
+      llamaArch: vendorTree.llamaArch.replace(
+        /\{\s*LLM_ARCH_GEMMA4,/,
+        '{ LLM_ARCH_GEMMA4_TWIN, "gemma4twin" },\n    $&',
+      ),
+      llamaModel: vendorTree.llamaModel.replace(
+        /^(\s*)case LLM_ARCH_GEMMA4:$/m,
+        '$1case LLM_ARCH_GEMMA4_TWIN:\n$&',
+      ),
+    });
+    expect(scan.errors).toEqual([]);
+    expect(scan.pairs).toContain('gemma4: per_layer_token_embd.weight');
+    expect(scan.pairs).toContain('gemma4twin: per_layer_token_embd.weight');
+  });
+
+  it('fails closed when a marked site sits outside a llama_model_<x> method', () => {
+    const scan = scanLazyPairs(
+      withModel(
+        'orphan.cpp',
+        'static void load() {\n    auto * t = create_tensor(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "weight"), {1}, TENSOR_READ_LAZY);\n}\n',
+      ),
+    );
+    expect(scan.errors).toEqual([
+      expect.stringContaining('orphan.cpp:2: enclosing llama_model_<x> class'),
+    ]);
+  });
+
+  describe('on the installed JSIParams.cpp', () => {
+    const jsiParams = fs.readFileSync(
+      path.join(LLAMA_RN, 'cpp', 'jsi', 'JSIParams.cpp'),
+      'utf-8',
+    );
+
+    it('fails when lazy_mode is read but never assigned to cparams', () => {
+      const source = jsiParams.replace(
+        /\bcparams\.lazy_mode\s*=/,
+        'auto ignored =',
+      );
+      expect(source).not.toEqual(jsiParams);
+      expect(parsesLazyMode(source)).toBe(false);
+    });
+
+    it('fails when cparams.lazy_mode is assigned from something other than the lazy_mode param', () => {
+      const source = jsiParams.replace(
+        /getPropertyAsString\(\s*params\s*,\s*"lazy_mode"\s*\)/,
+        'std::string("auto")',
+      );
+      expect(source).not.toEqual(jsiParams);
+      expect(parsesLazyMode(source)).toBe(false);
+    });
+  });
 });
