@@ -1,8 +1,8 @@
 import React from 'react';
-import {AccessibilityInfo, Platform} from 'react-native';
+import {AccessibilityInfo, Linking, Platform} from 'react-native';
 import {runInAction} from 'mobx';
 
-import {render, fireEvent, act} from '../../../../jest/test-utils';
+import {render, fireEvent, act, waitFor} from '../../../../jest/test-utils';
 
 import {PurchasesCard} from '../PurchasesCard';
 import {palStore, purchaseStore} from '../../../store';
@@ -153,6 +153,7 @@ describe('PurchasesCard', () => {
     });
     const {queryByTestId} = render(<PurchasesCard onSignInPress={jest.fn()} />);
     expect(queryByTestId('purchases-card')).toBeNull();
+    expect(queryByTestId('settings-get-help')).toBeNull();
   });
 
   it('still lists purchases without a restore button when billing is unavailable', () => {
@@ -175,6 +176,65 @@ describe('PurchasesCard', () => {
         "We couldn't unlock this purchase. Contact support with this code.\nSupport code: SUP-h",
       ),
     ).toBeTruthy();
+  });
+
+  describe('Get help', () => {
+    const pressGetHelp = async () => {
+      const openURL = jest
+        .spyOn(Linking, 'openURL')
+        .mockResolvedValue(undefined);
+      const {getByTestId} = render(<PurchasesCard onSignInPress={jest.fn()} />);
+      fireEvent.press(getByTestId('settings-get-help'));
+      await waitFor(() => expect(openURL).toHaveBeenCalledTimes(1));
+      const url = decodeURIComponent(openURL.mock.calls[0][0]);
+      openURL.mockRestore();
+      return url;
+    };
+
+    it('mails support with no code when nothing is listed', async () => {
+      const url = await pressGetHelp();
+      expect(url).toMatch(/^mailto:info@llm-ventures\.com\?/);
+      expect(url).not.toContain('Support code');
+    });
+
+    it('mails the support codes of the listed purchases and nothing else per purchase', async () => {
+      const perUser = (id: string) => ({
+        transactionIds: [`GPA.0000-${id}`, `token-${id}`],
+        linkedUserId: `user-${id}`,
+      });
+      setRecords(
+        rec('a', 'active', perUser('a')),
+        rec('b', 'unfulfillable', perUser('b')),
+        rec('h', 'held_invalid', perUser('h')),
+        rec('c', 'granted', {...perUser('c'), supportCode: undefined}),
+        rec('d', 'pending_payment', perUser('d')),
+        rec('e', 'removed', perUser('e')),
+      );
+
+      const url = await pressGetHelp();
+
+      ['a', 'b', 'h'].forEach(id =>
+        expect(url).toContain(`Support code: SUP-${id}`),
+      );
+      expect(url).not.toContain('SUP-d');
+      expect(url).not.toContain('SUP-e');
+      ['a', 'b', 'h', 'c', 'd', 'e'].forEach(id => {
+        expect(url).not.toContain(`GPA.0000-${id}`);
+        expect(url).not.toContain(`token-${id}`);
+        expect(url).not.toContain(`user-${id}`);
+        expect(url).not.toContain(`pal.${id}`);
+        expect(url).not.toContain(`Pal ${id}`);
+      });
+    });
+
+    it('offers Get help while billing is unavailable and purchases are listed', () => {
+      runInAction(() => {
+        purchaseStore.availability = 'unavailable';
+      });
+      setRecords(rec('a', 'active'));
+      const {getByTestId} = render(<PurchasesCard onSignInPress={jest.fn()} />);
+      expect(getByTestId('settings-get-help')).toHaveTextContent('Get help');
+    });
   });
 
   describe('undeliverable copy', () => {
@@ -240,6 +300,7 @@ describe('PurchasesCard in a non-store build', () => {
     const {queryByTestId} = render(<PurchasesCard onSignInPress={jest.fn()} />);
     expect(queryByTestId('purchases-card')).toBeNull();
     expect(queryByTestId('settings-restore-purchases')).toBeNull();
+    expect(queryByTestId('settings-get-help')).toBeNull();
   });
 
   it('hides Settings › Purchases with store-owned records while billing is unavailable', () => {
