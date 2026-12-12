@@ -1,70 +1,27 @@
 import React, {useEffect, useState} from 'react';
-import DeviceInfo from 'react-native-device-info';
 import {L10nContext, formatBytes} from '../utils';
 import {t} from '../locales';
 import {Model} from '../utils/types';
 import {isHighEndDevice} from '../utils/deviceCapabilities';
-import {
-  getModelMemoryRequirement,
-  MemoryEstimateSettings,
-} from '../utils/memoryEstimator';
 import {modelStore} from '../store';
-import {MemoryFitStatus} from '../utils/memoryDisplay';
-
-/**
- * Get memory fit status with details
- */
-async function getMemoryFitDetails(
-  model: Model,
-  projectionModel: Model | undefined,
-  memoryEstimateSettings: MemoryEstimateSettings,
-  draftModel?: Model,
-): Promise<{
-  status: MemoryFitStatus;
-  requiredBytes: number;
-  availableBytes: number;
-}> {
-  // Get memory requirement
-  const requiredBytes = getModelMemoryRequirement(
-    model,
-    projectionModel,
-    memoryEstimateSettings,
-    draftModel,
-  );
-
-  // Get device total memory
-  const totalMemory = await DeviceInfo.getTotalMemory();
-
-  // Get learned available ceiling (already includes fallback from ModelStore.initializeStore)
-  const availableBytes = Math.max(
-    modelStore.largestSuccessfulLoad ?? 0,
-    modelStore.availableMemoryCeiling ?? 0,
-  );
-
-  // Determine status
-  let status: MemoryFitStatus;
-  if (requiredBytes <= availableBytes) {
-    status = 'fits';
-  } else if (requiredBytes <= totalMemory) {
-    status = 'tight';
-  } else {
-    status = 'wont_fit';
-  }
-
-  return {status, requiredBytes, availableBytes};
-}
+import {
+  checkNow,
+  pairedDraft,
+  proposeChat,
+  residentNow,
+  withAdded,
+} from '../services/memory';
+import type {MemoryFitStatus} from '../services/memory';
 
 /**
  * Hook for checking memory availability for a model.
  *
  * @param model - The model to check (or a partial model with at least size)
  * @param projectionModel - Optional mmproj model for multimodal
- * @param draftModel - Optional speculative draft model loaded alongside the target
  */
 export const useMemoryCheck = (
   model: Model | {size: number; supportsMultimodal?: boolean},
   projectionModel?: Model,
-  draftModel?: Model,
 ) => {
   const l10n = React.useContext(L10nContext);
   const [memoryWarning, setMemoryWarning] = useState('');
@@ -73,16 +30,15 @@ export const useMemoryCheck = (
   const [fitStatus, setFitStatus] = useState<MemoryFitStatus>('fits');
 
   // Read MobX observables during render so changes trigger re-render in observer components
-  // This also creates a stable dependency for useEffect
-  const calibrationCeiling = Math.max(
-    modelStore.largestSuccessfulLoad ?? 0,
-    modelStore.availableMemoryCeiling ?? 0,
-  );
-
-  // Read context settings that affect memory estimation
-  // This ensures the hook re-runs when user changes context size, cache types, etc.
-  const contextInitParams = modelStore.contextInitParams;
-  const deviceTier = modelStore.deviceTier;
+  // This also creates stable dependencies for useEffect
+  const {
+    largestSuccessfulLoad,
+    availableMemoryCeiling,
+    contextInitParams,
+    deviceTier,
+  } = modelStore;
+  const draftId = pairedDraft(model as Model)?.id;
+  const residentEngine = residentNow().tts;
 
   useEffect(() => {
     const checkMemory = async () => {
@@ -93,38 +49,29 @@ export const useMemoryCheck = (
       setFitStatus('fits');
 
       try {
-        const {status, requiredBytes, availableBytes} =
-          await getMemoryFitDetails(
-            model as Model,
-            projectionModel,
-            modelStore.memoryEstimateSettings,
-            draftModel,
+        const memory = await checkNow(
+          withAdded(residentNow(), {
+            chat: proposeChat(model as Model, {projector: projectionModel}),
+          }),
+          'badge',
+        );
+        if (memory.kind === 'unavailable') {
+          console.error('Memory check failed:', memory.error);
+          return;
+        }
+
+        setFitStatus(memory.status);
+
+        if (memory.status !== 'fits') {
+          setShortMemoryWarning(
+            memory.status === 'tight'
+              ? l10n.memory.memoryTight
+              : l10n.memory.lowMemory,
           );
-
-        setFitStatus(status);
-
-        if (status === 'tight') {
-          // Concise badge text
-          setShortMemoryWarning(l10n.memory.memoryTight);
-          // Detailed message with numbers
-          const neededText = formatBytes(requiredBytes, 1);
-          const availableText = formatBytes(availableBytes, 1);
           setMemoryWarning(
             t(l10n.memory.memoryDetailMessage, {
-              needed: neededText,
-              available: availableText,
-            }),
-          );
-        } else if (status === 'wont_fit') {
-          // Concise badge text
-          setShortMemoryWarning(l10n.memory.lowMemory);
-          // Detailed message with numbers
-          const neededText = formatBytes(requiredBytes, 1);
-          const availableText = formatBytes(availableBytes, 1);
-          setMemoryWarning(
-            t(l10n.memory.memoryDetailMessage, {
-              needed: neededText,
-              available: availableText,
+              needed: formatBytes(memory.needBytes, 1),
+              available: formatBytes(memory.fitBytes, 1),
             }),
           );
         }
@@ -152,11 +99,13 @@ export const useMemoryCheck = (
   }, [
     model,
     projectionModel,
-    draftModel,
     l10n,
-    calibrationCeiling,
+    largestSuccessfulLoad,
+    availableMemoryCeiling,
     contextInitParams,
     deviceTier,
+    draftId,
+    residentEngine,
   ]);
 
   return {memoryWarning, shortMemoryWarning, multimodalWarning, fitStatus};

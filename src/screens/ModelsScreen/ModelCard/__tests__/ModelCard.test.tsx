@@ -29,6 +29,7 @@ jest.unmock('../../../../hooks/useMemoryCheck');
 import {ModelCard} from '../ModelCard';
 
 import {downloadManager} from '../../../../services/downloads';
+import {checkNow} from '../../../../services/memory';
 
 import {modelStore, uiStore, serverStore} from '../../../../store';
 import {ModelType} from '../../../../utils/types';
@@ -62,6 +63,9 @@ const glyphStroke = (glyphWrapper: any): string =>
 describe('ModelCard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (checkNow as jest.Mock).mockImplementation(
+      jest.requireActual('../../../../services/memory').checkNow,
+    );
   });
 
   it('renders model details correctly', async () => {
