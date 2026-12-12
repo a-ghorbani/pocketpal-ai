@@ -19,6 +19,7 @@ import {NEW_CHAT_DRAFT_KEY, chatSessionStore, modelStore} from '../../../store';
 import {registerDefaultTalents} from '../../../services/talents';
 import DeviceInfo from 'react-native-device-info';
 import * as memoryEstimator from '../../../utils/memoryEstimator';
+import {ttsRuntime} from '../../../services/tts/runtime';
 
 // talentRegistry (src/services/talents) is the real singleton in Jest; register
 // the built-in engines so render_html (recommendedContextTokens=4096) drives the
@@ -980,9 +981,43 @@ describe('chat', () => {
         expect.objectContaining({id: 'swa-model'}),
         undefined,
         expect.objectContaining({state_cache_budget_mb: 160}),
+        undefined,
       );
       const nCtxs = memSpy.mock.calls.map(call => call[2]?.n_ctx);
       expect(nCtxs.some(n => (n ?? 0) > 2048)).toBe(true);
+    });
+
+    it('re-checks the stops when a TTS engine loads or is released', async () => {
+      const memSpy = jest.spyOn(memoryEstimator, 'getModelMemoryRequirement');
+      runInAction(() => {
+        modelStore.activeModelId = 'swa-model';
+        modelStore.models = [
+          {id: 'swa-model', name: 'swa', isDownloaded: true} as any,
+        ];
+        (modelStore as any).activeContextSettings = {n_ctx: 2048};
+      });
+      render(<ChatView messages={[]} onSendPress={jest.fn()} user={user} />, {
+        withNavigation: true,
+        withBottomSheetProvider: true,
+      });
+      const checks = () => memSpy.mock.calls.length;
+      const mounted = checks();
+      const kokoro = {
+        id: 'kokoro' as const,
+        isInstalled: jest.fn(),
+        getVoices: jest.fn(),
+        loadInto: jest.fn().mockResolvedValue(undefined),
+        play: jest.fn(),
+        playStreaming: jest.fn(),
+        stop: jest.fn(),
+      };
+
+      await act(() => ttsRuntime.acquire(kokoro, async () => undefined));
+      const loaded = checks();
+      await act(() => ttsRuntime.release());
+
+      expect(loaded).toBeGreaterThan(mounted);
+      expect(checks()).toBeGreaterThan(loaded);
     });
   });
 });

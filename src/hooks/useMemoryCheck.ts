@@ -12,6 +12,7 @@ import {
   withAdded,
 } from '../services/memory';
 import type {MemoryFitStatus} from '../services/memory';
+import {ttsRuntime} from '../services/tts/runtime';
 
 /**
  * Hook for checking memory availability for a model.
@@ -38,7 +39,7 @@ export const useMemoryCheck = (
     deviceTier,
   } = modelStore;
   const draftId = pairedDraft(model as Model)?.id;
-  const residentEngine = residentNow().tts;
+  const residentEngine = ttsRuntime.getActiveEngineId();
 
   useEffect(() => {
     const checkMemory = async () => {

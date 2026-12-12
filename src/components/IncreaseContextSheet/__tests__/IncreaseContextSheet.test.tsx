@@ -1,12 +1,13 @@
 import React from 'react';
 
-import {fireEvent, render, waitFor} from '../../../../jest/test-utils';
+import {act, fireEvent, render, waitFor} from '../../../../jest/test-utils';
 
 import {L10nContext} from '../../../utils';
 import {l10n} from '../../../locales';
 import {modelStore} from '../../../store';
 import {Model} from '../../../utils/types';
 import * as memoryEstimator from '../../../utils/memoryEstimator';
+import {ttsRuntime} from '../../../services/tts/runtime';
 
 import {IncreaseContextSheet} from '../IncreaseContextSheet';
 
@@ -177,6 +178,7 @@ describe('IncreaseContextSheet', () => {
         model,
         undefined,
         expect.objectContaining({n_ctx: 6144, state_cache_budget_mb: 160}),
+        undefined,
       );
     });
   });
@@ -206,6 +208,84 @@ describe('IncreaseContextSheet', () => {
       ).toBe(true);
       fireEvent.press(getByTestId('increase-context-confirm'));
       expect(onReloadResult).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('memory module inputs', () => {
+    const kokoro = {
+      id: 'kokoro' as const,
+      isInstalled: jest.fn(),
+      getVoices: jest.fn(),
+      loadInto: jest.fn().mockResolvedValue(undefined),
+      play: jest.fn(),
+      playStreaming: jest.fn(),
+      stop: jest.fn(),
+    };
+
+    afterEach(() => {
+      ttsRuntime._resetForTests();
+    });
+
+    it('counts a loaded TTS engine and recomputes when it is released', async () => {
+      // 8192 needs 2 GB: fits a 2.4 GB line alone, tight with the engine.
+      (modelStore as any).largestSuccessfulLoad = 2.4e9;
+      (modelStore as any).availableMemoryCeiling = 2.4e9;
+      const {findByText, getByTestId} = renderSheet();
+      fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 1);
+      expect(
+        await findByText(l10n.en.chat.increaseContextFitsChip),
+      ).toBeTruthy();
+
+      await act(() => ttsRuntime.acquire(kokoro, async () => undefined));
+      expect(
+        await findByText(l10n.en.chat.increaseContextTightChip),
+      ).toBeTruthy();
+
+      await act(() => ttsRuntime.release());
+      expect(
+        await findByText(l10n.en.chat.increaseContextFitsChip),
+      ).toBeTruthy();
+    });
+
+    it("shows a stop above the line as won't fit until total memory is read", async () => {
+      // 6144 (1.75 GB) fits the 1.8 GB line; 8192 (2 GB) is above it.
+      (modelStore as any).largestSuccessfulLoad = 0;
+      (modelStore as any).availableMemoryCeiling = 1.8e9;
+      const DeviceInfo = require('react-native-device-info');
+      let resolveTotal: (bytes: number) => void = () => {};
+      DeviceInfo.getTotalMemory.mockReturnValueOnce(
+        new Promise(resolve => {
+          resolveTotal = resolve;
+        }),
+      );
+      const {getByText, findByText, getByTestId} = renderSheet();
+      fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 1);
+      expect(getByText(l10n.en.chat.increaseContextWontFitChip)).toBeTruthy();
+
+      await act(async () => resolveTotal(12e9));
+      expect(
+        await findByText(l10n.en.chat.increaseContextTightChip),
+      ).toBeTruthy();
+    });
+
+    it("shows a stop whose check fails as won't fit, with no figure", async () => {
+      memSpy.mockImplementation((_m, _p, params: any) => {
+        if (params.n_ctx > 6144) {
+          throw new Error('estimator');
+        }
+        return 1e9;
+      });
+      const {getByTestId, findByText, queryByText} = renderSheet();
+      fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 1);
+
+      expect(
+        await findByText(l10n.en.chat.increaseContextWontFitChip),
+      ).toBeTruthy();
+      expect(queryByText(/RAM/)).toBeNull();
+      expect(
+        getByTestId('increase-context-confirm').props.accessibilityState
+          .disabled,
+      ).toBe(true);
     });
   });
 
