@@ -1,4 +1,5 @@
 import Speech from '@pocketpalai/react-native-speech';
+import {autorun} from 'mobx';
 
 import {PhononEngine} from '../engines/phonon';
 import {ttsRuntime} from '../runtime';
@@ -284,5 +285,18 @@ describe('ttsRuntime', () => {
       await ttsRuntime.acquire(kokoro, async () => undefined);
       expect(kokoro.loadInto).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('notifies observers of the loaded engine once per change', async () => {
+    const kokoro = makeEngine('kokoro');
+    const seen: (EngineId | null)[] = [];
+    const stop = autorun(() => seen.push(ttsRuntime.getActiveEngineId()));
+
+    await ttsRuntime.acquire(kokoro, async () => undefined);
+    await ttsRuntime.acquire(kokoro, async () => undefined);
+    await ttsRuntime.release();
+    stop();
+
+    expect(seen).toEqual([null, 'kokoro', null]);
   });
 });
