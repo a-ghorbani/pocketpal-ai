@@ -6,7 +6,7 @@ import {observer} from 'mobx-react-lite';
 import {Button, Card, Text} from 'react-native-paper';
 
 import {Divider} from '../../components';
-import {GetHelpLink, UndeliverableText} from '../../components/PalsHub';
+import {UndeliverableText} from '../../components/PalsHub';
 import {useTheme} from '../../hooks';
 import {t} from '../../locales';
 import {L10nContext} from '../../utils';
@@ -182,12 +182,6 @@ export const PurchasesCard: React.FC<PurchasesCardProps> = observer(
                 {plusOutcomeText[shownOutcome]}
               </Text>
             )}
-            <GetHelpLink
-              supportCodes={records.flatMap(record =>
-                record.supportCode ? [record.supportCode] : [],
-              )}
-              testID="settings-get-help"
-            />
             {ACCOUNT_LINK_ENABLED && purchaseStore.needsLink && (
               <Button
                 testID="settings-link-purchases"
