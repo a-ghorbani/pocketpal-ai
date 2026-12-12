@@ -18,7 +18,8 @@
  * without breaking every reader in the ecosystem. Any structural anomaly
  * throws — the probe maps that to `unknown`, never to a false negative.
  *
- * `readLocalGGUFTensorNames` reads a downloaded file's tensor names, which
+ * `readLocalGGUFTensorNames` reads a downloaded file's tensor names, and
+ * `readLocalGGUFEmbeddingTensors` its embedding tensor descriptors, which
  * `loadLlamaModelInfo` does not return.
  */
 
@@ -350,6 +351,16 @@ export const readGGUFHeaderForMTP = async (
   return {nextnPredictLayers, hasNextnTensor: false};
 };
 
+export interface GGUFTensorDescriptor {
+  type: number;
+  dims: number[];
+}
+
+export interface GGUFEmbeddingTensors {
+  tokenEmbd?: GGUFTensorDescriptor;
+  hasOutput: boolean;
+}
+
 /** What `loadLlamaModelInfo` reports about a file's layout. */
 export interface GGUFLayout {
   version: number;
@@ -360,6 +371,7 @@ export interface GGUFLayout {
 const LOCAL_PREFIX_BYTES = 24; // magic, version, tensor count, KV count
 const MAX_LOCAL_DATA_OFFSET = 64 * 1024 * 1024;
 const MAX_LOCAL_TENSORS = 8192;
+const MAX_EMBEDDING_SCAN_TENSORS = 1024;
 const MAX_LOCAL_ALIGNMENT = 1024;
 // gguf.cpp rejects names of GGML_MAX_NAME (64) bytes or more and more than
 // GGML_MAX_DIMS (4) dims.
@@ -368,6 +380,9 @@ const MAX_TENSOR_DIMS = 4;
 // name length, name, n_dims, dims, type, data offset
 const MAX_TENSOR_INFO_BYTES =
   8 + MAX_TENSOR_NAME + 4 + 8 * MAX_TENSOR_DIMS + 12;
+
+const TOKEN_EMBD = Array.from('token_embd.weight', c => c.charCodeAt(0));
+const OUTPUT = Array.from('output.weight', c => c.charCodeAt(0));
 
 const isPowerOfTwo = (value: number): boolean => {
   let rest = value;
@@ -530,6 +545,7 @@ const parseTensorInfoTail = (
 const readTensorInfoTail = async (
   path: string,
   {version, alignment, dataOffset}: GGUFLayout,
+  maxTensors: number,
 ): Promise<TensorInfoTail> => {
   if (version !== 2 && version !== 3) {
     throw new Error(`gguf version ${version} out of range`);
@@ -565,7 +581,7 @@ const readTensorInfoTail = async (
   if (
     prefix.getUint32(12, true) !== 0 ||
     tensorCount < 1 ||
-    tensorCount > MAX_LOCAL_TENSORS
+    tensorCount > maxTensors
   ) {
     throw new Error('gguf tensor count out of range');
   }
@@ -587,8 +603,47 @@ export const readLocalGGUFTensorNames = async (
   path: string,
   layout: GGUFLayout,
 ): Promise<string[]> => {
-  const {bytes, entries} = await readTensorInfoTail(path, layout);
+  const {bytes, entries} = await readTensorInfoTail(
+    path,
+    layout,
+    MAX_LOCAL_TENSORS,
+  );
   return entries.map(({nameAt, nameLength}) =>
     String.fromCharCode(...bytes.subarray(nameAt, nameAt + nameLength)),
   );
+};
+
+/**
+ * `token_embd.weight`'s descriptor and whether `output.weight` exists, from
+ * the tensor-info section of a local GGUF of at most 1024 tensors; any anomaly
+ * throws.
+ */
+export const readLocalGGUFEmbeddingTensors = async (
+  path: string,
+  layout: GGUFLayout,
+): Promise<GGUFEmbeddingTensors> => {
+  const {bytes, entries} = await readTensorInfoTail(
+    path,
+    layout,
+    MAX_EMBEDDING_SCAN_TENSORS,
+  );
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const u64 = (at: number) =>
+    view.getUint32(at + 4, true) * 2 ** 32 + view.getUint32(at, true);
+  const named = ({nameAt, nameLength}: TensorInfoEntry, name: number[]) =>
+    nameLength === name.length &&
+    name.every((code, i) => bytes[nameAt + i] === code);
+
+  const hasOutput = entries.some(entry => named(entry, OUTPUT));
+  const embd = entries.find(entry => named(entry, TOKEN_EMBD));
+  if (!embd) {
+    return {hasOutput};
+  }
+  const dimsAt = embd.nameAt + embd.nameLength + 4;
+  const dims: number[] = [];
+  for (let d = 0; d < embd.nDims; d++) {
+    dims.push(u64(dimsAt + 8 * d));
+  }
+  const type = view.getUint32(dimsAt + 8 * embd.nDims, true);
+  return {tokenEmbd: {type, dims}, hasOutput};
 };

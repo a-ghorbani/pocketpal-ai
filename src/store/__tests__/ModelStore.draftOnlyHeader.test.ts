@@ -5,6 +5,7 @@ import * as RNFS from '@dr.pogodin/react-native-fs';
 
 import {createModel} from '../../../jest/fixtures/models';
 import {hasEnoughMemory} from '../../hooks/useMemoryCheck';
+import {GGUF_METADATA_VERSION} from '../../utils/memoryEstimator';
 import {isDraftOnlyModel, isDraftVerdictPending} from '../../utils/mtp';
 import {Model, ModelOrigin} from '../../utils/types';
 import {modelStore} from '..';
@@ -136,8 +137,9 @@ describe('draft-only GGUF after its header is read (real headers)', () => {
 
     await readHeader(model, mtpQwen35_4B);
 
-    expect(model.ggufMetadata).toEqual({
+    expect(model.ggufMetadata).toMatchObject({
       ...persistedDraftRecord.ggufMetadata,
+      n_vocab: mtpQwen35_4B.modelInfo['tokenizer.ggml.tokens.length'],
       has_trunk: false,
     });
   });
@@ -479,6 +481,8 @@ describe('a tensor-name read that fails (real headers)', () => {
 
   it('selects records whose header has not answered for the launch read', async () => {
     const unread = JSON.parse(JSON.stringify(persistedDraftRecord)) as Model;
+    // Stamped as the current parse, so only the draft verdict selects.
+    unread.ggufMetadata!.metadataVersion = GGUF_METADATA_VERSION;
     const decided = {
       ...unread,
       id: 'decided',

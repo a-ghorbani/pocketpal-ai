@@ -36,7 +36,7 @@ describe('MemoryRequirement', () => {
 
   it('shows the estimate including the tier checkpoint budget for an SWA model', () => {
     runInAction(() => {
-      modelStore.deviceTier = 'low';
+      modelStore.deviceTier = 'high';
     });
     const withBudget = formatBytes(
       getModelMemoryRequirement(
