@@ -306,4 +306,83 @@ describe('memory module', () => {
       expect(result).toEqual({kind: 'unavailable', error});
     });
   });
+
+  describe('on any input', () => {
+    let seed = 7;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)];
+    const bytes = [0, -1, GB, 3 * GB, 8 * GB, NaN, Infinity, -Infinity];
+    const maybe = [undefined, ...bytes];
+    const ops = ['load', 'badge', 'context'] as const;
+    const engines = [
+      undefined,
+      'system',
+      'kitten',
+      'kokoro',
+      'supertonic',
+      'phonon',
+    ] as const;
+    const totals = (): TotalRead =>
+      pick<TotalRead>([
+        {state: 'pending'},
+        {state: 'failed', error: new Error('read')},
+        read(pick(bytes)),
+      ]);
+    const estimate = () => {
+      const spy = jest.spyOn(estimator, 'getModelMemoryRequirement');
+      if (rand() < 0.3) {
+        spy.mockImplementation(() => {
+          throw new Error('estimator');
+        });
+      } else {
+        spy.mockReturnValue(pick(bytes));
+      }
+    };
+    const randomSet = () => ({
+      chat: pick([
+        undefined,
+        {kind: 'chat' as const, residentBytes: pick(bytes)},
+        proposeChat(rand() < 0.5 ? model() : pairedTarget, {
+          projector: rand() < 0.5 ? draft : undefined,
+          nCtx: pick([undefined, 0, 512, 131072, NaN]),
+        }),
+      ]),
+      tts: pick(engines),
+    });
+
+    it('check never throws', () => {
+      for (let i = 0; i < 500; i++) {
+        calibrate(pick(maybe), pick(maybe));
+        runInAction(() => {
+          modelStore.models = [pairedTarget, draft];
+        });
+        estimate();
+        const set = randomSet();
+        const op = pick(ops);
+        const total = totals();
+        expect(() => check(set, op, total)).not.toThrow();
+        jest.restoreAllMocks();
+      }
+    });
+
+    it('checkNow never rejects', async () => {
+      for (let i = 0; i < 200; i++) {
+        calibrate(pick(maybe), pick(maybe));
+        estimate();
+        const total = DeviceInfo.getTotalMemory as jest.Mock;
+        if (rand() < 0.3) {
+          total.mockRejectedValueOnce(new Error('read'));
+        } else {
+          total.mockResolvedValueOnce(pick(bytes));
+        }
+        await expect(checkNow(randomSet(), pick(ops))).resolves.toHaveProperty(
+          'kind',
+        );
+        jest.restoreAllMocks();
+      }
+    });
+  });
 });
