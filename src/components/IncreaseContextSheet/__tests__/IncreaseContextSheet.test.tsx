@@ -1,4 +1,5 @@
 import React from 'react';
+import {runInAction} from 'mobx';
 
 import {act, fireEvent, render, waitFor} from '../../../../jest/test-utils';
 
@@ -212,6 +213,8 @@ describe('IncreaseContextSheet', () => {
   });
 
   describe('memory module inputs', () => {
+    const originalModels = modelStore.models;
+    const originalParams = modelStore.contextInitParams;
     const kokoro = {
       id: 'kokoro' as const,
       isInstalled: jest.fn(),
@@ -224,12 +227,18 @@ describe('IncreaseContextSheet', () => {
 
     afterEach(() => {
       ttsRuntime._resetForTests();
+      runInAction(() => {
+        modelStore.models = originalModels;
+        modelStore.contextInitParams = originalParams;
+      });
     });
 
     it('counts a loaded TTS engine and recomputes when it is released', async () => {
       // 8192 needs 2 GB: fits a 2.4 GB line alone, tight with the engine.
-      (modelStore as any).largestSuccessfulLoad = 2.4e9;
-      (modelStore as any).availableMemoryCeiling = 2.4e9;
+      runInAction(() => {
+        modelStore.largestSuccessfulLoad = 2.4e9;
+        modelStore.availableMemoryCeiling = 2.4e9;
+      });
       const {findByText, getByTestId} = renderSheet();
       fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 1);
       expect(
@@ -249,42 +258,38 @@ describe('IncreaseContextSheet', () => {
 
     it('counts the paired draft at each stop', async () => {
       // 8192 needs 2 GB alone: fits a 2.8 GB line, tight with a 1 GB draft.
-      (modelStore as any).largestSuccessfulLoad = 2.8e9;
-      (modelStore as any).availableMemoryCeiling = 2.8e9;
       const draft = {
         id: 'draft',
         isDownloaded: true,
         ggufMetadata: {n_embd: 1024, nextn_predict_layers: 1},
-      };
+      } as unknown as Model;
       const paired = {
         ...model,
         defaultDraftModel: 'draft',
         ggufMetadata: {context_length: 32768, n_embd: 1024},
       } as unknown as Model;
-      const originalParams = modelStore.contextInitParams;
-      (modelStore as any).models = [paired, draft];
-      (modelStore as any).contextInitParams = {
-        ...originalParams,
-        speculativeEnabled: true,
-      };
+      runInAction(() => {
+        modelStore.largestSuccessfulLoad = 2.8e9;
+        modelStore.availableMemoryCeiling = 2.8e9;
+        modelStore.models = [paired, draft];
+        modelStore.contextInitParams = {
+          ...originalParams,
+          speculativeEnabled: true,
+        };
+      });
       memSpy.mockImplementation(
         (_m, _p, params: any, withDraft) =>
           1e9 + (params.n_ctx / 4096) * 0.5e9 + (withDraft ? 1e9 : 0),
       );
-      try {
-        const {findByText, getByTestId, getByText} = renderSheet({
-          model: paired,
-        });
-        fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 1);
+      const {findByText, getByTestId, getByText} = renderSheet({
+        model: paired,
+      });
+      fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 1);
 
-        expect(
-          await findByText(l10n.en.chat.increaseContextTightChip),
-        ).toBeTruthy();
-        expect(getByText(/3 GB RAM/)).toBeTruthy();
-      } finally {
-        (modelStore as any).models = undefined;
-        (modelStore as any).contextInitParams = originalParams;
-      }
+      expect(
+        await findByText(l10n.en.chat.increaseContextTightChip),
+      ).toBeTruthy();
+      expect(getByText(/3 GB RAM/)).toBeTruthy();
     });
 
     it('offers no stop when every check fails', async () => {
@@ -299,8 +304,10 @@ describe('IncreaseContextSheet', () => {
 
     it("shows a stop above the line as won't fit until total memory is read", async () => {
       // 6144 (1.75 GB) fits the 1.8 GB line; 8192 (2 GB) is above it.
-      (modelStore as any).largestSuccessfulLoad = 0;
-      (modelStore as any).availableMemoryCeiling = 1.8e9;
+      runInAction(() => {
+        modelStore.largestSuccessfulLoad = 0;
+        modelStore.availableMemoryCeiling = 1.8e9;
+      });
       const DeviceInfo = require('react-native-device-info');
       let resolveTotal: (bytes: number) => void = () => {};
       DeviceInfo.getTotalMemory.mockReturnValueOnce(

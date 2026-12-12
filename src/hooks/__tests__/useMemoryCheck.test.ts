@@ -551,14 +551,6 @@ describe('useMemoryCheck', () => {
   });
 
   describe('models that fit at 2k', () => {
-    const originalParams = modelStore.contextInitParams;
-
-    afterEach(() => {
-      runInAction(() => {
-        modelStore.contextInitParams = originalParams;
-      });
-    });
-
     // Each ceiling is the previous estimate for the model at 2k on Android:
     // (weights + whole-model KV + (vocab + embd) x 512 x 4) x 1.1.
     it.each<[GGUFMemoryFixture, number]>([
