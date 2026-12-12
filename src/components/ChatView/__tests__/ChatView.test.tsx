@@ -987,6 +987,90 @@ describe('chat', () => {
       expect(nCtxs.some(n => (n ?? 0) > 2048)).toBe(true);
     });
 
+    describe('on a full context', () => {
+      const target = {
+        id: 'target',
+        name: 'target',
+        isDownloaded: true,
+        defaultDraftModel: 'draft',
+        ggufMetadata: {n_embd: 1024},
+      } as any;
+      const draft = {
+        id: 'draft',
+        name: 'draft',
+        isDownloaded: true,
+        ggufMetadata: {n_embd: 1024, nextn_predict_layers: 1},
+      } as any;
+      const originalParams = modelStore.contextInitParams;
+      const chat = () => (
+        <ChatView messages={[]} onSendPress={jest.fn()} user={user} />
+      );
+      const options = {withNavigation: true, withBottomSheetProvider: true};
+
+      beforeEach(() => {
+        runInAction(() => {
+          modelStore.activeModelId = 'target';
+          modelStore.models = [target, draft];
+          (modelStore as any).activeContextSettings = {n_ctx: 2048};
+          modelStore.contextInitParams = {
+            ...originalParams,
+            speculativeEnabled: false,
+          };
+          chatSessionStore.lastCompletionResult = {
+            used: 2048,
+            contextFull: true,
+            isRemote: false,
+          };
+          chatSessionStore.dismissedBannerVariants = new Set();
+        });
+      });
+
+      afterEach(() => {
+        runInAction(() => {
+          modelStore.contextInitParams = originalParams;
+          chatSessionStore.lastCompletionResult = undefined;
+        });
+      });
+
+      it('hides the increase button when the check is unavailable', () => {
+        const memSpy = jest
+          .spyOn(memoryEstimator, 'getModelMemoryRequirement')
+          .mockReturnValue(1e9);
+        const shown = render(chat(), options);
+        expect(shown.getByTestId('context-full-banner')).toBeTruthy();
+        expect(shown.getByTestId('context-full-increase')).toBeTruthy();
+        shown.unmount();
+
+        memSpy.mockImplementation(() => {
+          throw new Error('estimator');
+        });
+        const {getByTestId, queryByTestId} = render(chat(), options);
+
+        expect(getByTestId('context-full-banner')).toBeTruthy();
+        expect(queryByTestId('context-full-increase')).toBeNull();
+      });
+
+      it('re-checks when the paired draft is switched on', () => {
+        jest
+          .spyOn(memoryEstimator, 'getModelMemoryRequirement')
+          .mockImplementation((_model, _projector, _settings, withDraft) =>
+            withDraft ? 6e9 : 1e9,
+          );
+        const {queryByTestId, rerender} = render(chat(), options);
+        expect(queryByTestId('context-full-increase')).toBeTruthy();
+
+        runInAction(() => {
+          modelStore.contextInitParams = {
+            ...modelStore.contextInitParams,
+            speculativeEnabled: true,
+          };
+        });
+        rerender(chat());
+
+        expect(queryByTestId('context-full-increase')).toBeNull();
+      });
+    });
+
     it('re-checks the stops when a TTS engine loads or is released', async () => {
       const memSpy = jest.spyOn(memoryEstimator, 'getModelMemoryRequirement');
       runInAction(() => {

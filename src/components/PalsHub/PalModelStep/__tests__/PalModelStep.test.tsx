@@ -108,6 +108,48 @@ describe('PalModelStep', () => {
       });
     });
 
+    it('chooses a downloaded recommended model even when it does not fit', async () => {
+      runInAction(() => {
+        modelStore.models = [{...recommended, isDownloaded: true}];
+      });
+      fits([]);
+      (checkNow as jest.Mock).mockClear();
+      await expect(resolveModelOffer(pal())).resolves.toMatchObject({
+        kind: 'ready',
+        model: {id: 'recommended'},
+      });
+      expect(checkNow).not.toHaveBeenCalled();
+    });
+
+    it('ranks fitting models and names the none figure by size x 1.2, not the settings-path need', async () => {
+      const estimator = jest.requireActual('../../../../utils/memoryEstimator');
+      const spy = jest
+        .spyOn(estimator, 'getModelMemoryRequirement')
+        .mockImplementation((...args: unknown[]) => {
+          const [model, , settings] = args as [
+            {size: number},
+            unknown,
+            unknown,
+          ];
+          return settings ? 100 * GB - model.size : model.size * 1.2;
+        });
+      try {
+        fits(['small', 'large']);
+        await expect(resolveModelOffer(pal())).resolves.toMatchObject({
+          kind: 'download',
+          model: {id: 'large'},
+        });
+
+        fits([]);
+        await expect(resolveModelOffer(pal())).resolves.toEqual({
+          kind: 'none',
+          neededBytes: smallPreset.size * 1.2,
+        });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     it('offers the recommended model when it fits', async () => {
       await expect(resolveModelOffer(pal())).resolves.toMatchObject({
         kind: 'download',

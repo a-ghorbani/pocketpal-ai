@@ -340,6 +340,54 @@ describe('useMemoryCheck', () => {
     expect(withDraft.current.memoryWarning).toContain('3.6');
   });
 
+  it('re-checks when the paired draft finishes downloading', async () => {
+    runInAction(() => {
+      modelStore.availableMemoryCeiling = 3 * 1e9;
+      modelStore.largestSuccessfulLoad = 3 * 1e9;
+    });
+    (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8 * 1e9);
+    const target = {
+      ...localModel,
+      defaultDraftModel: 'draft',
+      ggufMetadata: {n_embd: 1024},
+    } as Model;
+    const draft = createModel({
+      id: 'draft',
+      size: 1 * 1e9,
+      isDownloaded: false,
+      ggufMetadata: {n_embd: 1024, nextn_predict_layers: 1},
+    });
+    runInAction(() => {
+      modelStore.models = [target, draft];
+      modelStore.contextInitParams = {
+        ...modelStore.contextInitParams,
+        speculativeEnabled: true,
+      };
+    });
+
+    const {result, rerender, waitForNextUpdate} = renderHook(() =>
+      useMemoryCheck(target),
+    );
+    try {
+      await waitForNextUpdate();
+    } catch {
+      // Ignoring timeout
+    }
+    expect(result.current.fitStatus).toBe('fits');
+
+    runInAction(() => {
+      modelStore.models = [target, {...draft, isDownloaded: true}];
+    });
+    rerender();
+    try {
+      await waitForNextUpdate();
+    } catch {
+      // Ignoring timeout
+    }
+
+    expect(result.current.fitStatus).toBe('tight');
+  });
+
   it('counts the loaded TTS engine and re-checks when it is released', async () => {
     // 2.4GB need; 2.4GB + the engine is above the 2.5GB line.
     runInAction(() => {

@@ -274,6 +274,41 @@ describe('load memory check', () => {
     }
   });
 
+  it('estimates the model with its paired draft', async () => {
+    requirement.mockReturnValue(GB);
+    const draft = local({
+      id: 'author/repo/mtp-draft.gguf',
+      name: 'mtp-draft',
+      fullPath: '/path/to/mtp-draft.gguf',
+      size: 0.1 * GB,
+      ggufMetadata: {
+        ...local().ggufMetadata!,
+        nextn_predict_layers: 1,
+      },
+    });
+    const model = local({defaultDraftModel: draft.id});
+    const originalParams = modelStore.contextInitParams;
+    runInAction(() => {
+      modelStore.models = [model, draft];
+      modelStore.contextInitParams = {
+        ...originalParams,
+        speculativeEnabled: true,
+      };
+    });
+
+    try {
+      await modelStore.initContext(model);
+
+      expect(requirement.mock.calls[0][0]).toMatchObject({id: model.id});
+      expect(requirement.mock.calls[0][3]).toMatchObject({id: draft.id});
+      expect(initLlama).toHaveBeenCalledTimes(1);
+    } finally {
+      runInAction(() => {
+        modelStore.contextInitParams = originalParams;
+      });
+    }
+  });
+
   it('follows the budget alone', async () => {
     requirement.mockReturnValue(100 * GB);
     (budgetFor as jest.Mock).mockReturnValue({
