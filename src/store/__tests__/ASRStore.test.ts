@@ -31,6 +31,10 @@ import {
   whisperAsrEngine,
 } from '../../services/asr';
 import type {AsrTier} from '../../services/asr';
+import {checkNow} from '../../services/memory';
+import {TTS_ENGINE_RUNTIME_BYTES} from '../../services/tts/constants';
+import {ttsRuntime} from '../../services/tts/runtime';
+import type {Engine, EngineId} from '../../services/tts/types';
 import {ASRStore} from '../ASRStore';
 import {modelStore} from '../ModelStore';
 
@@ -113,11 +117,30 @@ describe('ASRStore', () => {
   describe('memory check before recording', () => {
     const platform = Platform.OS;
     const {availableMemoryCeiling, largestSuccessfulLoad} = modelStore;
+    const kokoroBytes = TTS_ENGINE_RUNTIME_BYTES.kokoro;
+
+    const loadEngine = (id: EngineId) =>
+      ttsRuntime.acquire(
+        {
+          id,
+          loadInto: jest.fn().mockResolvedValue(undefined),
+        } as unknown as Engine,
+        async () => undefined,
+      );
+
+    beforeEach(() => {
+      ttsRuntime._resetForTests();
+      (checkNow as jest.Mock).mockImplementation(
+        jest.requireActual('../../services/memory').checkNow,
+      );
+    });
 
     afterEach(() => {
       Platform.OS = platform;
       modelStore.availableMemoryCeiling = availableMemoryCeiling;
       modelStore.largestSuccessfulLoad = largestSuccessfulLoad;
+      TTS_ENGINE_RUNTIME_BYTES.kokoro = kokoroBytes;
+      ttsRuntime._resetForTests();
     });
 
     const status = async () => (await store.captureMemoryFit()).status;
@@ -233,6 +256,77 @@ describe('ASRStore', () => {
       store.acceptCaptureMemory(20e9);
       modelStore.loadedModelBytes = 9e9;
       await expect(status()).resolves.toBe('wont_fit');
+    });
+
+    it.each([
+      ['android', 350e6],
+      ['ios', 500e6],
+    ] as const)(
+      'on %s counts a loaded TTS engine of %d bytes until it is released',
+      async (os, engineBytes) => {
+        Platform.OS = os;
+        TTS_ENGINE_RUNTIME_BYTES.kokoro = engineBytes;
+        (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8e9);
+        modelStore.availableMemoryCeiling = 4.5e9;
+        forceSelected('base');
+        const line = os === 'android' ? 8e9 * 0.45 : 4.5e9 * 0.8;
+        modelStore.loadedModelBytes =
+          line - ASR_TIERS.base.runtimeBytes - engineBytes + 1;
+        await expect(status()).resolves.toBe('fits');
+
+        await loadEngine('kokoro');
+        await expect(store.captureMemoryFit()).resolves.toEqual({
+          status: 'tight',
+          neededBytes: line + 1,
+        });
+
+        await ttsRuntime.release();
+        await expect(status()).resolves.toBe('fits');
+      },
+    );
+
+    it('asks again once a TTS engine loads after a need was accepted', async () => {
+      Platform.OS = 'android';
+      (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8e9);
+      forceSelected('base');
+      modelStore.loadedModelBytes = 5e9;
+      const {neededBytes} = await store.captureMemoryFit();
+      store.acceptCaptureMemory(neededBytes);
+      await expect(status()).resolves.toBe('fits');
+
+      await loadEngine('kokoro');
+
+      await expect(store.captureMemoryFit()).resolves.toEqual({
+        status: 'tight',
+        neededBytes: neededBytes + TTS_ENGINE_RUNTIME_BYTES.kokoro,
+      });
+    });
+
+    it('counts no row for a loaded system voice', async () => {
+      Platform.OS = 'android';
+      (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8e9);
+      forceSelected('base');
+      modelStore.loadedModelBytes = 3e9;
+      await loadEngine('system');
+      await expect(store.captureMemoryFit()).resolves.toEqual({
+        status: 'fits',
+        neededBytes: 3e9 + ASR_TIERS.base.runtimeBytes,
+      });
+    });
+
+    it('records when memory cannot be checked, and lets dictation start', async () => {
+      const error = new Error('check failed');
+      const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+      (checkNow as jest.Mock).mockResolvedValueOnce({
+        kind: 'unavailable',
+        error,
+      });
+      await expect(store.captureMemoryFit()).resolves.toEqual({
+        status: 'fits',
+        neededBytes: 0,
+      });
+      expect(logged).toHaveBeenCalledWith('[asr] memory check failed:', error);
+      logged.mockRestore();
     });
 
     it('does not persist the accepted need', () => {

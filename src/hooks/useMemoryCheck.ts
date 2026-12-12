@@ -65,7 +65,7 @@ export const useMemoryCheck = (
           setMemoryWarning(
             t(l10n.memory.memoryDetailMessage, {
               needed: formatBytes(memory.needBytes, 1),
-              available: formatBytes(memory.fitBytes, 1),
+              available: formatBytes(memory.fitBytes ?? 0, 1),
             }),
           );
         }

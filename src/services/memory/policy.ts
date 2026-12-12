@@ -2,10 +2,16 @@ import type {MemoryFitStatus} from './types';
 
 export const classify = (
   needBytes: number,
-  {fitBytes, totalBytes}: {fitBytes: number; totalBytes: number},
+  {fitBytes, totalBytes}: {fitBytes: number | null; totalBytes: number},
+  acceptedNeedBytes?: number | null,
 ): MemoryFitStatus => {
-  if (needBytes <= fitBytes) {
+  if (fitBytes === null || needBytes <= fitBytes) {
     return 'fits';
   }
-  return totalBytes > 0 && needBytes <= totalBytes ? 'tight' : 'wont_fit';
+  if (totalBytes > 0 && needBytes <= totalBytes) {
+    return acceptedNeedBytes != null && needBytes <= acceptedNeedBytes
+      ? 'fits'
+      : 'tight';
+  }
+  return 'wont_fit';
 };
