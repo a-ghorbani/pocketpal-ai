@@ -76,6 +76,16 @@ describe('GetHelpLink', () => {
     expect(mail.body).toContain('Support code: A&cc=x@y.z');
   });
 
+  it('percent-encodes the subject and body', async () => {
+    const spy = openURL().mockResolvedValue(undefined);
+    const {getByTestId} = render(
+      <GetHelpLink supportCodes={['SUP-7']} testID="get-help" />,
+    );
+    fireEvent.press(getByTestId('get-help'));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(spy.mock.calls[0][0]).not.toMatch(/\s/);
+  });
+
   it('shows the support address when no email app opens', async () => {
     openURL().mockRejectedValue(new Error('No Activity found'));
     const alert = jest.spyOn(Alert, 'alert');
