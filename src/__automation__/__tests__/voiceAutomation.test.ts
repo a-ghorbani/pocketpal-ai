@@ -2,9 +2,9 @@ import {Platform} from 'react-native';
 import {runInAction} from 'mobx';
 import DeviceInfo from 'react-native-device-info';
 
-import {ASR_TIERS, readDeviceMemory} from '../../services/asr';
-import {TTS_ENGINE_RUNTIME_BYTES} from '../../services/tts';
-import {voiceMemoryFit} from '../../services/voice';
+import {ASR_TIERS} from '../../services/asr';
+import type {EngineId} from '../../services/tts';
+import {toVoiceMemoryFit} from '../../services/voice';
 import {
   asrStore,
   chatSessionStore,
@@ -17,6 +17,23 @@ import * as RNFS from '@dr.pogodin/react-native-fs';
 
 import {vtrace} from '../../utils/voiceTrace';
 import {runVoiceCommand, voiceTraceDump} from '../voiceAutomation';
+
+const memory = jest.requireActual('../../services/memory');
+
+/** What voice entry would show for `engine` after the forced band. */
+const voiceEntryFit = async (engine: EngineId) => {
+  const tier = asrStore.selectedTier;
+  return toVoiceMemoryFit(
+    await memory.checkNow(
+      memory.withTtsSwap(
+        memory.withAdded(memory.residentNow(), {stt: tier}),
+        engine,
+      ),
+      'speech',
+    ),
+    tier,
+  );
+};
 
 describe('runVoiceCommand', () => {
   const initialOS = Platform.OS;
@@ -104,12 +121,7 @@ describe('runVoiceCommand', () => {
       (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8e9);
       await runVoiceCommand(cmd);
 
-      const fit = voiceMemoryFit({
-        memory: await readDeviceMemory(modelStore),
-        chatBytes: modelStore.loadedModelBytes ?? 0,
-        sttTier: asrStore.selectedTier,
-        ttsBytes: TTS_ENGINE_RUNTIME_BYTES.supertonic,
-      });
+      const fit = await voiceEntryFit('supertonic');
       expect(fit.status).toBe(status);
     },
   );
@@ -128,12 +140,7 @@ describe('runVoiceCommand', () => {
       });
       await runVoiceCommand(cmd);
 
-      const fit = voiceMemoryFit({
-        memory: await readDeviceMemory(modelStore),
-        chatBytes: modelStore.loadedModelBytes ?? 0,
-        sttTier: asrStore.selectedTier,
-        ttsBytes: TTS_ENGINE_RUNTIME_BYTES.system,
-      });
+      const fit = await voiceEntryFit('system');
       expect(fit.status).toBe(cmd === 'memory::tight' ? 'tight' : 'wont_fit');
       expect(fit.breakdown.rows.map(r => r.kind)).toEqual(['chat', 'stt']);
     },

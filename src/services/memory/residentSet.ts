@@ -1,7 +1,9 @@
 import {modelStore} from '../../store';
 import {resolveDraftCandidate} from '../../store/draftResolution';
 import type {Model} from '../../utils/types';
+import {TTS_ENGINE_RUNTIME_BYTES} from '../tts/constants';
 import {ttsRuntime} from '../tts/runtime';
+import type {EngineId} from '../tts/types';
 
 import type {ChatProposal, MemorySet} from './types';
 
@@ -16,6 +18,18 @@ export const residentNow = (): MemorySet => {
 export const withAdded = (set: MemorySet, slots: MemorySet): MemorySet => ({
   ...set,
   ...slots,
+});
+
+const engineBytes = (engine: EngineId | undefined): number =>
+  engine ? (TTS_ENGINE_RUNTIME_BYTES[engine] ?? 0) : 0;
+
+/**
+ * The tts slot at a swap's peak: the outgoing engine stays loaded until the
+ * incoming one replaces it, so the larger of the two counts.
+ */
+export const withTtsSwap = (set: MemorySet, engine: EngineId): MemorySet => ({
+  ...set,
+  tts: engineBytes(set.tts) > engineBytes(engine) ? set.tts : engine,
 });
 
 export const pairedDraft = (model: Model): Model | undefined => {
