@@ -278,7 +278,10 @@
         "listenFailed": "Nie udało się uruchomić serwera. Wyłącz go i włącz ponownie albo wybierz inny port.",
         "stoppedListening": "Serwer nieoczekiwanie się zatrzymał. Wyłącz go i włącz ponownie.",
         "keyUnavailable": "Nie udało się odczytać klucza API. Odblokuj telefon, a potem wyłącz i ponownie włącz serwer."
-      }
+      },
+      "webApps": "Zezwalaj na dostęp aplikacjom internetowym",
+      "webAppsDescription": "Pozwala stronom w przeglądarce korzystać z tego serwera.",
+      "webAppsWarning": "Każda otwarta strona może korzystać z Twojego modelu. Ustaw klucz API, aby ograniczyć dostęp."
     }
   },
   "models": {
@@ -1446,7 +1449,8 @@
     "cameraErrorTitle": "Błąd Aparatu",
     "downloadSetupFailedMessage": "Nie udało się przygotować modelu do pobrania: {{message}}",
     "downloadSetupFailedTitle": "Błąd Konfiguracji Pobierania",
-    "downloadNotTheModel": "Otrzymany plik nie jest plikiem modelu. Sprawdź połączenie i spróbuj ponownie."
+    "downloadNotTheModel": "Otrzymany plik nie jest plikiem modelu. Sprawdź połączenie i spróbuj ponownie.",
+    "downloadStoppedBySystem": "Telefon zatrzymał to pobieranie. Dotknij „Ponów”, aby kontynuować od miejsca, w którym zostało przerwane."
   },
   "simulator": {
     "cameraNotAvailable": "Aparat nie jest dostępny w symulatorze. Proszę skorzystać z urządzenia fizycznego."
