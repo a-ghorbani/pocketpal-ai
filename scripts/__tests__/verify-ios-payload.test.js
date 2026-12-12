@@ -14,13 +14,13 @@ const CHECKS = {
   onlyKnown: 'no .metallib other than those three at the .app root',
   noWhisperFramework: 'no Frameworks/rnwhisper.framework in the .app',
   notEmbedded: 'no __ggml_metallib section in the executable',
-  marker: 'core patch marker _rnllama_patch_abort_v3 in the executable',
+  marker: 'core patch marker _rnllama_patch_abort_v4 in the executable',
 };
 
 const OTOOL_CLEAN = 'Section\n  sectname __text\n   segname __TEXT\n';
 const OTOOL_EMBEDDED = `${OTOOL_CLEAN}Section\n  sectname __ggml_metallib\n   segname __DATA\n`;
 const NM_MARKED =
-  '0000000100001000 T _main\n0000000100002000 T _rnllama_patch_abort_v3\n';
+  '0000000100001000 T _main\n0000000100002000 T _rnllama_patch_abort_v4\n';
 
 let tmp;
 
@@ -193,7 +193,7 @@ describe('the executable', () => {
 
   it('matches the marker by exact name only', () => {
     const result = run([makeApp(), '--require-marker'], {
-      nm: '0000000100002000 T _rnllama_patch_abort_v3_old\n0000000100003000 T __rnllama_patch_abort_v3\n',
+      nm: '0000000100002000 T _rnllama_patch_abort_v4_old\n0000000100003000 T __rnllama_patch_abort_v4\n',
     });
     expect(result.failed).toEqual(['marker']);
     expect(result.status).toBe(1);
