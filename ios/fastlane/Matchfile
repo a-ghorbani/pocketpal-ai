@@ -1,5 +1,12 @@
 git_url(ENV['MATCH_GIT_URL'])
-git_basic_authorization(ENV['MATCH_GITHUB_TOKEN'])
+
+# Through the env variable, not git_basic_authorization(...): fastlane prints
+# Matchfile option values unmasked.
+token = ENV['MATCH_GITHUB_TOKEN'].to_s
+unless token.empty?
+  require 'base64'
+  ENV['MATCH_GIT_BASIC_AUTHORIZATION'] ||= Base64.strict_encode64("x-access-token:#{token}")
+end
 
 storage_mode("git")
 
