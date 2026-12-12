@@ -2,8 +2,14 @@ import {Platform} from 'react-native';
 
 import {observable, runInAction} from 'mobx';
 
-import {ASR_TIERS, memoryBudget, readDeviceMemory} from '../services/asr';
-import {TTS_ENGINE_RUNTIME_BYTES} from '../services/tts';
+import {ASR_TIERS} from '../services/asr';
+import {
+  budgetFor,
+  need,
+  readTotalMemory,
+  residentNow,
+  withTtsSwap,
+} from '../services/memory';
 import {
   asrStore,
   chatSessionStore,
@@ -109,19 +115,26 @@ async function dumpTrace(): Promise<void> {
 }
 
 async function forceMemoryBand(wontFit: boolean): Promise<void> {
-  const memory = await readDeviceMemory(modelStore);
-  if (!memory || (wontFit && !Number.isFinite(memory.totalBytes))) {
+  const budget = budgetFor('speech', await readTotalMemory());
+  if (
+    budget.kind !== 'line' ||
+    budget.fitBytes === null ||
+    (wontFit && !Number.isFinite(budget.totalBytes))
+  ) {
     return;
   }
-  const budget = memoryBudget(memory);
   const stt = ASR_TIERS[asrStore.selectedTier].runtimeBytes;
   const engine = ttsStore.currentVoice?.engine ?? 'supertonic';
-  const tts = TTS_ENGINE_RUNTIME_BYTES[engine] ?? 0;
+  const tts =
+    need(withTtsSwap(residentNow(), engine)).rows.find(
+      row => row.kind === 'tts',
+    )?.bytes ?? 0;
   const pastBudget = Math.max(tts / 2, 1);
+  const fitBytes = budget.fitBytes;
   runInAction(() => {
     modelStore.loadedModelBytes = wontFit
-      ? memory.totalBytes - stt + 1
-      : budget + pastBudget - stt - tts;
+      ? budget.totalBytes - stt + 1
+      : fitBytes + pastBudget - stt - tts;
   });
 }
 
