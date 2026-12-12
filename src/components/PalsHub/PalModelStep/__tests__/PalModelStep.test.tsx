@@ -7,7 +7,8 @@ import {createModel, modelsList} from '../../../../../jest/fixtures/models';
 import {PalModelStep} from '../PalModelStep';
 import {resolveModelOffer} from '../modelOffer';
 import {modelStore} from '../../../../store';
-import {hasEnoughMemory} from '../../../../hooks/useMemoryCheck';
+import {checkNow} from '../../../../services/memory';
+import type {ChatProposal, MemorySet} from '../../../../services/memory';
 import {downloadModel} from '../../../../utils/downloadModel';
 import {activatePalWithModel} from '../../../../utils/activatePal';
 import {getModelMemoryRequirement} from '../../../../utils/memoryEstimator';
@@ -60,9 +61,20 @@ const pal = (defaultModel = recommended): Pal =>
     defaultModel,
   }) as Pal;
 
+const checked = (status: 'fits' | 'tight') => ({
+  kind: 'checked',
+  status,
+  needBytes: 0,
+  fitBytes: 0,
+  totalBytes: 0,
+  rows: [],
+});
+
 const fits = (ids: string[]) =>
-  (hasEnoughMemory as jest.Mock).mockImplementation(async model =>
-    ids.includes(model.id),
+  (checkNow as jest.Mock).mockImplementation(async (set: MemorySet) =>
+    checked(
+      ids.includes((set.chat as ChatProposal).model.id) ? 'fits' : 'tight',
+    ),
   );
 
 describe('PalModelStep', () => {
@@ -82,7 +94,7 @@ describe('PalModelStep', () => {
     runInAction(() => {
       modelStore.models = modelsList;
     });
-    (hasEnoughMemory as jest.Mock).mockResolvedValue(true);
+    (checkNow as jest.Mock).mockResolvedValue(checked('fits'));
   });
 
   describe('resolveModelOffer', () => {
@@ -139,6 +151,89 @@ describe('PalModelStep', () => {
       await expect(resolveModelOffer(pal(draftStub))).resolves.toMatchObject({
         kind: 'ready',
         model: {id: 'other'},
+      });
+    });
+
+    describe('with the real memory check (5 GB line)', () => {
+      const projector = createModel({id: 'mmproj', size: 1 * GB});
+      const draft = createModel({
+        id: 'draft',
+        size: 1 * GB,
+        isDownloaded: true,
+        ggufMetadata: {n_embd: 1024, nextn_predict_layers: 1},
+      });
+      // 3.5 GB × 1.2 = 4.2 GB fits alone; with 1 GB more it needs 5.4 GB.
+      const vision = createModel({
+        id: 'vision',
+        size: 3.5 * GB,
+        supportsMultimodal: true,
+        defaultProjectionModel: 'mmproj',
+        defaultDraftModel: 'draft',
+        ggufMetadata: {n_embd: 1024},
+      });
+      const originalParams = modelStore.contextInitParams;
+
+      beforeEach(() => {
+        (checkNow as jest.Mock).mockImplementation(
+          jest.requireActual('../../../../services/memory').checkNow,
+        );
+        runInAction(() => {
+          modelStore.models = [vision, projector, draft, largePreset];
+        });
+      });
+
+      afterEach(() => {
+        (modelStore.getModelVisionPreference as jest.Mock).mockReturnValue(
+          true,
+        );
+        runInAction(() => {
+          modelStore.contextInitParams = originalParams;
+        });
+      });
+
+      it('counts the vision projector', async () => {
+        await expect(resolveModelOffer(pal(vision))).resolves.toMatchObject({
+          kind: 'download',
+          model: {id: 'large'},
+        });
+
+        (modelStore.getModelVisionPreference as jest.Mock).mockReturnValue(
+          false,
+        );
+        await expect(resolveModelOffer(pal(vision))).resolves.toMatchObject({
+          kind: 'download',
+          model: {id: 'vision'},
+        });
+      });
+
+      it('counts the paired draft', async () => {
+        (modelStore.getModelVisionPreference as jest.Mock).mockReturnValue(
+          false,
+        );
+        runInAction(() => {
+          modelStore.contextInitParams = {
+            ...originalParams,
+            speculativeEnabled: true,
+          };
+        });
+
+        await expect(resolveModelOffer(pal(vision))).resolves.toMatchObject({
+          kind: 'download',
+          model: {id: 'large'},
+        });
+      });
+
+      it('skips a model whose check is unavailable', async () => {
+        (checkNow as jest.Mock).mockImplementation(async (set: MemorySet) =>
+          (set.chat as ChatProposal).model.id === 'vision'
+            ? {kind: 'unavailable', error: new Error('estimator')}
+            : checked('fits'),
+        );
+
+        await expect(resolveModelOffer(pal(vision))).resolves.toMatchObject({
+          kind: 'download',
+          model: {id: 'large'},
+        });
       });
     });
 

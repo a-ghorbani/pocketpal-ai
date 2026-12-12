@@ -167,7 +167,6 @@ jest.mock('../src/hooks/useMemoryCheck', () => ({
     shortMemoryWarning: '',
     multimodalWarning: '',
   }),
-  hasEnoughMemory: jest.fn().mockResolvedValue(true),
   isHighEndDevice: jest.fn().mockResolvedValue(true),
 }));
 

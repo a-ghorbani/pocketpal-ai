@@ -22,7 +22,12 @@ import {
 // Unmock the hook for actual testing
 jest.unmock('../useMemoryCheck');
 
-import {hasEnoughMemory, useMemoryCheck} from '../useMemoryCheck';
+import {useMemoryCheck} from '../useMemoryCheck';
+
+const memory = jest.requireActual('../../services/memory');
+const loadFits = async (model: Model) =>
+  (await memory.checkNow({chat: memory.proposeChat(model)}, 'load')).status ===
+  'fits';
 
 import {l10n} from '../../locales';
 
@@ -386,65 +391,19 @@ describe('useMemoryCheck', () => {
       expect(result.current.fitStatus).toBe('tight');
     });
 
-    it('counts the budget in hasEnoughMemory', async () => {
+    it('counts the budget in the load check', async () => {
       const ceiling = baseBytes() + 100 * MiB;
       runInAction(() => {
         modelStore.availableMemoryCeiling = ceiling;
         modelStore.largestSuccessfulLoad = ceiling;
         modelStore.deviceTier = 'low';
       });
-      expect(await hasEnoughMemory(swaModel)).toBe(true);
+      expect(await loadFits(swaModel)).toBe(true);
 
       runInAction(() => {
         modelStore.deviceTier = 'flagship';
       });
-      expect(await hasEnoughMemory(swaModel)).toBe(false);
-    });
-  });
-
-  describe('stored metadata refresh', () => {
-    const v1Metadata = {
-      architecture: 'lfm2',
-      n_layers: 16,
-      n_embd: 2048,
-      n_head: 32,
-      n_head_kv: 32,
-      n_vocab: 65536,
-      n_embd_head_k: 64,
-      n_embd_head_v: 64,
-    };
-    const downloaded = (metadata?: Model['ggufMetadata']): Model => ({
-      ...basicModel,
-      isDownloaded: true,
-      ggufMetadata: metadata,
-    });
-
-    it.each([
-      ['missing', undefined],
-      ['from an earlier version', v1Metadata],
-    ])(
-      'reads the header before checking when metadata is %s',
-      async (_case, metadata) => {
-        const model = downloaded(metadata);
-
-        await hasEnoughMemory(model);
-
-        expect(modelStore.fetchAndPersistGGUFMetadata).toHaveBeenCalledWith(
-          model,
-        );
-      },
-    );
-
-    it('does not read the header again when metadata is current', async () => {
-      await hasEnoughMemory(downloaded({...v1Metadata, metadataVersion: 2}));
-
-      expect(modelStore.fetchAndPersistGGUFMetadata).not.toHaveBeenCalled();
-    });
-
-    it('does not read the header of a model that is not downloaded', async () => {
-      await hasEnoughMemory({...downloaded(v1Metadata), isDownloaded: false});
-
-      expect(modelStore.fetchAndPersistGGUFMetadata).not.toHaveBeenCalled();
+      expect(await loadFits(swaModel)).toBe(false);
     });
   });
 
@@ -492,7 +451,7 @@ describe('useMemoryCheck', () => {
       }
 
       expect(result.current.fitStatus).toBe('fits');
-      expect(await hasEnoughMemory(model)).toBe(true);
+      expect(await loadFits(model)).toBe(true);
     });
   });
 });
