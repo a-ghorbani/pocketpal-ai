@@ -15,6 +15,7 @@ import {palStore, purchaseStore} from '../../../store';
 import type {PalsHubPal} from '../../../types/palshub';
 import type {PendingUpdate} from '../../../store/PurchaseStore';
 
+import {GetHelpLink} from '../GetHelpLink';
 import {PalModelStep} from '../PalModelStep';
 import {UndeliverableText} from '../UndeliverableText';
 import {createStyles} from './styles';
@@ -191,6 +192,13 @@ export const PalPurchaseFooter: React.FC<PalPurchaseFooterProps> = observer(
       </View>
     );
 
+    const getHelp = (
+      <GetHelpLink
+        supportCodes={record?.supportCode ? [record.supportCode] : []}
+        testID="purchase-get-help"
+      />
+    );
+
     const linkConflict =
       purchaseStore.linkConflict &&
       status(copy.linkConflict, 'purchase-link-conflict');
@@ -280,6 +288,7 @@ export const PalPurchaseFooter: React.FC<PalPurchaseFooterProps> = observer(
                   t(copy.supportCode, {code: record.supportCode}),
                   'purchase-support-code',
                 )}
+              {getHelp}
             </>
           );
         case 'held_invalid':
@@ -291,6 +300,7 @@ export const PalPurchaseFooter: React.FC<PalPurchaseFooterProps> = observer(
                   t(copy.supportCode, {code: record.supportCode}),
                   'purchase-support-code',
                 )}
+              {getHelp}
               <Button
                 testID="purchase-restore-button"
                 mode="outlined"
