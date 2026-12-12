@@ -248,7 +248,12 @@ export const PalPurchaseFooter: React.FC<PalPurchaseFooterProps> = observer(
             </View>
           );
         case 'pending_payment':
-          return status(copy.pending, 'purchase-pending');
+          return (
+            <>
+              {status(copy.pending, 'purchase-pending')}
+              {status(copy.pendingNote, 'purchase-pending-note')}
+            </>
+          );
         case 'unlocking':
           return (
             <>
