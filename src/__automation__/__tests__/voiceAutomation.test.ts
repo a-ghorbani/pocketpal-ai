@@ -3,7 +3,10 @@ import {runInAction} from 'mobx';
 import DeviceInfo from 'react-native-device-info';
 
 import {ASR_TIERS} from '../../services/asr';
-import type {EngineId} from '../../services/tts';
+import type {AsrTier} from '../../services/asr';
+import type {TotalRead} from '../../services/memory';
+import {TTS_ENGINE_RUNTIME_BYTES, ttsRuntime} from '../../services/tts';
+import type {Engine, EngineId} from '../../services/tts';
 import {toVoiceMemoryFit} from '../../services/voice';
 import {
   asrStore,
@@ -34,6 +37,48 @@ const voiceEntryFit = async (engine: EngineId) => {
     tier,
   );
 };
+
+/** The forced band's write before it moved onto the memory module. */
+const previousForcedBytes = (
+  os: 'ios' | 'android',
+  availableMemoryCeiling: number | undefined,
+  total: TotalRead,
+  wontFit: boolean,
+  tier: AsrTier,
+  engine: EngineId | undefined,
+): number | undefined => {
+  const totalBytes = total.state === 'read' ? total.bytes : undefined;
+  let device:
+    | {os: 'ios'; ceilingBytes: number; totalBytes: number}
+    | {os: 'android'; totalBytes: number}
+    | null;
+  if (os === 'ios') {
+    device = {
+      os,
+      ceilingBytes: availableMemoryCeiling ?? 0,
+      totalBytes: totalBytes ?? Infinity,
+    };
+  } else {
+    device = totalBytes === undefined ? null : {os, totalBytes};
+  }
+  if (!device || (wontFit && !Number.isFinite(device.totalBytes))) {
+    return undefined;
+  }
+  const budget =
+    device.os === 'ios' ? device.ceilingBytes * 0.8 : device.totalBytes * 0.45;
+  const stt = ASR_TIERS[tier].runtimeBytes;
+  const tts = TTS_ENGINE_RUNTIME_BYTES[engine ?? 'supertonic'] ?? 0;
+  const pastBudget = Math.max(tts / 2, 1);
+  return wontFit
+    ? device.totalBytes - stt + 1
+    : budget + pastBudget - stt - tts;
+};
+
+const leaveLoaded = (id: EngineId) =>
+  ttsRuntime.acquire(
+    {id, loadInto: jest.fn().mockResolvedValue(undefined)} as unknown as Engine,
+    async () => undefined,
+  );
 
 describe('runVoiceCommand', () => {
   const initialOS = Platform.OS;
@@ -160,7 +205,6 @@ describe('runVoiceCommand', () => {
 
   it('on iOS with total RAM unreadable, memory::wont-fit leaves the chat size alone', async () => {
     Platform.OS = 'ios';
-    jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
     (DeviceInfo.getTotalMemory as jest.Mock).mockRejectedValueOnce(
       new Error('unavailable'),
     );
@@ -171,6 +215,140 @@ describe('runVoiceCommand', () => {
     await runVoiceCommand('memory::wont-fit');
 
     expect(modelStore.loadedModelBytes).toBe(1e9);
+  });
+
+  describe('forced bands against their previous writes', () => {
+    const UNTOUCHED = 123;
+    const original = {
+      availableMemoryCeiling: modelStore.availableMemoryCeiling,
+      loadedModelBytes: modelStore.loadedModelBytes,
+      selectedTier: asrStore.selectedTier,
+    };
+
+    afterEach(() => {
+      ttsRuntime._resetForTests();
+      runInAction(() => {
+        Object.assign(modelStore, {
+          availableMemoryCeiling: original.availableMemoryCeiling,
+          loadedModelBytes: original.loadedModelBytes,
+        });
+        asrStore.selectedTier = original.selectedTier;
+      });
+    });
+
+    const totals: TotalRead[] = [
+      ...[-1, 0, 2e9, 2.9e9, 4e9, 8e9, 12e9].map(
+        bytes => ({state: 'read', bytes}) as const,
+      ),
+      {state: 'failed', error: new Error('read failed')},
+    ];
+    const engines = [
+      undefined,
+      'system',
+      'kitten',
+      'kokoro',
+      'supertonic',
+      'phonon',
+    ] as const;
+    const tiers = ['base', 'small', 'large-turbo'] as const;
+
+    it('writes what it wrote before wherever voice entry has a fit line, and nothing elsewhere', async () => {
+      const mismatches: unknown[] = [];
+      let cells = 0;
+      for (const os of ['ios', 'android'] as const) {
+        Platform.OS = os;
+        for (const ceiling of [undefined, 0, 2.5e9, 4e9, 5e9]) {
+          for (const total of totals) {
+            (DeviceInfo.getTotalMemory as jest.Mock).mockImplementation(() =>
+              total.state === 'read'
+                ? Promise.resolve(total.bytes)
+                : Promise.reject(new Error('read failed')),
+            );
+            for (const wontFit of [false, true]) {
+              for (const tier of tiers) {
+                for (const engine of engines) {
+                  for (const sameLoaded of [false, true]) {
+                    cells++;
+                    ttsRuntime._resetForTests();
+                    if (sameLoaded && engine) {
+                      await leaveLoaded(engine);
+                    }
+                    runInAction(() => {
+                      modelStore.availableMemoryCeiling = ceiling;
+                      modelStore.loadedModelBytes = UNTOUCHED;
+                      asrStore.selectedTier = tier;
+                      (ttsStore as any).currentVoice = engine
+                        ? {id: 'v', name: 'v', engine}
+                        : null;
+                    });
+                    await runVoiceCommand(
+                      wontFit ? 'memory::wont-fit' : 'memory::tight',
+                    );
+                    const written = modelStore.loadedModelBytes;
+                    const previous = previousForcedBytes(
+                      os,
+                      ceiling,
+                      total,
+                      wontFit,
+                      tier,
+                      engine,
+                    );
+                    const hasFitLine =
+                      os === 'android'
+                        ? total.state === 'read'
+                        : (ceiling ?? 0) !== 0;
+                    const cell = {os, ceiling, total, wontFit, tier, engine};
+                    if (hasFitLine) {
+                      if (written !== (previous ?? UNTOUCHED)) {
+                        mismatches.push({...cell, written, previous});
+                      }
+                    } else {
+                      const entry = await voiceEntryFit(engine ?? 'supertonic');
+                      if (written !== UNTOUCHED || entry.status !== 'fits') {
+                        mismatches.push({...cell, written, entry});
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      expect(cells).toBe(5760);
+      expect(mismatches).toEqual([]);
+    });
+
+    it.each([
+      ['ios', 'memory::tight', 'tight'],
+      ['ios', 'memory::wont-fit', 'wont_fit'],
+      ['android', 'memory::tight', 'tight'],
+      ['android', 'memory::wont-fit', 'wont_fit'],
+    ] as const)(
+      'on %s with Kokoro left loaded and a Kitten voice, %s lands %s for voice entry',
+      async (os, cmd, status) => {
+        Platform.OS = os;
+        (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8e9);
+        runInAction(() => {
+          modelStore.availableMemoryCeiling = 5e9;
+          (ttsStore as any).currentVoice = {
+            id: 'k',
+            name: 'k',
+            engine: 'kitten',
+          };
+        });
+        await leaveLoaded('kokoro');
+
+        await runVoiceCommand(cmd);
+
+        const fit = await voiceEntryFit('kitten');
+        expect(fit.status).toBe(status);
+        expect(fit.breakdown.rows).toContainEqual({
+          kind: 'tts',
+          bytes: TTS_ENGINE_RUNTIME_BYTES.kokoro,
+        });
+      },
+    );
   });
 
   it('seed::spoken adds a spoken question and a spoken answer', async () => {
