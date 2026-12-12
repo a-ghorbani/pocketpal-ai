@@ -19,8 +19,8 @@
  * throws — the probe maps that to `unknown`, never to a false negative.
  *
  * `readLocalGGUFTensorNames` reads a downloaded file's tensor names, and
- * `readLocalGGUFEmbeddingTensors` its embedding tensor descriptors, which
- * `loadLlamaModelInfo` does not return.
+ * `readLocalGGUFTensorTail` its embedding tensor descriptors and the data
+ * offsets of named tensors, which `loadLlamaModelInfo` does not return.
  */
 
 import * as RNFS from '@dr.pogodin/react-native-fs';
@@ -361,6 +361,17 @@ export interface GGUFEmbeddingTensors {
   hasOutput: boolean;
 }
 
+/** A tensor's data offset, and the next tensor's (absent for the last). */
+export interface GGUFTensorSpan {
+  offset: number;
+  nextOffset?: number;
+}
+
+export interface GGUFTensorTail extends GGUFEmbeddingTensors {
+  /** Every entry of each requested name, in file order. */
+  spans: Record<string, GGUFTensorSpan[]>;
+}
+
 /** What `loadLlamaModelInfo` reports about a file's layout. */
 export interface GGUFLayout {
   version: number;
@@ -614,14 +625,15 @@ export const readLocalGGUFTensorNames = async (
 };
 
 /**
- * `token_embd.weight`'s descriptor and whether `output.weight` exists, from
- * the tensor-info section of a local GGUF of at most 1024 tensors; any anomaly
- * throws.
+ * `token_embd.weight`'s descriptor, whether `output.weight` exists, and the
+ * spans of the tensors named in `spanNames`, from the tensor-info section of a
+ * local GGUF of at most 1024 tensors; any anomaly throws.
  */
-export const readLocalGGUFEmbeddingTensors = async (
+export const readLocalGGUFTensorTail = async (
   path: string,
   layout: GGUFLayout,
-): Promise<GGUFEmbeddingTensors> => {
+  spanNames: readonly string[] = [],
+): Promise<GGUFTensorTail> => {
   const {bytes, entries} = await readTensorInfoTail(
     path,
     layout,
@@ -634,10 +646,20 @@ export const readLocalGGUFEmbeddingTensors = async (
     nameLength === name.length &&
     name.every((code, i) => bytes[nameAt + i] === code);
 
+  const spans: Record<string, GGUFTensorSpan[]> = {};
+  for (const name of spanNames) {
+    const codes = Array.from(name, c => c.charCodeAt(0));
+    spans[name] = entries.flatMap((entry, i) =>
+      named(entry, codes)
+        ? [{offset: entry.offset, nextOffset: entries[i + 1]?.offset}]
+        : [],
+    );
+  }
+
   const hasOutput = entries.some(entry => named(entry, OUTPUT));
   const embd = entries.find(entry => named(entry, TOKEN_EMBD));
   if (!embd) {
-    return {hasOutput};
+    return {hasOutput, spans};
   }
   const dimsAt = embd.nameAt + embd.nameLength + 4;
   const dims: number[] = [];
@@ -645,5 +667,5 @@ export const readLocalGGUFEmbeddingTensors = async (
     dims.push(u64(dimsAt + 8 * d));
   }
   const type = view.getUint32(dimsAt + 8 * embd.nDims, true);
-  return {tokenEmbd: {type, dims}, hasOutput};
+  return {tokenEmbd: {type, dims}, hasOutput, spans};
 };

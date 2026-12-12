@@ -422,6 +422,10 @@ describe('useMemoryCheck', () => {
     it.each([
       ['missing', undefined],
       ['from an earlier version', v1Metadata],
+      [
+        'from before lazy tensors were read',
+        {...v1Metadata, metadataVersion: 2},
+      ],
     ])(
       'reads the header before checking when metadata is %s',
       async (_case, metadata) => {
@@ -436,7 +440,7 @@ describe('useMemoryCheck', () => {
     );
 
     it('does not read the header again when metadata is current', async () => {
-      await hasEnoughMemory(downloaded({...v1Metadata, metadataVersion: 2}));
+      await hasEnoughMemory(downloaded({...v1Metadata, metadataVersion: 3}));
 
       expect(modelStore.fetchAndPersistGGUFMetadata).not.toHaveBeenCalled();
     });

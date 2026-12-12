@@ -11,3 +11,10 @@ export const LAZY_TENSORS: Readonly<Record<string, readonly string[]>> = {
   qwen4exp: ['per_layer_token_embd.weight'],
   deepseek41: ['per_layer_token_embd.weight'],
 };
+
+export const lazyTensorNames = (
+  architecture: string,
+): readonly string[] | undefined =>
+  Object.prototype.hasOwnProperty.call(LAZY_TENSORS, architecture)
+    ? LAZY_TENSORS[architecture]
+    : undefined;

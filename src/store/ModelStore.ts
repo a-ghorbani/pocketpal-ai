@@ -35,7 +35,7 @@ import {
 } from './draftResolution';
 import {checkGpuSupport} from '../utils/deviceCapabilities';
 import {resolveDeviceSelection} from '../utils/deviceSelection';
-import {LOAD_LAZY_MODE} from '../utils/lazyTensors';
+import {LOAD_LAZY_MODE, lazyTensorNames} from '../utils/lazyTensors';
 import {
   deepMerge,
   getSHA256Hash,
@@ -85,6 +85,7 @@ import {
   ChatTemplateConfig,
   ContextInitParams,
   DraftConfig,
+  GGUFMetadata,
   HuggingFaceModel,
   Model,
   ModelFile,
@@ -121,6 +122,7 @@ import NativeHardwareInfo from '../specs/NativeHardwareInfo';
 import {defaultFlashAttnType} from '../utils/flashAttnCompatibility';
 import {
   getModelMemoryRequirement,
+  lazyTensorBytes,
   MemoryEstimateSettings,
   needsGGUFMetadata,
   parseGGUFMetadata,
@@ -128,8 +130,8 @@ import {
   tiedEmbeddingBytes,
 } from '../utils/memoryEstimator';
 import {
-  readLocalGGUFEmbeddingTensors,
   readLocalGGUFTensorNames,
+  readLocalGGUFTensorTail,
 } from '../utils/ggufHeader';
 import {loadLlamaModelInfo} from 'llama.rn';
 
@@ -195,30 +197,52 @@ const isRegularFile = async (path: string): Promise<boolean> => {
 const pairedDraftModel = (config?: DraftConfig): Model | undefined =>
   config?.mode === 'paired' ? config.draftModel : undefined;
 
-const readTiedEmbeddingBytes = async (
+const readTensorTailBytes = async (
   filePath: string,
   modelInfo: Record<string, unknown>,
+  architecture: string,
   modelSize: number,
-): Promise<number | undefined> => {
-  try {
-    const bytes = tiedEmbeddingBytes(
-      await readLocalGGUFEmbeddingTensors(filePath, {
-        version: Number(modelInfo.version),
-        alignment: Number(modelInfo.alignment),
-        dataOffset: Number(modelInfo.data_offset),
-      }),
-      modelSize,
-    );
-    if (bytes === undefined) {
-      throw new Error('unrecognised token_embd tensor');
-    }
-    return bytes;
-  } catch (error) {
+): Promise<Partial<Pick<GGUFMetadata, 'tied_embd_bytes' | 'lazy_bytes'>>> => {
+  const readsTiedCopy = Platform.OS === 'android';
+  const lazyNames = lazyTensorNames(architecture);
+  if (!readsTiedCopy && !lazyNames) {
+    return {};
+  }
+  const warn = (error: unknown) =>
     console.warn(
       '[ModelStore] GGUF tensor scan failed; the estimate counts its bound:',
       error,
     );
-    return undefined;
+  try {
+    const layout = {
+      version: Number(modelInfo.version),
+      alignment: Number(modelInfo.alignment),
+      dataOffset: Number(modelInfo.data_offset),
+    };
+    const tail = await readLocalGGUFTensorTail(
+      filePath,
+      layout,
+      lazyNames ?? [],
+    );
+    const tied_embd_bytes = readsTiedCopy
+      ? tiedEmbeddingBytes(tail, modelSize)
+      : undefined;
+    const lazy_bytes = lazyTensorBytes(
+      architecture,
+      tail.spans,
+      modelSize,
+      layout.dataOffset,
+    );
+    if (readsTiedCopy && tied_embd_bytes === undefined) {
+      warn(new Error('unrecognised token_embd tensor'));
+    }
+    if (lazyNames && lazy_bytes === undefined) {
+      warn(new Error('unrecognised lazy tensor'));
+    }
+    return {tied_embd_bytes, lazy_bytes};
+  } catch (error) {
+    warn(error);
+    return {};
   }
 };
 
@@ -2055,21 +2079,24 @@ class ModelStore {
       const has_trunk = metadata.nextn_predict_layers
         ? await this.readHasTrunk(model, filePath, modelInfo)
         : undefined;
-      const tied_embd_bytes =
-        Platform.OS === 'android'
-          ? await readTiedEmbeddingBytes(
-              filePath,
-              modelInfo as Record<string, unknown>,
-              model.size,
-            )
-          : undefined;
+      const {tied_embd_bytes, lazy_bytes} = await readTensorTailBytes(
+        filePath,
+        modelInfo as Record<string, unknown>,
+        metadata.architecture,
+        model.size,
+      );
 
       const paramCount = parseSizeLabel(
         (modelInfo as any)['general.size_label'],
       );
 
       runInAction(() => {
-        model.ggufMetadata = {...metadata, has_trunk, tied_embd_bytes};
+        model.ggufMetadata = {
+          ...metadata,
+          has_trunk,
+          tied_embd_bytes,
+          lazy_bytes,
+        };
         if (!model.params && paramCount) {
           model.params = paramCount;
         }
