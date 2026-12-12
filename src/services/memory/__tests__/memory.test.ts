@@ -12,7 +12,7 @@ import {ttsRuntime} from '../../tts/runtime';
 import type {Engine, EngineId} from '../../tts/types';
 import {check, checkNow} from '../check';
 import {need} from '../need';
-import {proposeChat, residentNow, withAdded} from '../residentSet';
+import {proposeChat, residentNow, withAdded, withTtsSwap} from '../residentSet';
 import type {MemoryCheck, TotalRead} from '../types';
 
 const GB = 1e9;
@@ -117,6 +117,29 @@ describe('memory module', () => {
       expect(added).toEqual({chat: proposal, tts: 'kokoro'});
       expect(resident.chat.residentBytes).toBe(1);
     });
+  });
+
+  describe('withTtsSwap', () => {
+    const chat = {kind: 'chat' as const, residentBytes: 1};
+
+    it.each([
+      [undefined, 'kitten', 'kitten'],
+      [undefined, 'system', 'system'],
+      ['kitten', 'kitten', 'kitten'],
+      ['kokoro', 'system', 'kokoro'],
+      ['kokoro', 'kitten', 'kokoro'],
+      ['kitten', 'kokoro', 'kokoro'],
+      ['system', 'kitten', 'kitten'],
+      ['kokoro', 'supertonic', 'supertonic'],
+    ] as const)(
+      'with %s loaded and %s chosen, the tts slot is %s',
+      (loaded, chosen, slot) => {
+        expect(withTtsSwap({chat, tts: loaded}, chosen)).toEqual({
+          chat,
+          tts: slot,
+        });
+      },
+    );
   });
 
   describe('proposeChat', () => {

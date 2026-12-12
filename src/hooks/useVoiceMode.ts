@@ -15,10 +15,14 @@ import {
   ASR_CHANNELS,
   ASR_CHUNK_BYTES,
   ASR_SAMPLE_RATE,
-  readDeviceMemory,
 } from '../services/asr';
 import type {AsrTier} from '../services/asr';
-import {TTS_ENGINE_RUNTIME_BYTES} from '../services/tts';
+import {
+  checkNow,
+  residentNow,
+  withAdded,
+  withTtsSwap,
+} from '../services/memory';
 import {hasVoiceFile} from '../services/tts/voiceFiles';
 import {
   Endpointer,
@@ -28,7 +32,7 @@ import {
   isMicGranted,
   isVoiceModeVoice,
   isVoiceModeVoiceReady,
-  voiceMemoryFit,
+  toVoiceMemoryFit,
 } from '../services/voice';
 import type {
   VoiceEngine,
@@ -211,12 +215,16 @@ class VoiceModeController {
       return;
     }
     const tier = asrStore.selectedTier;
-    const fit = voiceMemoryFit({
-      memory: await readDeviceMemory(modelStore),
-      chatBytes: modelStore.loadedModelBytes ?? 0,
-      sttTier: tier,
-      ttsBytes: TTS_ENGINE_RUNTIME_BYTES[voice.engine],
-    });
+    const memory = await checkNow(
+      withTtsSwap(withAdded(residentNow(), {stt: tier}), voice.engine),
+      'speech',
+    );
+    if (memory.kind === 'unavailable') {
+      console.error('[voiceMode] memory check failed:', memory.error);
+      await this.enter(tier);
+      return;
+    }
+    const fit = toVoiceMemoryFit(memory, tier);
     if (fit.status === 'fits') {
       await this.enter(tier);
     } else {

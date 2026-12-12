@@ -1,29 +1,93 @@
-import {ASR_IOS_CEILING_SHARE, ASR_TIERS} from '../../asr/constants';
-import {
-  asrMemoryStatus,
-  memoryBudget,
-  type DeviceMemory,
-} from '../../asr/whisperFits';
-import {TTS_ENGINE_RUNTIME_BYTES} from '../../tts/constants';
+import {Platform} from 'react-native';
+import {runInAction} from 'mobx';
+
+import {modelStore} from '../../../store';
 import {formatBytes} from '../../../utils/formatters';
-import {voiceMemoryFit} from '../memoryFit';
+import {ASR_IOS_CEILING_SHARE, ASR_TIERS} from '../../asr/constants';
+import type {AsrTier} from '../../asr/types';
+import {check} from '../../memory';
+import type {MemoryCheck, TotalRead} from '../../memory';
+import {TTS_ENGINE_RUNTIME_BYTES} from '../../tts/constants';
+import type {EngineId} from '../../tts/types';
+import {toVoiceMemoryFit} from '../memoryFit';
 
 const sttBytes = ASR_TIERS.base.runtimeBytes;
 const ttsBytes = TTS_ENGINE_RUNTIME_BYTES.supertonic;
-const android = (totalBytes: number) => ({os: 'android' as const, totalBytes});
-const ios = (ceilingBytes: number, totalBytes = 6e9) => ({
-  os: 'ios' as const,
-  ceilingBytes,
-  totalBytes,
-});
 
-describe('voiceMemoryFit', () => {
+type Memory =
+  | {os: 'android'; total: TotalRead}
+  | {os: 'ios'; ceilingBytes: number; total: TotalRead};
+
+const read = (bytes: number): TotalRead => ({state: 'read', bytes});
+const android = (totalBytes: number): Memory => ({
+  os: 'android',
+  total: read(totalBytes),
+});
+const ios = (ceilingBytes: number, totalBytes = 6e9): Memory => ({
+  os: 'ios',
+  ceilingBytes,
+  total: Number.isFinite(totalBytes)
+    ? read(totalBytes)
+    : {state: 'failed', error: new Error('unreadable')},
+});
+const failedAndroid: Memory = {
+  os: 'android',
+  total: {state: 'failed', error: new Error('unreadable')},
+};
+
+const voiceFit = ({
+  memory,
+  chatBytes,
+  sttTier = 'base',
+  engine = 'supertonic',
+}: {
+  memory: Memory;
+  chatBytes: number;
+  sttTier?: AsrTier;
+  engine?: EngineId;
+}) => {
+  Object.defineProperty(Platform, 'OS', {
+    get: () => memory.os,
+    configurable: true,
+  });
+  runInAction(() => {
+    modelStore.availableMemoryCeiling =
+      memory.os === 'ios' ? memory.ceilingBytes : undefined;
+  });
+  const result = check(
+    {
+      chat: {kind: 'chat', residentBytes: chatBytes},
+      stt: sttTier,
+      tts: engine,
+    },
+    'speech',
+    memory.total,
+  );
+  return toVoiceMemoryFit(
+    result as Extract<MemoryCheck, {kind: 'checked'}>,
+    sttTier,
+  );
+};
+
+describe('toVoiceMemoryFit', () => {
+  const originalOS = Platform.OS;
+  const originalCeiling = modelStore.availableMemoryCeiling;
+
+  afterAll(() => {
+    Object.defineProperty(Platform, 'OS', {
+      get: () => originalOS,
+      configurable: true,
+    });
+    runInAction(() => {
+      modelStore.availableMemoryCeiling = originalCeiling;
+    });
+  });
+
   it('counts chat and stt only for a voice that runs outside the app', () => {
-    const fit = voiceMemoryFit({
+    const fit = voiceFit({
       memory: android(7.4e9),
       chatBytes: 3.23e9,
-      sttTier: 'base',
-      ttsBytes: null,
+      engine: 'system',
     });
     expect(fit.breakdown.rows).toEqual([
       {kind: 'chat', bytes: 3.23e9},
@@ -33,21 +97,19 @@ describe('voiceMemoryFit', () => {
   });
 
   it('is tight for a 3.23 GB chat model on a 7.4 GB Android phone', () => {
-    const fit = voiceMemoryFit({
+    const fit = voiceFit({
       memory: android(7.4e9),
       chatBytes: 3.23e9,
-      sttTier: 'base',
-      ttsBytes: TTS_ENGINE_RUNTIME_BYTES.kitten,
+      engine: 'kitten',
     });
     expect(fit.status).toBe('tight');
   });
 
   it('is tight for an 8 GB chat model with Small and a voice on a 16 GB phone', () => {
-    const fit = voiceMemoryFit({
+    const fit = voiceFit({
       memory: android(15.8e9),
       chatBytes: 8e9,
       sttTier: 'small',
-      ttsBytes: 0.5e9,
     });
     expect(fit.status).toBe('tight');
     expect(fit.breakdown.totalBytes).toBe(15.8e9);
@@ -59,11 +121,10 @@ describe('voiceMemoryFit', () => {
   ])(
     'is tight for a %s chat model with Base and Phonon on a 12 GB phone',
     (_name, chatBytes, needed) => {
-      const fit = voiceMemoryFit({
+      const fit = voiceFit({
         memory: android(12.2e9),
         chatBytes,
-        sttTier: 'base',
-        ttsBytes: TTS_ENGINE_RUNTIME_BYTES.phonon,
+        engine: 'phonon',
       });
       expect(fit.status).toBe('tight');
       expect(formatBytes(fit.breakdown.neededBytes, 1)).toBe(needed);
@@ -72,23 +133,17 @@ describe('voiceMemoryFit', () => {
   );
 
   it("won't fit when the models pass total RAM", () => {
-    const fit = voiceMemoryFit({
+    const fit = voiceFit({
       memory: android(7.4e9),
       chatBytes: 7.2e9,
-      sttTier: 'base',
-      ttsBytes: TTS_ENGINE_RUNTIME_BYTES.kitten,
+      engine: 'kitten',
     });
     expect(fit.status).toBe('wont_fit');
     expect(fit.breakdown.totalBytes).toBe(7.4e9);
   });
 
   it('fits a 1.4 GB chat model on the same phone', () => {
-    const fit = voiceMemoryFit({
-      memory: android(7.4e9),
-      chatBytes: 1.4e9,
-      sttTier: 'base',
-      ttsBytes,
-    });
+    const fit = voiceFit({memory: android(7.4e9), chatBytes: 1.4e9});
     expect(fit.status).toBe('fits');
     expect(fit.breakdown).toEqual({
       rows: [
@@ -103,22 +158,15 @@ describe('voiceMemoryFit', () => {
 
   it('is tight on Android when whisper fits but the voice does not', () => {
     const budget = 7.4e9 * 0.45;
-    const fit = voiceMemoryFit({
+    const fit = voiceFit({
       memory: android(7.4e9),
       chatBytes: budget - sttBytes - ttsBytes / 2,
-      sttTier: 'base',
-      ttsBytes,
     });
     expect(fit.status).toBe('tight');
   });
 
   it('on iOS counts the chat model, whisper and the voice against pre-load free memory', () => {
-    const fit = voiceMemoryFit({
-      memory: ios(4e9),
-      chatBytes: 2e9,
-      sttTier: 'base',
-      ttsBytes,
-    });
+    const fit = voiceFit({memory: ios(4e9), chatBytes: 2e9});
     expect(fit.status).toBe('fits');
     expect(fit.breakdown).toEqual({
       rows: [
@@ -132,23 +180,16 @@ describe('voiceMemoryFit', () => {
   });
 
   it('is tight on iOS when whisper fits under pre-load free memory but the voice does not', () => {
-    const fit = voiceMemoryFit({
+    const fit = voiceFit({
       memory: ios(4e9),
       chatBytes: 4e9 * ASR_IOS_CEILING_SHARE - sttBytes - ttsBytes / 2,
-      sttTier: 'base',
-      ttsBytes,
     });
     expect(fit.status).toBe('tight');
   });
 
   it("on iOS won't fit only above total RAM", () => {
     const at = (chatBytes: number) =>
-      voiceMemoryFit({
-        memory: ios(4e9, 6e9),
-        chatBytes,
-        sttTier: 'base',
-        ttsBytes,
-      });
+      voiceFit({memory: ios(4e9, 6e9), chatBytes});
     expect(at(4e9 * ASR_IOS_CEILING_SHARE - sttBytes + 1).status).toBe('tight');
     const tight = at(6e9 - sttBytes - ttsBytes);
     expect(tight.status).toBe('tight');
@@ -164,43 +205,30 @@ describe('voiceMemoryFit', () => {
   ] as const)(
     'on iOS with 4.2 GB free before any load, chat model %s with Base → %s',
     (_name, chatBytes, status) => {
-      const fit = voiceMemoryFit({
-        memory: ios(4.2e9),
-        chatBytes,
-        sttTier: 'base',
-        ttsBytes,
-      });
-      expect(fit.status).toBe(status);
+      expect(voiceFit({memory: ios(4.2e9), chatBytes}).status).toBe(status);
     },
   );
 
   it('on iOS passes an unreadable total RAM through when tight', () => {
-    const fit = voiceMemoryFit({
-      memory: ios(4e9, Infinity),
-      chatBytes: 4e9,
-      sttTier: 'base',
-      ttsBytes,
-    });
+    const fit = voiceFit({memory: ios(4e9, Infinity), chatBytes: 4e9});
     expect(fit.status).toBe('tight');
     expect(fit.breakdown.totalBytes).toBe(Infinity);
   });
 
-  it('fits on iOS while pre-load free memory is unknown', () => {
-    const fit = voiceMemoryFit({
-      memory: ios(0),
-      chatBytes: 9e9,
+  it('fits with no rows on iOS while pre-load free memory is unknown', () => {
+    const fit = voiceFit({memory: ios(0), chatBytes: 9e9});
+    expect(fit).toEqual({
+      status: 'fits',
       sttTier: 'base',
-      ttsBytes,
+      breakdown: {rows: [], neededBytes: 0, totalBytes: 0},
     });
-    expect(fit.status).toBe('fits');
   });
 
   it('counts the given tier and names it on the fit', () => {
-    const fit = voiceMemoryFit({
+    const fit = voiceFit({
       memory: android(7.4e9),
       chatBytes: 1.4e9,
       sttTier: 'small',
-      ttsBytes,
     });
     expect(fit.sttTier).toBe('small');
     expect(fit.breakdown.rows).toContainEqual({
@@ -210,48 +238,24 @@ describe('voiceMemoryFit', () => {
   });
 
   it('names the tier on the early fits result too', () => {
-    const fit = voiceMemoryFit({
-      memory: null,
+    const fit = voiceFit({
+      memory: failedAndroid,
       chatBytes: 0,
       sttTier: 'large-turbo',
-      ttsBytes,
     });
     expect(fit.sttTier).toBe('large-turbo');
   });
 
-  it('fits when memory could not be read', () => {
-    const fit = voiceMemoryFit({
-      memory: null,
-      chatBytes: 9e9,
+  it('fits with no rows when memory could not be read', () => {
+    const fit = voiceFit({memory: failedAndroid, chatBytes: 9e9});
+    expect(fit).toEqual({
+      status: 'fits',
       sttTier: 'base',
-      ttsBytes,
+      breakdown: {rows: [], neededBytes: 0, totalBytes: 0},
     });
-    expect(fit.status).toBe('fits');
   });
 
-  it.each([
-    [android(7.4e9), 3.23e9],
-    [android(7.4e9), 1.4e9],
-    [android(4e9), 1.5e9],
-    [ios(4e9), 3.9e9],
-    [ios(4e9), 2e9],
-    [ios(0), 9e9],
-  ])(
-    'status is the ASR status of the summed rows (%o, %d)',
-    (memory, chatBytes) => {
-      const fit = voiceMemoryFit({
-        memory,
-        chatBytes,
-        sttTier: 'base',
-        ttsBytes,
-      });
-      expect(fit.status).toBe(
-        asrMemoryStatus(memory, chatBytes + sttBytes + ttsBytes),
-      );
-    },
-  );
-
-  const memories: DeviceMemory[] = [
+  const memories: Memory[] = [
     android(4e9),
     android(7.4e9),
     android(15.8e9),
@@ -262,48 +266,64 @@ describe('voiceMemoryFit', () => {
   const grid = memories.flatMap(memory =>
     [0, 1.36e9, 3.23e9, 8e9].flatMap(chatBytes =>
       (['base', 'small'] as const).flatMap(sttTier =>
-        [
-          TTS_ENGINE_RUNTIME_BYTES.kitten,
-          TTS_ENGINE_RUNTIME_BYTES.supertonic,
-        ].map(tts => [memory, chatBytes, sttTier, tts] as const),
+        (['kitten', 'supertonic'] as const).map(
+          engine => [memory, chatBytes, sttTier, engine] as const,
+        ),
       ),
     ),
   );
 
   it.each(grid)(
-    'fits exactly when the rows fit the budget (%o, chat %d, %s, voice %d)',
-    (memory, chatBytes, sttTier, tts) => {
-      const fit = voiceMemoryFit({memory, chatBytes, sttTier, ttsBytes: tts});
-      const needed = chatBytes + ASR_TIERS[sttTier].runtimeBytes + tts;
+    'fits exactly when the rows fit the budget (%o, chat %d, %s, %s)',
+    (memory, chatBytes, sttTier, engine) => {
+      const fit = voiceFit({memory, chatBytes, sttTier, engine});
+      const needed =
+        chatBytes +
+        ASR_TIERS[sttTier].runtimeBytes +
+        TTS_ENGINE_RUNTIME_BYTES[engine];
+      const budget =
+        memory.os === 'ios'
+          ? memory.ceilingBytes * ASR_IOS_CEILING_SHARE
+          : (memory.total as {bytes: number}).bytes * 0.45;
       expect(fit.status === 'fits').toBe(
-        (memory.os === 'ios' && memory.ceilingBytes === 0) ||
-          needed <= memoryBudget(memory),
+        (memory.os === 'ios' && memory.ceilingBytes === 0) || needed <= budget,
       );
     },
   );
 
   describe('Kokoro on Android', () => {
     const totalBytes = 7.5e9;
+    const iosKokoroBytes = TTS_ENGINE_RUNTIME_BYTES.kokoro;
     let kokoroBytes = 0;
     jest.isolateModules(() => {
-      Object.defineProperty(require('react-native').Platform, 'OS', {
+      const {Platform: isolated} = require('react-native');
+      const os = isolated.OS;
+      Object.defineProperty(isolated, 'OS', {
         configurable: true,
         get: () => 'android',
       });
       kokoroBytes = require('../../tts/constants').TTS_ENGINE_RUNTIME_BYTES
         .kokoro;
-    });
-    const fitWith = (chatBytes: number) =>
-      voiceMemoryFit({
-        memory: android(totalBytes),
-        chatBytes,
-        sttTier: 'base',
-        ttsBytes: kokoroBytes,
+      Object.defineProperty(isolated, 'OS', {
+        configurable: true,
+        get: () => os,
       });
-    const roomForChat = totalBytes - sttBytes - kokoroBytes;
+    });
+
+    beforeAll(() => {
+      TTS_ENGINE_RUNTIME_BYTES.kokoro = kokoroBytes;
+    });
+
+    afterAll(() => {
+      TTS_ENGINE_RUNTIME_BYTES.kokoro = iosKokoroBytes;
+    });
+
+    const fitWith = (chatBytes: number, engine: EngineId = 'kokoro') =>
+      voiceFit({memory: android(totalBytes), chatBytes, engine});
+    const roomForChat = () => totalBytes - sttBytes - kokoroBytes;
 
     it("won't fit when chat, Base and Kokoro pass total RAM", () => {
-      const fit = fitWith(roomForChat + 1);
+      const fit = fitWith(roomForChat() + 1);
 
       expect(fit.status).toBe('wont_fit');
       expect(fit.breakdown.rows).toContainEqual({
@@ -313,15 +333,9 @@ describe('voiceMemoryFit', () => {
     });
 
     it('is tight up to total RAM, where the FP32 figure would not fit', () => {
-      expect(fitWith(roomForChat).status).toBe('tight');
-      expect(
-        voiceMemoryFit({
-          memory: android(totalBytes),
-          chatBytes: roomForChat,
-          sttTier: 'base',
-          ttsBytes: 500_000_000,
-        }).status,
-      ).toBe('wont_fit');
+      expect(fitWith(roomForChat()).status).toBe('tight');
+      expect(TTS_ENGINE_RUNTIME_BYTES.supertonic).toBe(500_000_000);
+      expect(fitWith(roomForChat(), 'supertonic').status).toBe('wont_fit');
     });
   });
 });

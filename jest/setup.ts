@@ -190,6 +190,9 @@ jest.mock('../src/services/memory', () => {
     get need() {
       return actual().need;
     },
+    get budgetFor() {
+      return actual().budgetFor;
+    },
     get readTotalMemory() {
       return actual().readTotalMemory;
     },
@@ -204,6 +207,9 @@ jest.mock('../src/services/memory', () => {
     },
     get withAdded() {
       return actual().withAdded;
+    },
+    get withTtsSwap() {
+      return actual().withTtsSwap;
     },
   };
 });
