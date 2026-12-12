@@ -96,7 +96,12 @@ import type {Samplers} from '../utils/samplerParams';
 
 import {ErrorState, createErrorState} from '../utils/errors';
 import {chatSessionRepository} from '../repositories/ChatSessionRepository';
-import {hasEnoughMemory} from '../hooks/useMemoryCheck';
+import {
+  checkNow,
+  proposeChat,
+  residentNow,
+  withAdded,
+} from '../services/memory';
 import {
   isHighEndDevice,
   getCpuInfo,
@@ -2026,6 +2031,18 @@ class ModelStore {
     }
   };
 
+  prepareMetadataForCheck = async (model: Model): Promise<Model> => {
+    if (!needsGGUFMetadata(model)) {
+      return model;
+    }
+    try {
+      await this.fetchAndPersistGGUFMetadata(model);
+    } catch {
+      return model;
+    }
+    return this.models.find(m => m.id === model.id) ?? model;
+  };
+
   /**
    * Fetch and persist GGUF metadata for a downloaded model
    * Called after download completes to enable accurate memory estimation
@@ -2233,16 +2250,28 @@ class ModelStore {
     projectionModel?: Model,
     draftModel?: Model,
   ): Promise<boolean> => {
-    let hasMemory = true;
+    let hasMemoryIssue = false;
     try {
-      hasMemory = await hasEnoughMemory(model, projectionModel, draftModel);
+      const target = await this.prepareMetadataForCheck(model);
+      const memory = await checkNow(
+        withAdded(residentNow(), {
+          chat: proposeChat(target, {
+            projector: projectionModel,
+            draft: draftModel ?? null,
+          }),
+        }),
+        'load',
+      );
+      if (memory.kind === 'checked') {
+        hasMemoryIssue = memory.status !== 'fits';
+      } else {
+        console.error('Memory check failed:', memory.error);
+      }
     } catch (error) {
       console.error('Memory check failed:', error);
-      return false;
     }
 
     const isCapable = isMultimodalInit ? await isHighEndDevice() : true;
-    const hasMemoryIssue = !hasMemory;
     const hasCapabilityIssue = isMultimodalInit && !isCapable;
 
     if (!hasMemoryIssue && !hasCapabilityIssue) {

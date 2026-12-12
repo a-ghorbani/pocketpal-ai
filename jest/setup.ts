@@ -171,6 +171,28 @@ jest.mock('../src/hooks/useMemoryCheck', () => ({
   isHighEndDevice: jest.fn().mockResolvedValue(true),
 }));
 
+// The real exports resolve lazily: loading them here would load the store,
+// which imports this module while its mock is still being built.
+jest.mock('../src/services/memory', () => {
+  const stubs: Record<PropertyKey, unknown> = {
+    __esModule: true,
+    checkNow: jest.fn().mockResolvedValue({
+      kind: 'checked',
+      status: 'fits',
+      needBytes: 0,
+      fitBytes: 0,
+      totalBytes: 0,
+      rows: [],
+    }),
+  };
+  return new Proxy(stubs, {
+    get: (target, key) =>
+      key in target
+        ? target[key]
+        : jest.requireActual('../src/services/memory')[key],
+  });
+});
+
 jest.mock('../src/services/downloads', () => ({
   downloadManager: require('../__mocks__/services/downloads').downloadManager,
 }));

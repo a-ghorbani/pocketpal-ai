@@ -1,0 +1,271 @@
+jest.unmock('../../store');
+import {initLlama, loadLlamaModelInfo} from 'llama.rn';
+import {runInAction} from 'mobx';
+import {Alert} from 'react-native';
+import DeviceInfo from 'react-native-device-info';
+
+import {createModel} from '../../../jest/fixtures/models';
+import {checkNow} from '../../services/memory';
+import {ttsRuntime} from '../../services/tts/runtime';
+import type {Engine} from '../../services/tts/types';
+import {isHighEndDevice} from '../../utils/deviceCapabilities';
+import * as estimator from '../../utils/memoryEstimator';
+import {Model, ModelOrigin} from '../../utils/types';
+import {modelStore, uiStore} from '..';
+
+jest.mock('../../services/deviceRules/rules', () => ({
+  fetchRules: jest.fn().mockResolvedValue(null),
+}));
+jest.mock('../../utils/deviceCapabilities', () => ({
+  ...jest.requireActual('../../utils/deviceCapabilities'),
+  isHighEndDevice: jest.fn().mockResolvedValue(true),
+}));
+
+const GB = 1e9;
+const actualCheckNow = jest.requireActual('../../services/memory').checkNow;
+const checkNowMock = checkNow as jest.Mock;
+const alerts = () => uiStore.l10n.memory.alerts;
+
+const local = (overrides: Partial<Model> = {}): Model =>
+  createModel({
+    id: 'author/repo/target.gguf',
+    name: 'target',
+    isDownloaded: true,
+    isLocal: true,
+    origin: ModelOrigin.LOCAL,
+    fullPath: '/path/to/target.gguf',
+    size: 2 * GB,
+    ggufMetadata: {
+      architecture: 'llama',
+      n_layers: 1,
+      n_embd: 1024,
+      n_head: 1,
+      n_head_kv: 1,
+      n_vocab: 1,
+      n_embd_head_k: 1,
+      n_embd_head_v: 1,
+      metadataVersion: estimator.GGUF_METADATA_VERSION,
+    },
+    ...overrides,
+  }) as Model;
+
+const kokoro: Engine = {
+  id: 'kokoro',
+  isInstalled: jest.fn().mockResolvedValue(true),
+  getVoices: jest.fn().mockResolvedValue([]),
+  loadInto: jest.fn().mockResolvedValue(undefined),
+  play: jest.fn().mockResolvedValue(undefined),
+  playStreaming: jest.fn(),
+  stop: jest.fn().mockResolvedValue(undefined),
+};
+
+describe('load memory check', () => {
+  let alertSpy: jest.SpyInstance;
+  let errorSpy: jest.SpyInstance;
+  let requirement: jest.SpyInstance;
+
+  const answerAlert = (button: 0 | 1) =>
+    alertSpy.mockImplementation((_title, _message, buttons) =>
+      buttons?.[button]?.onPress?.(),
+    );
+
+  const load = async (model: Model) => {
+    runInAction(() => {
+      modelStore.models = [model];
+    });
+    return modelStore.initContext(model);
+  };
+
+  beforeEach(() => {
+    ttsRuntime._resetForTests();
+    checkNowMock.mockImplementation(actualCheckNow);
+    alertSpy = jest.spyOn(Alert, 'alert').mockImplementation();
+    errorSpy = jest.spyOn(console, 'error').mockImplementation();
+    jest.spyOn(console, 'warn').mockImplementation();
+    requirement = jest.spyOn(estimator, 'getModelMemoryRequirement');
+    (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8 * GB);
+    (initLlama as jest.Mock).mockResolvedValue({
+      release: jest.fn().mockResolvedValue(undefined),
+      isMultimodalEnabled: jest.fn().mockResolvedValue(false),
+    });
+    runInAction(() => {
+      modelStore.largestSuccessfulLoad = 3 * GB;
+      modelStore.availableMemoryCeiling = 3 * GB;
+    });
+  });
+
+  afterEach(async () => {
+    await modelStore.releaseContext().catch(() => undefined);
+    jest.restoreAllMocks();
+    (isHighEndDevice as jest.Mock).mockResolvedValue(true);
+    runInAction(() => {
+      modelStore.models = [];
+      modelStore.activeModelId = undefined;
+    });
+  });
+
+  it('loads without an alert when the set fits', async () => {
+    requirement.mockReturnValue(3 * GB);
+
+    await load(local());
+
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns when the set is tight, and Cancel cancels the load', async () => {
+    requirement.mockReturnValue(3 * GB + 1);
+    answerAlert(0);
+
+    await expect(load(local())).rejects.toThrow(
+      'Model loading cancelled by user',
+    );
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      alerts().memoryWarningTitle,
+      alerts().memoryWarningMessage,
+      expect.any(Array),
+    );
+    expect(initLlama).not.toHaveBeenCalled();
+  });
+
+  it('counts a loaded TTS engine beside the model', async () => {
+    requirement.mockReturnValue(3 * GB - 100_000_000);
+    await ttsRuntime.acquire(kokoro, async () => undefined);
+    answerAlert(1);
+
+    await load(local());
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      alerts().memoryWarningTitle,
+      alerts().memoryWarningMessage,
+      expect.any(Array),
+    );
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      'the estimator throws',
+      () =>
+        requirement.mockImplementation(() => {
+          throw new Error('estimator');
+        }),
+    ],
+    [
+      'the check rejects',
+      () => checkNowMock.mockRejectedValue(new Error('check')),
+    ],
+    [
+      'total memory is unreadable on a cold start',
+      () => {
+        requirement.mockReturnValue(GB);
+        runInAction(() => {
+          modelStore.largestSuccessfulLoad = undefined;
+          modelStore.availableMemoryCeiling = undefined;
+        });
+        (DeviceInfo.getTotalMemory as jest.Mock).mockRejectedValue(
+          new Error('read'),
+        );
+      },
+    ],
+  ])('loads with no memory alert when %s', async (_case, fail) => {
+    fail();
+
+    await load(local());
+
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledWith(
+      'Memory check failed:',
+      expect.any(Error),
+    );
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('still shows the multimodal warning when the memory check fails', async () => {
+    requirement.mockImplementation(() => {
+      throw new Error('estimator');
+    });
+    (isHighEndDevice as jest.Mock).mockResolvedValue(false);
+    answerAlert(1);
+    const projector = createModel({
+      id: 'author/repo/mmproj.gguf',
+      isDownloaded: true,
+      isLocal: true,
+      origin: ModelOrigin.LOCAL,
+      fullPath: '/path/to/mmproj.gguf',
+    }) as Model;
+    const model = local({
+      supportsMultimodal: true,
+      defaultProjectionModel: projector.id,
+    });
+    runInAction(() => {
+      modelStore.models = [model, projector];
+    });
+
+    await modelStore.initContext(model);
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      alerts().multimodalWarningTitle,
+      alerts().multimodalWarningMessage,
+      expect.any(Array),
+    );
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('estimates the model with its projector and the estimate settings', async () => {
+    requirement.mockReturnValue(GB);
+    const projector = createModel({
+      id: 'author/repo/mmproj.gguf',
+      isDownloaded: true,
+      isLocal: true,
+      origin: ModelOrigin.LOCAL,
+      fullPath: '/path/to/mmproj.gguf',
+    }) as Model;
+    const model = local({
+      supportsMultimodal: true,
+      defaultProjectionModel: projector.id,
+    });
+    runInAction(() => {
+      modelStore.models = [model, projector];
+    });
+
+    await modelStore.initContext(model);
+
+    expect(requirement.mock.calls[0]).toEqual([
+      model,
+      projector,
+      modelStore.memoryEstimateSettings,
+      undefined,
+    ]);
+  });
+
+  describe('prepareMetadataForCheck', () => {
+    it('reads a missing header and returns the store record', async () => {
+      (loadLlamaModelInfo as jest.Mock).mockResolvedValue({});
+      const model = local({ggufMetadata: undefined});
+      runInAction(() => {
+        modelStore.models = [model];
+      });
+
+      const prepared = await modelStore.prepareMetadataForCheck({...model});
+
+      expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
+      expect(prepared).toBe(modelStore.models[0]);
+    });
+
+    it('leaves a record with current metadata, or not downloaded, alone', async () => {
+      const current = local();
+      const notDownloaded = local({
+        ggufMetadata: undefined,
+        isDownloaded: false,
+      });
+
+      expect(await modelStore.prepareMetadataForCheck(current)).toBe(current);
+      expect(await modelStore.prepareMetadataForCheck(notDownloaded)).toBe(
+        notDownloaded,
+      );
+      expect(loadLlamaModelInfo).not.toHaveBeenCalled();
+    });
+  });
+});
