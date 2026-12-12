@@ -1,3 +1,4 @@
+import {Platform} from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import {runInAction} from 'mobx';
 
@@ -5,6 +6,7 @@ import {createModel} from '../../../../jest/fixtures/models';
 import {modelStore} from '../../../store';
 import * as estimator from '../../../utils/memoryEstimator';
 import {Model} from '../../../utils/types';
+import {ASR_TIERS} from '../../asr/constants';
 import {TTS_ENGINE_RUNTIME_BYTES} from '../../tts/constants';
 import {ttsRuntime} from '../../tts/runtime';
 import type {Engine, EngineId} from '../../tts/types';
@@ -167,6 +169,20 @@ describe('memory module', () => {
       });
     });
 
+    it('lists chat, stt and tts rows in that order', () => {
+      expect(
+        need({
+          tts: 'kokoro',
+          stt: 'small',
+          chat: {kind: 'chat', residentBytes: 5},
+        }).rows.map(row => row.kind),
+      ).toEqual(['chat', 'stt', 'tts']);
+      expect(need({stt: 'small'})).toEqual({
+        rows: [{kind: 'stt', bytes: ASR_TIERS.small.runtimeBytes}],
+        needBytes: ASR_TIERS.small.runtimeBytes,
+      });
+    });
+
     it('adds no row for the system voice', () => {
       expect(
         need({chat: {kind: 'chat', residentBytes: 5}, tts: 'system'}),
@@ -282,6 +298,102 @@ describe('memory module', () => {
         kind: 'unavailable',
         error,
       });
+    });
+  });
+
+  describe('speech', () => {
+    const originalOS = Platform.OS;
+    const setOS = (os: 'ios' | 'android') =>
+      Object.defineProperty(Platform, 'OS', {
+        get: () => os,
+        configurable: true,
+      });
+    const resident = (bytes: number) => ({
+      chat: {kind: 'chat' as const, residentBytes: bytes},
+    });
+
+    const statusOf = (result: MemoryCheck) =>
+      result.kind === 'checked' ? result.status : result.kind;
+
+    afterEach(() => setOS(originalOS as 'ios' | 'android'));
+
+    it('Android: 0.45 of total RAM, tight up to total RAM', () => {
+      setOS('android');
+      const line = 8 * GB * 0.45;
+      expect(check(resident(line), 'speech', read(8 * GB))).toMatchObject({
+        status: 'fits',
+        fitBytes: line,
+        totalBytes: 8 * GB,
+      });
+      expect(statusOf(check(resident(line + 1), 'speech', read(8 * GB)))).toBe(
+        'tight',
+      );
+      expect(
+        statusOf(check(resident(8 * GB + 1), 'speech', read(8 * GB))),
+      ).toBe('wont_fit');
+    });
+
+    it('Android: an unread total has no fit line and fits', () => {
+      setOS('android');
+      expect(
+        check(resident(20 * GB), 'speech', {state: 'failed', error: 'x'}),
+      ).toMatchObject({status: 'fits', fitBytes: null, totalBytes: 0});
+    });
+
+    it('iOS: 0.8 of the free memory before any load; total unread is unbounded', () => {
+      setOS('ios');
+      calibrate(9 * GB, 4 * GB);
+      const line = 4 * GB * 0.8;
+      expect(check(resident(line), 'speech', read(6 * GB))).toMatchObject({
+        status: 'fits',
+        fitBytes: line,
+      });
+      expect(statusOf(check(resident(line + 1), 'speech', read(6 * GB)))).toBe(
+        'tight',
+      );
+      expect(
+        check(resident(1e15), 'speech', {state: 'failed', error: 'x'}),
+      ).toMatchObject({status: 'tight', totalBytes: Infinity});
+    });
+
+    it.each([undefined, 0])(
+      'iOS: a free-memory reading of %s has no fit line and fits',
+      ceiling => {
+        setOS('ios');
+        calibrate(5 * GB, ceiling);
+        expect(check(resident(20 * GB), 'speech', read(6 * GB))).toMatchObject({
+          status: 'fits',
+          fitBytes: null,
+        });
+      },
+    );
+
+    it('a tight need no larger than the accepted one fits; wont_fit never does', () => {
+      setOS('android');
+      const total = read(8 * GB);
+      const tight = 5 * GB;
+      expect(
+        check(resident(tight), 'speech', total, {acceptedNeedBytes: tight}),
+      ).toMatchObject({status: 'fits', needBytes: tight});
+      expect(
+        statusOf(
+          check(resident(tight + 1), 'speech', total, {
+            acceptedNeedBytes: tight,
+          }),
+        ),
+      ).toBe('tight');
+      expect(
+        statusOf(
+          check(resident(9 * GB), 'speech', total, {
+            acceptedNeedBytes: 20 * GB,
+          }),
+        ),
+      ).toBe('wont_fit');
+      expect(
+        statusOf(
+          check(resident(tight), 'speech', total, {acceptedNeedBytes: null}),
+        ),
+      ).toBe('tight');
     });
   });
 

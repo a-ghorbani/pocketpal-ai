@@ -1,11 +1,14 @@
+import {Platform} from 'react-native';
+
 import DeviceInfo from 'react-native-device-info';
 
 import {modelStore} from '../../store';
+import {ASR_ANDROID_RAM_SHARE, ASR_IOS_CEILING_SHARE} from '../asr/constants';
 
 import type {MemoryOperation, TotalRead} from './types';
 
 export type Budget =
-  | {kind: 'line'; fitBytes: number; totalBytes: number}
+  | {kind: 'line'; fitBytes: number | null; totalBytes: number}
   | {kind: 'unavailable'; error: unknown};
 
 export const readTotalMemory = async (): Promise<TotalRead> => {
@@ -59,5 +62,21 @@ export const budgetFor = (op: MemoryOperation, total: TotalRead): Budget => {
         fitBytes: calibratedLine,
         totalBytes: totalBytes ?? 0,
       };
+    case 'speech':
+      if (Platform.OS === 'ios') {
+        const ceiling = availableMemoryCeiling ?? 0;
+        return {
+          kind: 'line',
+          fitBytes: ceiling === 0 ? null : ceiling * ASR_IOS_CEILING_SHARE,
+          totalBytes: totalBytes ?? Infinity,
+        };
+      }
+      return totalBytes === undefined
+        ? {kind: 'line', fitBytes: null, totalBytes: 0}
+        : {
+            kind: 'line',
+            fitBytes: totalBytes * ASR_ANDROID_RAM_SHARE,
+            totalBytes,
+          };
   }
 };
