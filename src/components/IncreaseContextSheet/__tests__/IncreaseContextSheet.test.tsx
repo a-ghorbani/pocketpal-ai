@@ -4,7 +4,7 @@ import {runInAction} from 'mobx';
 import {act, fireEvent, render, waitFor} from '../../../../jest/test-utils';
 
 import {L10nContext} from '../../../utils';
-import {l10n} from '../../../locales';
+import {l10n, t} from '../../../locales';
 import {modelStore} from '../../../store';
 import {Model} from '../../../utils/types';
 import * as memoryEstimator from '../../../utils/memoryEstimator';
@@ -254,6 +254,42 @@ describe('IncreaseContextSheet', () => {
       expect(
         await findByText(l10n.en.chat.increaseContextFitsChip),
       ).toBeTruthy();
+    });
+
+    it("keeps the user's pick and Advanced when an engine load moves the recommendation", async () => {
+      // Alone, 6144 fits and is recommended; with the engine only 8192 fits.
+      const needs: Record<number, number> = {
+        6144: 2.1e9,
+        8192: 1.5e9,
+        12288: 2e9,
+      };
+      memSpy.mockImplementation(
+        (_m, _p, params: any) =>
+          needs[params.n_ctx] ?? 1e9 + (params.n_ctx / 4096) * 0.5e9,
+      );
+      runInAction(() => {
+        modelStore.largestSuccessfulLoad = 2.3e9;
+        modelStore.availableMemoryCeiling = 2.3e9;
+      });
+      const {getByTestId, getByText} = renderSheet();
+      await act(async () => {});
+      fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 2);
+      fireEvent.press(getByTestId('increase-context-advanced-toggle'));
+      const advanced = t(l10n.en.chat.increaseContextAdvancedBody, {
+        from: (4096).toLocaleString(),
+        to: (12288).toLocaleString(),
+        max: (32768).toLocaleString(),
+      });
+      expect(getByText(l10n.en.chat.increaseContextFitsChip)).toBeTruthy();
+
+      await act(() => ttsRuntime.acquire(kokoro, async () => undefined));
+
+      expect(getByText('12K  tokens')).toBeTruthy();
+      expect(getByText(advanced)).toBeTruthy();
+      expect(getByText(l10n.en.chat.increaseContextTightChip)).toBeTruthy();
+      expect(getByTestId('increase-context-status').props.children).toBe(
+        t(l10n.en.chat.increaseContextTightStatus, {tokens: '8K'}),
+      );
     });
 
     it('counts the paired draft at each stop', async () => {
