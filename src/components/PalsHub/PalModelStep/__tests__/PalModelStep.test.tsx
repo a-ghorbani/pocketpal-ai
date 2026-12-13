@@ -8,6 +8,7 @@ import {PalModelStep} from '../PalModelStep';
 import {resolveModelOffer} from '../modelOffer';
 import {modelStore} from '../../../../store';
 import {checkNow} from '../../../../services/memory';
+import {ttsRuntime} from '../../../../services/tts/runtime';
 import type {ChatProposal, MemorySet} from '../../../../services/memory';
 import {downloadModel} from '../../../../utils/downloadModel';
 import {activatePalWithModel} from '../../../../utils/activatePal';
@@ -263,6 +264,39 @@ describe('PalModelStep', () => {
           kind: 'download',
           model: {id: 'large'},
         });
+      });
+
+      it('counts a loaded TTS engine', async () => {
+        // 4 GB × 1.2 = 4.8 GB fits alone, not beside the engine.
+        const nearLine = createModel({id: 'near-line', size: 4 * GB});
+        runInAction(() => {
+          modelStore.models = [nearLine, largePreset];
+        });
+        await expect(resolveModelOffer(pal(nearLine))).resolves.toMatchObject({
+          kind: 'download',
+          model: {id: 'near-line'},
+        });
+
+        try {
+          await ttsRuntime.acquire(
+            {
+              id: 'kokoro',
+              isInstalled: jest.fn(),
+              getVoices: jest.fn(),
+              loadInto: jest.fn().mockResolvedValue(undefined),
+              play: jest.fn(),
+              playStreaming: jest.fn(),
+              stop: jest.fn(),
+            },
+            async () => undefined,
+          );
+
+          await expect(resolveModelOffer(pal(nearLine))).resolves.toMatchObject(
+            {kind: 'download', model: {id: 'large'}},
+          );
+        } finally {
+          ttsRuntime._resetForTests();
+        }
       });
 
       it('skips a model whose check is unavailable', async () => {
