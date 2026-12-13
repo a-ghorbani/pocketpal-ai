@@ -4,7 +4,7 @@ import {runInAction} from 'mobx';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 
 import {createModel} from '../../../jest/fixtures/models';
-import {hasEnoughMemory} from '../../hooks/useMemoryCheck';
+import {checkNow} from '../../services/memory';
 import {GGUF_METADATA_VERSION} from '../../utils/memoryEstimator';
 import {isDraftOnlyModel, isDraftVerdictPending} from '../../utils/mtp';
 import {Model, ModelOrigin} from '../../utils/types';
@@ -352,11 +352,19 @@ describe('loading a draft-only GGUF (real headers)', () => {
     await readHeader(chat, qwen35_08B);
     await readHeader(draft, mtpQwen35_4B);
     modelStore.models = [chat, draft];
-    let memoryChecked: ((hasMemory: boolean) => void) | undefined;
-    (hasEnoughMemory as jest.Mock).mockImplementationOnce(
+    let memoryChecked: (() => void) | undefined;
+    (checkNow as jest.Mock).mockImplementationOnce(
       () =>
-        new Promise<boolean>(resolve => {
-          memoryChecked = resolve;
+        new Promise(resolve => {
+          memoryChecked = () =>
+            resolve({
+              kind: 'checked',
+              status: 'fits',
+              needBytes: 0,
+              fitBytes: 0,
+              totalBytes: 0,
+              rows: [],
+            });
         }),
     );
 
@@ -366,7 +374,7 @@ describe('loading a draft-only GGUF (real headers)', () => {
     }
 
     await expect(modelStore.initContext(draft)).resolves.toBeNull();
-    memoryChecked(true);
+    memoryChecked();
     await chatLoad;
 
     expect(initLlama).toHaveBeenCalledTimes(1);

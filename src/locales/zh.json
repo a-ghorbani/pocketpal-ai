@@ -278,7 +278,10 @@
         "listenFailed": "服务器未能启动。请关闭后重新打开，或者换一个端口。",
         "stoppedListening": "服务器意外停止了。请关闭后重新打开。",
         "keyUnavailable": "无法读取 API 密钥。请先解锁手机，然后关闭服务器再重新打开。"
-      }
+      },
+      "webApps": "允许网页应用访问",
+      "webAppsDescription": "让浏览器中的网站可以使用此服务器。",
+      "webAppsWarning": "您打开的任何网站都能使用您的模型。设置 API 密钥即可限制访问。"
     }
   },
   "memory": {
@@ -1549,7 +1552,8 @@
     "cameraErrorMessage": "拍照失败",
     "galleryErrorTitle": "图库错误",
     "galleryErrorMessage": "选择图片失败",
-    "downloadNotTheModel": "收到的文件不是模型文件，请检查网络连接并重试。"
+    "downloadNotTheModel": "收到的文件不是模型文件，请检查网络连接并重试。",
+    "downloadStoppedBySystem": "这部手机停止了此次下载。点击“重试”即可从中断处继续下载。"
   },
   "simulator": {
     "cameraNotAvailable": "模拟器无法调用相机，请使用实体设备运行。"

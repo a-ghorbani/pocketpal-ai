@@ -167,9 +167,49 @@ jest.mock('../src/hooks/useMemoryCheck', () => ({
     shortMemoryWarning: '',
     multimodalWarning: '',
   }),
-  hasEnoughMemory: jest.fn().mockResolvedValue(true),
   isHighEndDevice: jest.fn().mockResolvedValue(true),
 }));
+
+// The real exports resolve lazily: loading them here would load the store,
+// which imports this module while its mock is still being built.
+jest.mock('../src/services/memory', () => {
+  const actual = () => jest.requireActual('../src/services/memory');
+  return {
+    __esModule: true,
+    checkNow: jest.fn().mockResolvedValue({
+      kind: 'checked',
+      status: 'fits',
+      needBytes: 0,
+      fitBytes: 0,
+      totalBytes: 0,
+      rows: [],
+    }),
+    get check() {
+      return actual().check;
+    },
+    get memoryDeps() {
+      return actual().memoryDeps;
+    },
+    get need() {
+      return actual().need;
+    },
+    get readTotalMemory() {
+      return actual().readTotalMemory;
+    },
+    get pairedDraft() {
+      return actual().pairedDraft;
+    },
+    get proposeChat() {
+      return actual().proposeChat;
+    },
+    get residentNow() {
+      return actual().residentNow;
+    },
+    get withAdded() {
+      return actual().withAdded;
+    },
+  };
+});
 
 jest.mock('../src/services/downloads', () => ({
   downloadManager: require('../__mocks__/services/downloads').downloadManager,

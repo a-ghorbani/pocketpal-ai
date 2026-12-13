@@ -6,9 +6,8 @@ import {observer} from 'mobx-react-lite';
 import {useTheme} from '../../hooks';
 import {L10nContext, formatBytes} from '../../utils';
 import {t} from '../../locales';
-import {getModelMemoryRequirement} from '../../utils/memoryEstimator';
+import {need, proposeChat} from '../../services/memory';
 import {Model} from '../../utils/types';
-import {modelStore} from '../../store';
 
 import {createStyles} from './styles';
 
@@ -29,12 +28,9 @@ export const MemoryRequirement: React.FC<MemoryRequirementProps> = observer(
     const l10n = useContext(L10nContext);
     const styles = createStyles(theme);
 
-    // Get memory requirement
-    const memoryRequirement = getModelMemoryRequirement(
-      model,
-      projectionModel,
-      modelStore.memoryEstimateSettings,
-    );
+    const memoryRequirement = need({
+      chat: proposeChat(model, {projector: projectionModel}),
+    }).needBytes;
 
     const sizeText = formatBytes(memoryRequirement, 1); // "2.5 GB"
     const displayText = t(l10n.memory.estimatedMemory, {size: sizeText});

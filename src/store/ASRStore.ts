@@ -27,7 +27,7 @@ import type {
   AsrTier,
   CaptureState,
 } from '../services/asr';
-import type {MemoryFitStatus} from '../utils/memoryDisplay';
+import type {MemoryFitStatus} from '../services/memory';
 
 import {modelStore} from './ModelStore';
 

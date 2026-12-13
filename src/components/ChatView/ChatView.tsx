@@ -43,12 +43,15 @@ import {RouterLoadStatus, boundRouterLoad} from '../RouterLoadStatus';
 import {createStyles} from './styles';
 
 import {IncreaseContextSheet} from '../IncreaseContextSheet';
-import {
-  makeFitStatusFor,
-  hasFittingUpgrade,
-} from '../IncreaseContextSheet/fitStatus';
+import {hasFittingUpgrade} from '../IncreaseContextSheet/fitStatus';
 import {t} from '../../locales';
-import {getModelMemoryRequirement} from '../../utils/memoryEstimator';
+import {
+  check,
+  memoryDeps,
+  proposeChat,
+  residentNow,
+  withAdded,
+} from '../../services/memory';
 import {CONTEXT_LADDER} from '../../utils/bannerVariantResolver';
 
 import {
@@ -324,10 +327,7 @@ export const ChatView = observer(
       m => m.id === modelStore.activeProjectionModelId,
     );
     const currentNCtx = modelStore.activeContextSettings?.n_ctx;
-    const memoryCeiling = Math.max(
-      modelStore.largestSuccessfulLoad ?? 0,
-      modelStore.availableMemoryCeiling ?? 0,
-    );
+    const memoryInputs = memoryDeps(activeModel);
 
     // The increase CTA is shown only when at least one larger context tier
     // fits the device — same OOM-safe intent the sheet enforces per stop.
@@ -344,28 +344,26 @@ export const ChatView = observer(
       const modelMaxCtx =
         activeModel.ggufMetadata?.context_length ??
         CONTEXT_LADDER[CONTEXT_LADDER.length - 1];
-      const fitStatusFor = makeFitStatusFor({
-        memBytesFor: nCtx => {
-          try {
-            return getModelMemoryRequirement(activeModel, projectionModel, {
-              ...modelStore.memoryEstimateSettings,
-              n_ctx: nCtx,
-            });
-          } catch {
-            return Number.POSITIVE_INFINITY;
-          }
-        },
-        ceiling: memoryCeiling,
-        totalMemory: 0,
-      });
       return hasFittingUpgrade(
         CONTEXT_LADDER,
         currentNCtx,
         modelMaxCtx,
-        fitStatusFor,
+        nCtx => {
+          const memory = check(
+            withAdded(residentNow(), {
+              chat: proposeChat(activeModel, {
+                projector: projectionModel,
+                nCtx,
+              }),
+            }),
+            'context',
+            {state: 'pending'},
+          );
+          return memory.kind === 'checked' ? memory.status : 'wont_fit';
+        },
       );
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeModel?.id, projectionModel?.id, currentNCtx, memoryCeiling]);
+    }, [activeModel?.id, projectionModel?.id, currentNCtx, ...memoryInputs]);
     // Reload-feedback snackbar: indefinite while reloading, timed on result.
     const [reloadSnackbar, setReloadSnackbar] = React.useState<{
       message: string;

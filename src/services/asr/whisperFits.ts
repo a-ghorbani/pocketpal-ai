@@ -1,4 +1,5 @@
-import {memoryFitStatus, type MemoryFitStatus} from '../../utils/memoryDisplay';
+import type {MemoryFitStatus} from '../memory';
+import {memoryFitStatus} from '../../utils/memoryDisplay';
 
 import {ASR_ANDROID_RAM_SHARE, ASR_IOS_CEILING_SHARE} from './constants';
 

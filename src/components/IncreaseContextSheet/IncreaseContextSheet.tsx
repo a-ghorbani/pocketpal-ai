@@ -2,7 +2,6 @@ import React, {useContext, useEffect, useMemo, useState} from 'react';
 import {Pressable, View} from 'react-native';
 
 import {Slider} from '../libraryViews';
-import DeviceInfo from 'react-native-device-info';
 import {observer} from 'mobx-react';
 import {Button, Text} from 'react-native-paper';
 
@@ -12,10 +11,16 @@ import {modelStore} from '../../store';
 import {L10nContext, formatBytes} from '../../utils';
 import {t} from '../../locales';
 import {Model} from '../../utils/types';
-import {getModelMemoryRequirement} from '../../utils/memoryEstimator';
 import {CONTEXT_LADDER} from '../../utils/bannerVariantResolver';
-
-import {makeFitStatusFor} from './fitStatus';
+import {
+  check,
+  memoryDeps,
+  proposeChat,
+  readTotalMemory,
+  residentNow,
+  withAdded,
+} from '../../services/memory';
+import type {MemoryFitStatus, TotalRead} from '../../services/memory';
 import {createStyles} from './styles';
 
 interface IncreaseContextSheetProps {
@@ -66,15 +71,15 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
       const styles = createStyles(theme);
       const [isReloading, setIsReloading] = useState(false);
 
-      const [totalMemory, setTotalMemory] = useState(0);
+      const [totalMemory, setTotalMemory] = useState<TotalRead>({
+        state: 'pending',
+      });
       useEffect(() => {
         if (!isVisible) {
           return;
         }
         let cancelled = false;
-        DeviceInfo.getTotalMemory()
-          .then(total => !cancelled && setTotalMemory(total))
-          .catch(() => !cancelled && setTotalMemory(0));
+        readTotalMemory().then(total => !cancelled && setTotalMemory(total));
         return () => {
           cancelled = true;
         };
@@ -98,23 +103,28 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
         return filtered;
       }, [modelMaxCtx, currentNCtx]);
 
-      const ceiling = Math.max(
-        modelStore.largestSuccessfulLoad ?? 0,
-        modelStore.availableMemoryCeiling ?? 0,
-      );
+      const memoryInputs = memoryDeps(model);
 
-      const memBytes = useMemo(
+      const checkAt = useMemo(
         () => (nCtx: number) =>
-          getModelMemoryRequirement(model, projectionModel, {
-            ...modelStore.memoryEstimateSettings,
-            n_ctx: nCtx,
-          }),
-        [model, projectionModel],
+          check(
+            withAdded(residentNow(), {
+              chat: proposeChat(model, {projector: projectionModel, nCtx}),
+            }),
+            'context',
+            totalMemory,
+          ),
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- MobX observables read in render, tracked by observer()
+        [model, projectionModel, totalMemory, ...memoryInputs],
       );
 
       const fitStatusFor = useMemo(
-        () => makeFitStatusFor({memBytesFor: memBytes, ceiling, totalMemory}),
-        [memBytes, ceiling, totalMemory],
+        () =>
+          (nCtx: number): MemoryFitStatus => {
+            const memory = checkAt(nCtx);
+            return memory.kind === 'checked' ? memory.status : 'wont_fit';
+          },
+        [checkAt],
       );
 
       // Default to the smallest fitting stop above current; fall back to the
@@ -135,8 +145,9 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
 
       const chosen =
         ladder[Math.min(pickIdx, ladder.length - 1)] ?? currentNCtx;
-      const chosenFit = fitStatusFor(chosen);
-      const chosenMem = memBytes(chosen);
+      const chosenCheck = checkAt(chosen);
+      const chosenFit =
+        chosenCheck.kind === 'checked' ? chosenCheck.status : 'wont_fit';
 
       // Furthest "fits" stop on the ladder — drives the device-limit status
       // copy and the no-fit / memory-constrained state.
@@ -251,12 +262,14 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
                         {`  ${l10n.chat.increaseContextTokensUnit}`}
                       </Text>
                     </Text>
-                    <Text variant="bodySmall" style={styles.pickSub}>
-                      {t(l10n.chat.increaseContextWordsRam, {
-                        words: approxWords(chosen).toLocaleString(),
-                        ram: formatBytes(chosenMem, 1),
-                      })}
-                    </Text>
+                    {chosenCheck.kind === 'checked' && (
+                      <Text variant="bodySmall" style={styles.pickSub}>
+                        {t(l10n.chat.increaseContextWordsRam, {
+                          words: approxWords(chosen).toLocaleString(),
+                          ram: formatBytes(chosenCheck.needBytes, 1),
+                        })}
+                      </Text>
+                    )}
                   </View>
                   <View
                     style={[
