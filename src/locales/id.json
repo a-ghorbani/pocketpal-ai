@@ -278,7 +278,10 @@
         "listenFailed": "Server tidak dapat dimulai. Matikan lalu nyalakan lagi, atau pilih port lain.",
         "stoppedListening": "Server berhenti tiba-tiba. Matikan lalu nyalakan lagi.",
         "keyUnavailable": "Tidak dapat membaca kunci API. Buka kunci ponsel Anda, lalu matikan server dan nyalakan lagi."
-      }
+      },
+      "webApps": "Izinkan aplikasi web",
+      "webAppsDescription": "Halaman web di browser Anda bisa memakai server ini.",
+      "webAppsWarning": "Halaman web apa pun yang Anda buka bisa memakai model Anda. Atur kunci API untuk membatasinya."
     }
   },
   "memory": {
@@ -1549,7 +1552,8 @@
     "cameraErrorMessage": "Gagal mengambil foto",
     "galleryErrorTitle": "Kesalahan Galeri",
     "galleryErrorMessage": "Gagal memilih gambar",
-    "downloadNotTheModel": "File yang diterima bukan file model. Periksa koneksi Anda dan coba lagi."
+    "downloadNotTheModel": "File yang diterima bukan file model. Periksa koneksi Anda dan coba lagi.",
+    "downloadStoppedBySystem": "Ponsel Anda menghentikan unduhan ini. Ketuk Coba Lagi untuk melanjutkan dari posisi terakhir."
   },
   "simulator": {
     "cameraNotAvailable": "Kamera tidak tersedia di simulator. Harap gunakan perangkat fisik."
