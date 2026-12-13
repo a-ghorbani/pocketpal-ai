@@ -14,14 +14,13 @@ const JSI_PARAMS = path.join(
 
 const source = fs.readFileSync(JSI_PARAMS, 'utf-8');
 const budgetStart = source.indexOf('"thinking_budget_tokens"');
-const budgetBlock = source.slice(
-  budgetStart,
-  source.indexOf('"grammar_lazy"', budgetStart),
-);
+const budgetEnd = source.indexOf('"grammar_lazy"', budgetStart);
+const budgetBlock = source.slice(budgetStart, budgetEnd);
 
 describe('llama.rn reasoning-budget end matching', () => {
   it('finds the reasoning-budget block in the installed JSIParams.cpp', () => {
     expect(budgetStart).toBeGreaterThan(-1);
+    expect(budgetEnd).toBeGreaterThan(budgetStart);
     expect(budgetBlock).toContain('reasoning_budget_forced');
   });
 
