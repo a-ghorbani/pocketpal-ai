@@ -21,6 +21,10 @@ import {
   clampEffort,
   resolveReasoningCapability,
 } from '../utils/reasoningCapability';
+import {
+  REASONING_BUDGET_MESSAGE,
+  reasoningBudgetTokens,
+} from '../utils/reasoningBudget';
 
 import {
   MessageType,
@@ -225,6 +229,21 @@ const prepareCompletion = async ({
       ...cleanCompletionParams.chat_template_kwargs,
       reasoning_effort: reasoningEffort,
     };
+  }
+  // Never with thinking off: an off prompt still opens a think block on some
+  // templates, which would arm the budget on the answer.
+  const reasoningBudget =
+    modelStore.activeModel?.origin !== ModelOrigin.REMOTE &&
+    isReasoningCapable &&
+    cleanCompletionParams.enable_thinking
+      ? reasoningBudgetTokens(modelStore.activeModelCaps.effectiveContextLength)
+      : undefined;
+  if (reasoningBudget === undefined) {
+    delete cleanCompletionParams.thinking_budget_tokens;
+    delete cleanCompletionParams.thinking_budget_message;
+  } else {
+    cleanCompletionParams.thinking_budget_tokens = reasoningBudget;
+    cleanCompletionParams.thinking_budget_message = REASONING_BUDGET_MESSAGE;
   }
 
   // Create the empty AssistantTurn row in the store BEFORE the run
