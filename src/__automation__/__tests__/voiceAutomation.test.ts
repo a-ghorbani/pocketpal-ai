@@ -349,6 +349,34 @@ describe('runVoiceCommand', () => {
         });
       },
     );
+
+    it.each([
+      ['ios', 5e9 * 0.8],
+      ['android', 8e9 * 0.45],
+    ] as const)(
+      'on %s with Kokoro left loaded and a Kitten voice, memory::tight sizes the band from Kokoro',
+      async (os, line) => {
+        Platform.OS = os;
+        (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8e9);
+        runInAction(() => {
+          modelStore.availableMemoryCeiling = 5e9;
+          (ttsStore as any).currentVoice = {
+            id: 'k',
+            name: 'k',
+            engine: 'kitten',
+          };
+        });
+        await leaveLoaded('kokoro');
+
+        await runVoiceCommand('memory::tight');
+
+        const fit = await voiceEntryFit('kitten');
+        expect(fit.breakdown.neededBytes).toBeCloseTo(
+          line + TTS_ENGINE_RUNTIME_BYTES.kokoro / 2,
+          0,
+        );
+      },
+    );
   });
 
   it('seed::spoken adds a spoken question and a spoken answer', async () => {
