@@ -47,12 +47,11 @@ import {hasFittingUpgrade} from '../IncreaseContextSheet/fitStatus';
 import {t} from '../../locales';
 import {
   check,
-  pairedDraft,
+  memoryDeps,
   proposeChat,
   residentNow,
   withAdded,
 } from '../../services/memory';
-import {ttsRuntime} from '../../services/tts/runtime';
 import {CONTEXT_LADDER} from '../../utils/bannerVariantResolver';
 
 import {
@@ -328,9 +327,7 @@ export const ChatView = observer(
       m => m.id === modelStore.activeProjectionModelId,
     );
     const currentNCtx = modelStore.activeContextSettings?.n_ctx;
-    const {largestSuccessfulLoad, availableMemoryCeiling} = modelStore;
-    const draftId = activeModel ? pairedDraft(activeModel)?.id : undefined;
-    const residentEngine = ttsRuntime.getActiveEngineId();
+    const memoryInputs = memoryDeps(activeModel);
 
     // The increase CTA is shown only when at least one larger context tier
     // fits the device — same OOM-safe intent the sheet enforces per stop.
@@ -366,15 +363,7 @@ export const ChatView = observer(
         },
       );
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [
-      activeModel?.id,
-      projectionModel?.id,
-      currentNCtx,
-      largestSuccessfulLoad,
-      availableMemoryCeiling,
-      draftId,
-      residentEngine,
-    ]);
+    }, [activeModel?.id, projectionModel?.id, currentNCtx, ...memoryInputs]);
     // Reload-feedback snackbar: indefinite while reloading, timed on result.
     const [reloadSnackbar, setReloadSnackbar] = React.useState<{
       message: string;

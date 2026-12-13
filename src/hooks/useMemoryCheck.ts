@@ -6,13 +6,12 @@ import {isHighEndDevice} from '../utils/deviceCapabilities';
 import {modelStore} from '../store';
 import {
   checkNow,
-  pairedDraft,
+  memoryDeps,
   proposeChat,
   residentNow,
   withAdded,
 } from '../services/memory';
 import type {MemoryFitStatus} from '../services/memory';
-import {ttsRuntime} from '../services/tts/runtime';
 
 /**
  * Hook for checking memory availability for a model.
@@ -32,14 +31,8 @@ export const useMemoryCheck = (
 
   // Read MobX observables during render so changes trigger re-render in observer components
   // This also creates stable dependencies for useEffect
-  const {
-    largestSuccessfulLoad,
-    availableMemoryCeiling,
-    contextInitParams,
-    deviceTier,
-  } = modelStore;
-  const draftId = pairedDraft(model as Model)?.id;
-  const residentEngine = ttsRuntime.getActiveEngineId();
+  const {contextInitParams, deviceTier} = modelStore;
+  const memoryInputs = memoryDeps(model as Model);
 
   useEffect(() => {
     const checkMemory = async () => {
@@ -101,12 +94,10 @@ export const useMemoryCheck = (
     model,
     projectionModel,
     l10n,
-    largestSuccessfulLoad,
-    availableMemoryCeiling,
     contextInitParams,
     deviceTier,
-    draftId,
-    residentEngine,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read in render, tracked by the observer caller
+    ...memoryInputs,
   ]);
 
   return {memoryWarning, shortMemoryWarning, multimodalWarning, fitStatus};
