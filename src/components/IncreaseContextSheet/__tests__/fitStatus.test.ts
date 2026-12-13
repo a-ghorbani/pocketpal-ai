@@ -1,33 +1,4 @@
-import {hasFittingUpgrade, makeFitStatusFor} from '../fitStatus';
-
-describe('makeFitStatusFor', () => {
-  const fit = makeFitStatusFor({
-    memBytesFor: nCtx => nCtx, // 1 byte per token keeps the math obvious
-    ceiling: 4096,
-    totalMemory: 8192,
-  });
-
-  it('returns fits at or below the ceiling', () => {
-    expect(fit(4096)).toBe('fits');
-  });
-
-  it('returns tight between the ceiling and total memory', () => {
-    expect(fit(6144)).toBe('tight');
-  });
-
-  it('returns wont_fit above total memory', () => {
-    expect(fit(9000)).toBe('wont_fit');
-  });
-
-  it('collapses the tight zone when total memory is unknown', () => {
-    const noTotal = makeFitStatusFor({
-      memBytesFor: nCtx => nCtx,
-      ceiling: 4096,
-      totalMemory: 0,
-    });
-    expect(noTotal(6144)).toBe('wont_fit');
-  });
-});
+import {hasFittingUpgrade} from '../fitStatus';
 
 describe('hasFittingUpgrade', () => {
   const ladder = [2048, 4096, 8192, 16384, 32768];

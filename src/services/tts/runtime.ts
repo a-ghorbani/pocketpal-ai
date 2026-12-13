@@ -1,4 +1,5 @@
 import Speech from '@pocketpalai/react-native-speech';
+import {makeObservable, observable, runInAction} from 'mobx';
 
 import type {Engine, EngineId} from './types';
 
@@ -24,6 +25,12 @@ class TTSRuntime {
   /** FIFO chain of pending operations — guarantees no concurrent swaps. */
   private opMutex: Promise<unknown> = Promise.resolve();
 
+  constructor() {
+    makeObservable<TTSRuntime, 'activeEngineId'>(this, {
+      activeEngineId: observable,
+    });
+  }
+
   /**
    * Run `fn` with `engineId` guaranteed to be the active native engine.
    * Releases the previous engine (if neural) and loads the new one when
@@ -38,7 +45,9 @@ class TTSRuntime {
           await this.releaseInternal();
         }
         await engine.loadInto();
-        this.activeEngineId = engine.id;
+        runInAction(() => {
+          this.activeEngineId = engine.id;
+        });
         this.stale = false;
       }
       return fn();
@@ -89,7 +98,7 @@ class TTSRuntime {
     }
   }
 
-  /** Read-only view of which engine is currently loaded. Test/diagnostic use. */
+  /** Which engine is currently loaded; a tracked read inside a reaction. */
   getActiveEngineId(): EngineId | null {
     return this.activeEngineId;
   }
@@ -100,7 +109,9 @@ class TTSRuntime {
    * be used across isolated test cases without inter-test leakage.
    */
   _resetForTests(): void {
-    this.activeEngineId = null;
+    runInAction(() => {
+      this.activeEngineId = null;
+    });
     this.stale = false;
     this.opMutex = Promise.resolve();
   }
@@ -118,7 +129,9 @@ class TTSRuntime {
         console.warn(`[ttsRuntime] release failed for ${prev}:`, err);
       }
     }
-    this.activeEngineId = null;
+    runInAction(() => {
+      this.activeEngineId = null;
+    });
     this.stale = false;
   }
 

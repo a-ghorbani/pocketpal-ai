@@ -1,4 +1,4 @@
-export type MemoryFitStatus = 'fits' | 'tight' | 'wont_fit';
+import type {MemoryFitStatus} from '../services/memory';
 
 export const memoryFitStatus = (
   neededBytes: number,

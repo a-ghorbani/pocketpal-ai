@@ -1,7 +1,7 @@
 import {ASR_TIERS} from '../asr/constants';
 import type {AsrTier} from '../asr/types';
 import {asrMemoryStatus, type DeviceMemory} from '../asr/whisperFits';
-import type {MemoryFitStatus} from '../../utils/memoryDisplay';
+import type {MemoryFitStatus} from '../memory';
 
 export interface VoiceMemoryInputs {
   /** null when the device memory could not be read. */

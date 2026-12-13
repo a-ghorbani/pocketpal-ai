@@ -29,6 +29,8 @@ jest.unmock('../../../../hooks/useMemoryCheck');
 import {ModelCard} from '../ModelCard';
 
 import {downloadManager} from '../../../../services/downloads';
+import {checkNow} from '../../../../services/memory';
+import {ttsRuntime} from '../../../../services/tts/runtime';
 
 import {modelStore, uiStore, serverStore} from '../../../../store';
 import {ModelType} from '../../../../utils/types';
@@ -62,6 +64,9 @@ const glyphStroke = (glyphWrapper: any): string =>
 describe('ModelCard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (checkNow as jest.Mock).mockImplementation(
+      jest.requireActual('../../../../services/memory').checkNow,
+    );
   });
 
   it('renders model details correctly', async () => {
@@ -102,6 +107,37 @@ describe('ModelCard', () => {
       expect(queryByTestId('memory-warning-snackbar')).toBeNull();
     });
   }, 10000);
+
+  it('shows the memory badge while a TTS engine is loaded', async () => {
+    // 4 GB × 1.2 = 4.8 GB fits the 5 GB line; with the engine it does not.
+    const nearLine = createModel({
+      id: 'near-line',
+      name: 'near line',
+      isDownloaded: true,
+      size: 4e9,
+    });
+    const kokoro = {
+      id: 'kokoro' as const,
+      isInstalled: jest.fn(),
+      getVoices: jest.fn(),
+      loadInto: jest.fn().mockResolvedValue(undefined),
+      play: jest.fn(),
+      playStreaming: jest.fn(),
+      stop: jest.fn(),
+    };
+    const {queryByText} = customRender(<ModelCard model={nearLine} />);
+    const badge = () =>
+      queryByText(l10n.en.memory.memoryTight) ??
+      queryByText(l10n.en.memory.lowMemory);
+    await act(async () => {});
+    expect(badge()).toBeNull();
+
+    await act(() => ttsRuntime.acquire(kokoro, async () => undefined));
+    await waitFor(() => expect(badge()).toBeTruthy());
+
+    await act(() => ttsRuntime.release());
+    await waitFor(() => expect(badge()).toBeNull());
+  });
 
   it('handles download overlay and download button correctly', async () => {
     if (!jest.isMockFunction(modelStore.checkSpaceAndDownload)) {

@@ -19,6 +19,7 @@ import {NEW_CHAT_DRAFT_KEY, chatSessionStore, modelStore} from '../../../store';
 import {registerDefaultTalents} from '../../../services/talents';
 import DeviceInfo from 'react-native-device-info';
 import * as memoryEstimator from '../../../utils/memoryEstimator';
+import {ttsRuntime} from '../../../services/tts/runtime';
 
 // talentRegistry (src/services/talents) is the real singleton in Jest; register
 // the built-in engines so render_html (recommendedContextTokens=4096) drives the
@@ -980,9 +981,122 @@ describe('chat', () => {
         expect.objectContaining({id: 'swa-model'}),
         undefined,
         expect.objectContaining({state_cache_budget_mb: 160}),
+        undefined,
       );
       const nCtxs = memSpy.mock.calls.map(call => call[2]?.n_ctx);
       expect(nCtxs.some(n => (n ?? 0) > 2048)).toBe(true);
+    });
+
+    describe('on a full context', () => {
+      const target = {
+        id: 'target',
+        name: 'target',
+        isDownloaded: true,
+        defaultDraftModel: 'draft',
+        ggufMetadata: {n_embd: 1024},
+      } as any;
+      const draft = {
+        id: 'draft',
+        name: 'draft',
+        isDownloaded: true,
+        ggufMetadata: {n_embd: 1024, nextn_predict_layers: 1},
+      } as any;
+      const originalParams = modelStore.contextInitParams;
+      const chat = () => (
+        <ChatView messages={[]} onSendPress={jest.fn()} user={user} />
+      );
+      const options = {withNavigation: true, withBottomSheetProvider: true};
+
+      beforeEach(() => {
+        runInAction(() => {
+          modelStore.activeModelId = 'target';
+          modelStore.models = [target, draft];
+          (modelStore as any).activeContextSettings = {n_ctx: 2048};
+          modelStore.contextInitParams = {
+            ...originalParams,
+            speculativeEnabled: false,
+          };
+          chatSessionStore.lastCompletionResult = {
+            used: 2048,
+            contextFull: true,
+            isRemote: false,
+          };
+          chatSessionStore.dismissedBannerVariants = new Set();
+        });
+      });
+
+      afterEach(() => {
+        runInAction(() => {
+          modelStore.contextInitParams = originalParams;
+          chatSessionStore.lastCompletionResult = undefined;
+        });
+      });
+
+      it('hides the increase button when the check is unavailable', () => {
+        const memSpy = jest
+          .spyOn(memoryEstimator, 'getModelMemoryRequirement')
+          .mockReturnValue(1e9);
+        const shown = render(chat(), options);
+        expect(shown.getByTestId('context-full-banner')).toBeTruthy();
+        expect(shown.getByTestId('context-full-increase')).toBeTruthy();
+        shown.unmount();
+
+        memSpy.mockImplementation(() => {
+          throw new Error('estimator');
+        });
+        const {getByTestId, queryByTestId} = render(chat(), options);
+
+        expect(getByTestId('context-full-banner')).toBeTruthy();
+        expect(queryByTestId('context-full-increase')).toBeNull();
+      });
+
+      it('hides the increase button while a TTS engine is loaded and shows it after release', async () => {
+        // 4.8 GB fits the 5 GB line alone, not beside the engine.
+        jest
+          .spyOn(memoryEstimator, 'getModelMemoryRequirement')
+          .mockReturnValue(4.8e9);
+        const kokoro = {
+          id: 'kokoro' as const,
+          isInstalled: jest.fn(),
+          getVoices: jest.fn(),
+          loadInto: jest.fn().mockResolvedValue(undefined),
+          play: jest.fn(),
+          playStreaming: jest.fn(),
+          stop: jest.fn(),
+        };
+        const {queryByTestId} = render(chat(), options);
+        expect(queryByTestId('context-full-increase')).toBeTruthy();
+
+        try {
+          await act(() => ttsRuntime.acquire(kokoro, async () => undefined));
+          expect(queryByTestId('context-full-increase')).toBeNull();
+
+          await act(() => ttsRuntime.release());
+          expect(queryByTestId('context-full-increase')).toBeTruthy();
+        } finally {
+          ttsRuntime._resetForTests();
+        }
+      });
+
+      it('re-checks when the paired draft is switched on', () => {
+        jest
+          .spyOn(memoryEstimator, 'getModelMemoryRequirement')
+          .mockImplementation((_model, _projector, _settings, withDraft) =>
+            withDraft ? 6e9 : 1e9,
+          );
+        const {queryByTestId, rerender} = render(chat(), options);
+        expect(queryByTestId('context-full-increase')).toBeTruthy();
+
+        runInAction(() => {
+          modelStore.contextInitParams = {
+            ...modelStore.contextInitParams,
+            speculativeEnabled: true,
+          };
+        });
+        rerender(chat());
+
+        expect(queryByTestId('context-full-increase')).toBeNull();
+      });
     });
   });
 });
