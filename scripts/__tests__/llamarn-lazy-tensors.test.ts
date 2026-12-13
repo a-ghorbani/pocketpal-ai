@@ -1,15 +1,24 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-import {LAZY_TENSORS} from '../../src/utils/lazyTensors';
+import {LAZY_TENSORS, LOAD_LAZY_MODE} from '../../src/utils/lazyTensors';
 
-const LLAMA_RN = path.join(__dirname, '..', '..', 'node_modules', 'llama.rn');
+const APP_ROOT = path.join(__dirname, '..', '..');
+const LLAMA_RN = path.join(APP_ROOT, 'node_modules', 'llama.rn');
 const LLAMA_CPP_SRC = path.join(LLAMA_RN, 'vendor', 'llama.cpp', 'src');
-const MODELS_DIR = path.join(LLAMA_CPP_SRC, 'models');
+
+/** Sites outside the model sources that define or forward the flag. */
+const FLAG_PLUMBING: Record<string, RegExp> = {
+  'llama-model-loader.h': /^\s*static const int TENSOR_READ_LAZY\s*=/,
+  'llama-model-loader.cpp': /^\s*if \(flags & TENSOR_READ_LAZY\)/,
+  'llama-model.h': /^\s*const int TENSOR_READ_LAZY;/,
+  'llama-model.cpp':
+    /^\s*TENSOR_READ_LAZY\s*\(llama_model_loader::TENSOR_READ_LAZY\)/,
+};
 
 interface VendorTree {
-  /** Model sources by file name, from `src/models/*.cpp`. */
-  models: Record<string, string>;
+  /** Every `.cpp` and `.h` under `vendor/llama.cpp/src`, by relative path. */
+  sources: Record<string, string>;
   modelsHeader: string;
   llamaModel: string;
   llamaArch: string;
@@ -21,19 +30,56 @@ interface LazyScan {
 }
 
 function readVendorTree(): VendorTree {
-  const read = (file: string) => fs.readFileSync(file, 'utf-8');
-  const models: Record<string, string> = {};
-  for (const name of fs.readdirSync(MODELS_DIR)) {
-    if (name.endsWith('.cpp')) {
-      models[name] = read(path.join(MODELS_DIR, name));
+  const sources: Record<string, string> = {};
+  const entries = fs.readdirSync(LLAMA_CPP_SRC, {recursive: true});
+  for (const entry of entries.map(String)) {
+    if (/\.(cpp|h)$/.test(entry)) {
+      sources[entry.split(path.sep).join('/')] = fs.readFileSync(
+        path.join(LLAMA_CPP_SRC, entry),
+        'utf-8',
+      );
     }
   }
   return {
-    models,
-    modelsHeader: read(path.join(MODELS_DIR, 'models.h')),
-    llamaModel: read(path.join(LLAMA_CPP_SRC, 'llama-model.cpp')),
-    llamaArch: read(path.join(LLAMA_CPP_SRC, 'llama-arch.cpp')),
+    sources,
+    modelsHeader: sources['models/models.h'],
+    llamaModel: sources['llama-model.cpp'],
+    llamaArch: sources['llama-arch.cpp'],
   };
+}
+
+/** Blanks comments and string contents, keeping offsets and line breaks. */
+function codeOnly(source: string): string {
+  return source.replace(
+    /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g,
+    token => token.replace(/[^\n]/g, ' '),
+  );
+}
+
+/** The call whose argument list holds `offset`, if no statement or block boundary comes first. */
+function enclosingCall(
+  code: string,
+  offset: number,
+): {callee: string; args: number} | undefined {
+  let depth = 0;
+  for (let i = offset - 1; i >= 0; i--) {
+    const char = code[i];
+    if (char === ')' || char === '}') {
+      depth++;
+    } else if (char === '(' || char === '{') {
+      if (depth > 0) {
+        depth--;
+      } else if (char === '{') {
+        return undefined;
+      } else {
+        const callee = /(\w+)\s*$/.exec(code.slice(0, i));
+        return callee ? {callee: callee[1], args: i + 1} : undefined;
+      }
+    } else if (char === ';' && depth === 0) {
+      return undefined;
+    }
+  }
+  return undefined;
 }
 
 function nameTable(source: string, prefix: string): Map<string, string> {
@@ -101,17 +147,23 @@ function scanLazyPairs(tree: VendorTree): LazyScan {
   const pairs = new Set<string>();
   const errors: string[] = [];
 
-  for (const [file, source] of Object.entries(tree.models)) {
-    for (const marker of source.matchAll(/\bTENSOR_READ_LAZY\b/g)) {
-      const at = `${file}:${source.slice(0, marker.index).split('\n').length}`;
-      const statement = source.slice(
-        source.lastIndexOf('create_tensor(', marker.index),
-        marker.index,
+  for (const [file, source] of Object.entries(tree.sources)) {
+    const code = codeOnly(source);
+    for (const marker of code.matchAll(/\bTENSOR_READ_LAZY\b/g)) {
+      const lineNumber = source.slice(0, marker.index).split('\n').length;
+      const at = `${file}:${lineNumber}`;
+      if (FLAG_PLUMBING[file]?.test(source.split('\n')[lineNumber - 1])) {
+        continue;
+      }
+      const call = enclosingCall(code, marker.index);
+      if (call?.callee !== 'create_tensor') {
+        errors.push(`${at}: marker is not an argument of create_tensor(...)`);
+        continue;
+      }
+      const tensor = /^\s*tn\(\s*LLM_TENSOR_(\w+)\s*,\s*"(\w+)"\s*\)/.exec(
+        source.slice(call.args, marker.index),
       );
-      const tensor = /tn\(\s*LLM_TENSOR_(\w+)\s*,\s*"(\w+)"\s*\)/.exec(
-        statement,
-      );
-      const className = enclosingClass(source, marker.index ?? 0);
+      const className = enclosingClass(source, marker.index);
       if (!tensor || !tensorNames.has(tensor[1])) {
         errors.push(`${at}: lazy tensor name not resolved`);
         continue;
@@ -166,6 +218,25 @@ describe('the installed llama.rn lazy tensors', () => {
     expect(scan.pairs).toEqual(tablePairs());
   });
 
+  it('match LOAD_LAZY_MODE in the iOS Shortcut load', () => {
+    const wrapper = fs.readFileSync(
+      path.join(
+        APP_ROOT,
+        'ios',
+        'PocketPal',
+        'AppIntents',
+        'LlamaContextWrapper.mm',
+      ),
+      'utf-8',
+    );
+    const assignments = [
+      ...wrapper.matchAll(/\bcontextParams\.lazy_mode\s*=\s*\w+\s*;/g),
+    ].map(([assignment]) => assignment);
+    expect(assignments).toEqual([
+      `contextParams.lazy_mode = LLAMA_LAZY_MODE_${LOAD_LAZY_MODE.toUpperCase()};`,
+    ]);
+  });
+
   it('reach native: JSIParams.cpp reads lazy_mode into cparams', () => {
     const jsiParams = fs.readFileSync(
       path.join(LLAMA_RN, 'cpp', 'jsi', 'JSIParams.cpp'),
@@ -176,28 +247,28 @@ describe('the installed llama.rn lazy tensors', () => {
 });
 
 describe('the lazy tensor scan', () => {
-  const withModel = (file: string, source: string): VendorTree => ({
+  const withSource = (file: string, source: string): VendorTree => ({
     ...vendorTree,
-    models: {...vendorTree.models, [file]: source},
+    sources: {...vendorTree.sources, [file]: source},
   });
 
   it('fails when a marked tensor is unmarked', () => {
-    const source = vendorTree.models['gemma4.cpp'].replace(
+    const source = vendorTree.sources['models/gemma4.cpp'].replace(
       /,\s*TENSOR_READ_LAZY\)/,
       ', 0)',
     );
-    const scan = scanLazyPairs(withModel('gemma4.cpp', source));
+    const scan = scanLazyPairs(withSource('models/gemma4.cpp', source));
     expect(scan.pairs).not.toEqual(tablePairs());
     expect(scan.pairs).not.toContain('gemma4: per_layer_token_embd.weight');
   });
 
   it('fails when another architecture marks a tensor', () => {
-    const source = vendorTree.models['gemma3n.cpp'].replace(
+    const source = vendorTree.sources['models/gemma3n.cpp'].replace(
       /(tn\(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "weight"\)[^;]*?), 0\)/,
       '$1, TENSOR_READ_LAZY)',
     );
-    expect(source).not.toEqual(vendorTree.models['gemma3n.cpp']);
-    const scan = scanLazyPairs(withModel('gemma3n.cpp', source));
+    expect(source).not.toEqual(vendorTree.sources['models/gemma3n.cpp']);
+    const scan = scanLazyPairs(withSource('models/gemma3n.cpp', source));
     expect(scan.pairs).toContain('gemma3n: per_layer_token_embd.weight');
     expect(scan.pairs).not.toEqual(tablePairs());
   });
@@ -235,14 +306,53 @@ describe('the lazy tensor scan', () => {
   });
 
   it('fails closed when a marked tensor name is not a tn() literal', () => {
-    const source = vendorTree.models['deepseek41.cpp'].replace(
+    const source = vendorTree.sources['models/deepseek41.cpp'].replace(
       /tn\(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "weight"\)(?=[^;]*TENSOR_READ_LAZY)/,
       'ple_name',
     );
-    const scan = scanLazyPairs(withModel('deepseek41.cpp', source));
+    const scan = scanLazyPairs(withSource('models/deepseek41.cpp', source));
     expect(scan.errors).toEqual([
       expect.stringContaining('lazy tensor name not resolved'),
     ]);
+  });
+
+  it('fails closed when a marker is passed to a helper after a create_tensor call', () => {
+    const file = 'models/gemma4.cpp';
+    const source = vendorTree.sources[file].replace(
+      /^.*TENSOR_READ_LAZY\);$/m,
+      '$&\n        create_tensor_qkv(layer, il, n_embd, n_head, TENSOR_READ_LAZY);',
+    );
+    expect(source).not.toEqual(vendorTree.sources[file]);
+    const scan = scanLazyPairs(withSource(file, source));
+    expect(scan.errors).toEqual([
+      expect.stringContaining(
+        'marker is not an argument of create_tensor(...)',
+      ),
+    ]);
+  });
+
+  it('fails closed on a marked site outside src/models', () => {
+    const file = 'llama-model.cpp';
+    const source = vendorTree.sources[file].replace(
+      /^ggml_tensor \* llama_model_base::create_tensor\(const LLM_TN_IMPL.*\{$/m,
+      '$&\n    create_tensor(tn(LLM_TENSOR_TOKEN_EMBD, "weight"), {1}, TENSOR_READ_LAZY);',
+    );
+    expect(source).not.toEqual(vendorTree.sources[file]);
+    const scan = scanLazyPairs(withSource(file, source));
+    expect(scan.errors).toEqual([
+      expect.stringContaining('llama_model_base has no factory case'),
+    ]);
+  });
+
+  it('ignores TENSOR_READ_LAZY in comments and strings', () => {
+    const scan = scanLazyPairs(
+      withSource(
+        'llama-extra.cpp',
+        '// TENSOR_READ_LAZY\n/* TENSOR_READ_LAZY */\nconst char * s = "TENSOR_READ_LAZY";\n',
+      ),
+    );
+    expect(scan.errors).toEqual([]);
+    expect(scan.pairs).toEqual(tablePairs());
   });
 
   it('fails when JSIParams.cpp stops reading lazy_mode', () => {
@@ -272,13 +382,15 @@ describe('the lazy tensor scan', () => {
 
   it('fails closed when a marked site sits outside a llama_model_<x> method', () => {
     const scan = scanLazyPairs(
-      withModel(
-        'orphan.cpp',
+      withSource(
+        'models/orphan.cpp',
         'static void load() {\n    auto * t = create_tensor(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "weight"), {1}, TENSOR_READ_LAZY);\n}\n',
       ),
     );
     expect(scan.errors).toEqual([
-      expect.stringContaining('orphan.cpp:2: enclosing llama_model_<x> class'),
+      expect.stringContaining(
+        'models/orphan.cpp:2: enclosing llama_model_<x> class',
+      ),
     ]);
   });
 
