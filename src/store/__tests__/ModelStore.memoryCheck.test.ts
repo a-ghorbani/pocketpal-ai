@@ -309,6 +309,29 @@ describe('load memory check', () => {
     }
   });
 
+  it('estimates the model with its refreshed metadata', async () => {
+    requirement.mockReturnValue(GB);
+    (loadLlamaModelInfo as jest.Mock).mockResolvedValue({
+      'general.architecture': 'llama',
+      'llama.block_count': '4',
+      'llama.embedding_length': '2048',
+      'llama.attention.head_count': '8',
+    });
+    const stale = local({
+      ggufMetadata: {...local().ggufMetadata!, metadataVersion: 1},
+    });
+    runInAction(() => {
+      modelStore.models = [stale];
+    });
+
+    await modelStore.initContext(modelStore.models[0]);
+
+    expect(requirement.mock.calls[0][0].ggufMetadata).toMatchObject({
+      n_layers: 4,
+      metadataVersion: estimator.GGUF_METADATA_VERSION,
+    });
+  });
+
   it('follows the budget alone', async () => {
     requirement.mockReturnValue(100 * GB);
     (budgetFor as jest.Mock).mockReturnValue({

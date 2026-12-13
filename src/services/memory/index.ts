@@ -1,4 +1,5 @@
 export {check, checkNow} from './check';
+export {memoryDeps} from './deps';
 export {need} from './need';
 export {budgetFor, readTotalMemory} from './budget';
 export {

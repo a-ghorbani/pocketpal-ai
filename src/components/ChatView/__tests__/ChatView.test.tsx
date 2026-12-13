@@ -1050,6 +1050,34 @@ describe('chat', () => {
         expect(queryByTestId('context-full-increase')).toBeNull();
       });
 
+      it('hides the increase button while a TTS engine is loaded and shows it after release', async () => {
+        // 4.8 GB fits the 5 GB line alone, not beside the engine.
+        jest
+          .spyOn(memoryEstimator, 'getModelMemoryRequirement')
+          .mockReturnValue(4.8e9);
+        const kokoro = {
+          id: 'kokoro' as const,
+          isInstalled: jest.fn(),
+          getVoices: jest.fn(),
+          loadInto: jest.fn().mockResolvedValue(undefined),
+          play: jest.fn(),
+          playStreaming: jest.fn(),
+          stop: jest.fn(),
+        };
+        const {queryByTestId} = render(chat(), options);
+        expect(queryByTestId('context-full-increase')).toBeTruthy();
+
+        try {
+          await act(() => ttsRuntime.acquire(kokoro, async () => undefined));
+          expect(queryByTestId('context-full-increase')).toBeNull();
+
+          await act(() => ttsRuntime.release());
+          expect(queryByTestId('context-full-increase')).toBeTruthy();
+        } finally {
+          ttsRuntime._resetForTests();
+        }
+      });
+
       it('re-checks when the paired draft is switched on', () => {
         jest
           .spyOn(memoryEstimator, 'getModelMemoryRequirement')
@@ -1069,39 +1097,6 @@ describe('chat', () => {
 
         expect(queryByTestId('context-full-increase')).toBeNull();
       });
-    });
-
-    it('re-checks the stops when a TTS engine loads or is released', async () => {
-      const memSpy = jest.spyOn(memoryEstimator, 'getModelMemoryRequirement');
-      runInAction(() => {
-        modelStore.activeModelId = 'swa-model';
-        modelStore.models = [
-          {id: 'swa-model', name: 'swa', isDownloaded: true} as any,
-        ];
-        (modelStore as any).activeContextSettings = {n_ctx: 2048};
-      });
-      render(<ChatView messages={[]} onSendPress={jest.fn()} user={user} />, {
-        withNavigation: true,
-        withBottomSheetProvider: true,
-      });
-      const checks = () => memSpy.mock.calls.length;
-      const mounted = checks();
-      const kokoro = {
-        id: 'kokoro' as const,
-        isInstalled: jest.fn(),
-        getVoices: jest.fn(),
-        loadInto: jest.fn().mockResolvedValue(undefined),
-        play: jest.fn(),
-        playStreaming: jest.fn(),
-        stop: jest.fn(),
-      };
-
-      await act(() => ttsRuntime.acquire(kokoro, async () => undefined));
-      const loaded = checks();
-      await act(() => ttsRuntime.release());
-
-      expect(loaded).toBeGreaterThan(mounted);
-      expect(checks()).toBeGreaterThan(loaded);
     });
   });
 });

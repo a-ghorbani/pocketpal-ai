@@ -8,11 +8,13 @@ import {PalModelStep} from '../PalModelStep';
 import {resolveModelOffer} from '../modelOffer';
 import {modelStore} from '../../../../store';
 import {checkNow} from '../../../../services/memory';
+import {ttsRuntime} from '../../../../services/tts/runtime';
 import type {ChatProposal, MemorySet} from '../../../../services/memory';
 import {downloadModel} from '../../../../utils/downloadModel';
 import {activatePalWithModel} from '../../../../utils/activatePal';
 import {getModelMemoryRequirement} from '../../../../utils/memoryEstimator';
 import type {Pal} from '../../../../types/pal';
+import type {Model} from '../../../../utils/types';
 
 jest.mock('../../../../utils/downloadModel', () => ({
   downloadModel: jest.fn(),
@@ -170,6 +172,30 @@ describe('PalModelStep', () => {
       });
     });
 
+    it('checks a model with its refreshed metadata', async () => {
+      const refreshed = {
+        ...downloadedOther,
+        ggufMetadata: {n_layers: 2} as Model['ggufMetadata'],
+      };
+      const prepare = modelStore.prepareMetadataForCheck as jest.Mock;
+      prepare.mockImplementation(async (m: Model) =>
+        m.id === downloadedOther.id ? refreshed : m,
+      );
+      fits(['other']);
+
+      try {
+        await resolveModelOffer(pal());
+
+        const estimated = (checkNow as jest.Mock).mock.calls.map(
+          ([set]: [MemorySet]) => (set.chat as ChatProposal).model,
+        );
+        expect(estimated).toContain(refreshed);
+        expect(estimated).not.toContain(downloadedOther);
+      } finally {
+        prepare.mockImplementation(async (m: Model) => m);
+      }
+    });
+
     it('never offers a draft-only model, recommended or as the largest fitting one', async () => {
       const draftStub = createModel({
         id: 'ggml-org/Qwen3.5-4B-GGUF/mtp-Qwen3.5-4B-Q4_0.gguf',
@@ -263,6 +289,39 @@ describe('PalModelStep', () => {
           kind: 'download',
           model: {id: 'large'},
         });
+      });
+
+      it('counts a loaded TTS engine', async () => {
+        // 4 GB × 1.2 = 4.8 GB fits alone, not beside the engine.
+        const nearLine = createModel({id: 'near-line', size: 4 * GB});
+        runInAction(() => {
+          modelStore.models = [nearLine, largePreset];
+        });
+        await expect(resolveModelOffer(pal(nearLine))).resolves.toMatchObject({
+          kind: 'download',
+          model: {id: 'near-line'},
+        });
+
+        try {
+          await ttsRuntime.acquire(
+            {
+              id: 'kokoro',
+              isInstalled: jest.fn(),
+              getVoices: jest.fn(),
+              loadInto: jest.fn().mockResolvedValue(undefined),
+              play: jest.fn(),
+              playStreaming: jest.fn(),
+              stop: jest.fn(),
+            },
+            async () => undefined,
+          );
+
+          await expect(resolveModelOffer(pal(nearLine))).resolves.toMatchObject(
+            {kind: 'download', model: {id: 'large'}},
+          );
+        } finally {
+          ttsRuntime._resetForTests();
+        }
       });
 
       it('skips a model whose check is unavailable', async () => {

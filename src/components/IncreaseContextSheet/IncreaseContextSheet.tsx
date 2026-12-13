@@ -14,14 +14,13 @@ import {Model} from '../../utils/types';
 import {CONTEXT_LADDER} from '../../utils/bannerVariantResolver';
 import {
   check,
-  pairedDraft,
+  memoryDeps,
   proposeChat,
   readTotalMemory,
   residentNow,
   withAdded,
 } from '../../services/memory';
 import type {MemoryFitStatus, TotalRead} from '../../services/memory';
-import {ttsRuntime} from '../../services/tts/runtime';
 import {createStyles} from './styles';
 
 interface IncreaseContextSheetProps {
@@ -104,9 +103,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
         return filtered;
       }, [modelMaxCtx, currentNCtx]);
 
-      const {largestSuccessfulLoad, availableMemoryCeiling} = modelStore;
-      const draftId = pairedDraft(model)?.id;
-      const residentEngine = ttsRuntime.getActiveEngineId();
+      const memoryInputs = memoryDeps(model);
 
       const checkAt = useMemo(
         () => (nCtx: number) =>
@@ -118,15 +115,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
             totalMemory,
           ),
         // eslint-disable-next-line react-hooks/exhaustive-deps -- MobX observables read in render, tracked by observer()
-        [
-          model,
-          projectionModel,
-          totalMemory,
-          largestSuccessfulLoad,
-          availableMemoryCeiling,
-          draftId,
-          residentEngine,
-        ],
+        [model, projectionModel, totalMemory, ...memoryInputs],
       );
 
       const fitStatusFor = useMemo(

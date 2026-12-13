@@ -1,8 +1,10 @@
 import React from 'react';
 import {renderHook} from '@testing-library/react-hooks';
 import {runInAction} from 'mobx';
+import {observer} from 'mobx-react';
+import {Text} from 'react-native';
 
-import {render, waitFor} from '../../../../jest/test-utils';
+import {act, render, waitFor} from '../../../../jest/test-utils';
 import {createModel, modelsList} from '../../../../jest/fixtures/models';
 import {ChatView} from '../../../components/ChatView';
 import {IncreaseContextSheet} from '../../../components/IncreaseContextSheet';
@@ -13,6 +15,7 @@ import {l10n} from '../../../locales';
 import {modelStore} from '../../../store';
 import type {Pal} from '../../../types/pal';
 import type {Model} from '../../../utils/types';
+import * as estimator from '../../../utils/memoryEstimator';
 import {checkNow} from '..';
 import {budgetFor} from '../budget';
 import {classify} from '../policy';
@@ -153,4 +156,62 @@ describe('the fit decision lives behind budget and policy', () => {
       expect(canIncreaseContext()).toBe(fits);
     },
   );
+
+  it('re-checks every mounted surface when the calibration moves', async () => {
+    jest.spyOn(estimator, 'getModelMemoryRequirement').mockReturnValue(2e9);
+    const {largestSuccessfulLoad, availableMemoryCeiling} = modelStore;
+    const calibrate = (bytes: number | undefined) =>
+      runInAction(() => {
+        modelStore.largestSuccessfulLoad = bytes;
+        modelStore.availableMemoryCeiling = bytes;
+      });
+    const Badge = observer(() => (
+      <Text testID="badge">{useMemoryCheck(model).fitStatus}</Text>
+    ));
+    calibrate(5e9);
+    runInAction(() => {
+      modelStore.models = [model];
+      modelStore.activeModelId = model.id;
+      (modelStore as any).activeContextSettings = {n_ctx: 4096};
+    });
+
+    try {
+      const badge = render(<Badge />);
+      const sheet = render(
+        <L10nContext.Provider value={l10n.en}>
+          <IncreaseContextSheet
+            isVisible
+            model={model}
+            currentNCtx={4096}
+            onClose={jest.fn()}
+            onReloadStart={jest.fn()}
+            onReloadResult={jest.fn()}
+            onNewChat={jest.fn()}
+          />
+        </L10nContext.Provider>,
+      );
+      const chat = render(
+        <ChatView messages={[]} onSendPress={jest.fn()} user={{id: 'u'}} />,
+        {withNavigation: true, withBottomSheetProvider: true},
+      );
+      await waitFor(() =>
+        expect(badge.getByTestId('badge').props.children).toBe('fits'),
+      );
+      expect(sheet.queryByTestId('increase-context-no-fit')).toBeNull();
+      expect(chat.getByTestId('can-increase').props.children).toBe('true');
+
+      await act(async () => calibrate(1e9));
+
+      await waitFor(() =>
+        expect(badge.getByTestId('badge').props.children).not.toBe('fits'),
+      );
+      expect(sheet.getByTestId('increase-context-no-fit')).toBeTruthy();
+      expect(chat.getByTestId('can-increase').props.children).toBe('false');
+    } finally {
+      runInAction(() => {
+        modelStore.largestSuccessfulLoad = largestSuccessfulLoad;
+        modelStore.availableMemoryCeiling = availableMemoryCeiling;
+      });
+    }
+  });
 });
