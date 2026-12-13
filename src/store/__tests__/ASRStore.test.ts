@@ -32,6 +32,8 @@ import {
 } from '../../services/asr';
 import type {AsrTier} from '../../services/asr';
 import {checkNow} from '../../services/memory';
+import * as memoryBudget from '../../services/memory/budget';
+import * as memoryPolicy from '../../services/memory/policy';
 import {TTS_ENGINE_RUNTIME_BYTES} from '../../services/tts/constants';
 import {ttsRuntime} from '../../services/tts/runtime';
 import type {Engine, EngineId} from '../../services/tts/types';
@@ -340,6 +342,54 @@ describe('ASRStore', () => {
         new Error('unavailable'),
       );
       await expect(status()).resolves.toBe('fits');
+    });
+
+    it('on Android, a failed total memory read fits with the summed need', async () => {
+      Platform.OS = 'android';
+      (DeviceInfo.getTotalMemory as jest.Mock).mockRejectedValue(
+        new Error('unavailable'),
+      );
+      forceSelected('base');
+      modelStore.loadedModelBytes = 20e9;
+      await expect(store.captureMemoryFit()).resolves.toEqual({
+        status: 'fits',
+        neededBytes: 20e9 + ASR_TIERS.base.runtimeBytes,
+      });
+    });
+
+    it('on iOS, a failed total memory read never refuses', async () => {
+      Platform.OS = 'ios';
+      (DeviceInfo.getTotalMemory as jest.Mock).mockRejectedValue(
+        new Error('unavailable'),
+      );
+      modelStore.availableMemoryCeiling = 4e9;
+      forceSelected('base');
+      modelStore.loadedModelBytes = 1e15;
+      await expect(status()).resolves.toBe('tight');
+    });
+
+    it.each([
+      ['budget', 'fits'],
+      ['budget', 'wont_fit'],
+      ['policy', 'fits'],
+      ['policy', 'wont_fit'],
+    ] as const)('follows the memory %s alone to %s', async (file, verdict) => {
+      Platform.OS = 'android';
+      (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8e9);
+      modelStore.loadedModelBytes = 5e9;
+      const spy =
+        file === 'budget'
+          ? jest.spyOn(memoryBudget, 'budgetFor').mockReturnValue({
+              kind: 'line',
+              fitBytes: verdict === 'fits' ? Infinity : -Infinity,
+              totalBytes: 0,
+            })
+          : jest.spyOn(memoryPolicy, 'classify').mockReturnValue(verdict);
+      try {
+        await expect(status()).resolves.toBe(verdict);
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 
