@@ -14,6 +14,8 @@ import {
   ASR_TIERS,
 } from '../../services/asr/constants';
 import {checkNow} from '../../services/memory';
+import * as memoryBudget from '../../services/memory/budget';
+import * as memoryPolicy from '../../services/memory/policy';
 import {TTS_ENGINE_RUNTIME_BYTES} from '../../services/tts/constants';
 import {ttsRuntime} from '../../services/tts/runtime';
 import type {Engine, EngineId} from '../../services/tts/types';
@@ -514,6 +516,42 @@ describe('useVoiceMode', () => {
           {kind: 'tts', bytes: supertonic},
         ]);
       });
+    });
+
+    it.each([
+      ['budget', 'fits'],
+      ['budget', 'wont_fit'],
+      ['policy', 'fits'],
+      ['policy', 'wont_fit'],
+    ] as const)('follows the memory %s alone to %s', async (file, verdict) => {
+      runInAction(() => {
+        model.loadedModelBytes =
+          5e9 * ASR_IOS_CEILING_SHARE - ASR_TIERS.base.runtimeBytes;
+      });
+      const spy =
+        file === 'budget'
+          ? jest.spyOn(memoryBudget, 'budgetFor').mockReturnValue({
+              kind: 'line',
+              fitBytes: verdict === 'fits' ? Infinity : -Infinity,
+              totalBytes: 0,
+            })
+          : jest.spyOn(memoryPolicy, 'classify').mockReturnValue(verdict);
+      try {
+        const {enter, hook, engine} = renderVoiceMode();
+        await enter();
+        if (verdict === 'fits') {
+          expect(hook.result.current.sheet).toBeNull();
+          expect(engine.prepare).toHaveBeenCalledWith('base');
+        } else {
+          expect(hook.result.current.sheet).toMatchObject({
+            kind: 'memory',
+            fit: {status: 'wont_fit'},
+          });
+          expect(engine.prepare).not.toHaveBeenCalled();
+        }
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it('enters, logged, when memory cannot be checked', async () => {

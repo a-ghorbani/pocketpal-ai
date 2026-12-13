@@ -443,6 +443,13 @@ describe('memory module', () => {
   });
 
   describe('on any input', () => {
+    const originalOS = Platform.OS;
+    const setOS = (os: 'ios' | 'android') =>
+      Object.defineProperty(Platform, 'OS', {
+        get: () => os,
+        configurable: true,
+      });
+    afterAll(() => setOS(originalOS as 'ios' | 'android'));
     let seed = 7;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
@@ -451,7 +458,8 @@ describe('memory module', () => {
     const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)];
     const bytes = [0, -1, GB, 3 * GB, 8 * GB, NaN, Infinity, -Infinity];
     const maybe = [undefined, ...bytes];
-    const ops = ['load', 'badge', 'context'] as const;
+    const ops = ['load', 'badge', 'context', 'speech'] as const;
+    const tiers = [undefined, 'base', 'small', 'large-turbo'] as const;
     const engines = [
       undefined,
       'system',
@@ -485,8 +493,11 @@ describe('memory module', () => {
           nCtx: pick([undefined, 0, 512, 131072, NaN]),
         }),
       ]),
+      stt: pick(tiers),
       tts: pick(engines),
     });
+    const options = () =>
+      pick([undefined, {}, {acceptedNeedBytes: pick([null, ...maybe])}]);
 
     it('check never throws', () => {
       for (let i = 0; i < 500; i++) {
@@ -498,7 +509,9 @@ describe('memory module', () => {
         const set = randomSet();
         const op = pick(ops);
         const total = totals();
-        expect(() => check(set, op, total)).not.toThrow();
+        const opts = options();
+        setOS(pick(['ios', 'android'] as const));
+        expect(() => check(set, op, total, opts)).not.toThrow();
         jest.restoreAllMocks();
       }
     });
@@ -513,9 +526,10 @@ describe('memory module', () => {
         } else {
           total.mockResolvedValueOnce(pick(bytes));
         }
-        await expect(checkNow(randomSet(), pick(ops))).resolves.toHaveProperty(
-          'kind',
-        );
+        setOS(pick(['ios', 'android'] as const));
+        await expect(
+          checkNow(randomSet(), pick(ops), options()),
+        ).resolves.toHaveProperty('kind');
         jest.restoreAllMocks();
       }
     });
