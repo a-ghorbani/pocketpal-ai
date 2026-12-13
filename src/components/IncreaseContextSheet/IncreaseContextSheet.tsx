@@ -1,4 +1,4 @@
-import React, {useContext, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useContext, useEffect, useMemo, useState} from 'react';
 import {Pressable, View} from 'react-native';
 
 import {Slider} from '../libraryViews';
@@ -136,32 +136,12 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
 
       const [pickIdx, setPickIdx] = useState(0);
       const [advancedOpen, setAdvancedOpen] = useState(false);
-      // The pick follows the recommendation until this opening's total read
-      // resolves; a later move (an engine load, a draft change) keeps the pick.
-      const opening = useRef<{
-        total: TotalRead;
-        idx: number;
-        settled: boolean;
-      } | null>(null);
       useEffect(() => {
-        if (!isVisible) {
-          opening.current = null;
-          return;
-        }
-        const last = opening.current;
-        if (last?.settled) {
-          return;
-        }
-        if (last?.idx !== recommendedIdx) {
+        if (isVisible) {
           setPickIdx(recommendedIdx);
           setAdvancedOpen(false);
         }
-        opening.current = {
-          total: last?.total ?? totalMemory,
-          idx: recommendedIdx,
-          settled: last !== null && last.total !== totalMemory,
-        };
-      }, [isVisible, recommendedIdx, totalMemory]);
+      }, [isVisible, recommendedIdx]);
 
       const chosen =
         ladder[Math.min(pickIdx, ladder.length - 1)] ?? currentNCtx;
