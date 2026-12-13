@@ -14,6 +14,7 @@ import {downloadModel} from '../../../../utils/downloadModel';
 import {activatePalWithModel} from '../../../../utils/activatePal';
 import {getModelMemoryRequirement} from '../../../../utils/memoryEstimator';
 import type {Pal} from '../../../../types/pal';
+import type {Model} from '../../../../utils/types';
 
 jest.mock('../../../../utils/downloadModel', () => ({
   downloadModel: jest.fn(),
@@ -169,6 +170,30 @@ describe('PalModelStep', () => {
         kind: 'download',
         model: {id: 'large'},
       });
+    });
+
+    it('checks a model with its refreshed metadata', async () => {
+      const refreshed = {
+        ...downloadedOther,
+        ggufMetadata: {n_layers: 2} as Model['ggufMetadata'],
+      };
+      const prepare = modelStore.prepareMetadataForCheck as jest.Mock;
+      prepare.mockImplementation(async (m: Model) =>
+        m.id === downloadedOther.id ? refreshed : m,
+      );
+      fits(['other']);
+
+      try {
+        await resolveModelOffer(pal());
+
+        const estimated = (checkNow as jest.Mock).mock.calls.map(
+          ([set]: [MemorySet]) => (set.chat as ChatProposal).model,
+        );
+        expect(estimated).toContain(refreshed);
+        expect(estimated).not.toContain(downloadedOther);
+      } finally {
+        prepare.mockImplementation(async (m: Model) => m);
+      }
     });
 
     it('never offers a draft-only model, recommended or as the largest fitting one', async () => {
