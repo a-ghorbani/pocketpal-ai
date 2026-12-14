@@ -664,7 +664,10 @@ describe('memoryEstimator', () => {
         ).toBeDefined();
       });
 
-      it('takes the size path for stored metadata with a malformed loop count', () => {
+      it.each([
+        ['a fractional loop count', 0.5],
+        ['a loop count past the 512-layer limit', 43],
+      ])('takes the size path for stored metadata with %s', (_case, loops) => {
         const stored = parseGGUFMetadata(swaModel('nanbeige'))!;
 
         expect(
@@ -672,7 +675,7 @@ describe('memoryEstimator', () => {
             {
               ...baseModel,
               size,
-              ggufMetadata: {...stored, num_loops: 0.5},
+              ggufMetadata: {...stored, num_loops: loops},
             } as Model,
             undefined,
             at16k,

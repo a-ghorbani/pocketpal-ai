@@ -11,8 +11,11 @@ import {modelStore} from '..';
 import {
   getModelMemoryRequirement,
   MemoryEstimateSettings,
+  parseGGUFMetadata,
   PRE_PROBE_FIT_MARGIN,
 } from '../../utils/memoryEstimator';
+import {budgetFor} from '../../services/memory/budget';
+import {classify} from '../../services/memory/policy';
 import {readLocalGGUFEmbeddingTensors} from '../../utils/ggufHeader';
 import {createDefaultContextInitParams} from '../../utils/contextInitParamsVersions';
 import {isMTPCapable} from '../../utils/mtp';
@@ -491,6 +494,29 @@ describe('metadata stored by an earlier version', () => {
     ).toBeLessThan(before);
   });
 
+  it('is re-read for a looped model stored without its loop count, and the estimate counts every pass', async () => {
+    const name = 'Nanbeige4.3-3B-Q4_K_M';
+    const model = storedModel(name, {
+      ...parseGGUFMetadata(ggufMetadata(name))!,
+      num_loops: undefined,
+      metadataVersion: 2,
+    });
+    const before = getModelMemoryRequirement(
+      model,
+      undefined,
+      settings(4096, 'off'),
+    );
+    (loadLlamaModelInfo as jest.Mock).mockResolvedValueOnce(ggufMetadata(name));
+
+    backfill();
+    await flush();
+
+    expect(model.ggufMetadata?.num_loops).toBe(2);
+    expect(
+      getModelMemoryRequirement(model, undefined, settings(4096, 'off')),
+    ).toBeGreaterThan(before);
+  });
+
   it('stays readable while the header read is in flight', async () => {
     const model = storedModel('Qwen3.5-0.8B-Q4_0', qwen35V1);
     const stored = model.ggufMetadata;
@@ -557,5 +583,48 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('load check for a looped model on a Galaxy S23', () => {
+  // Read from the app's storage on a Galaxy S23 (7,242,452 kB RAM) after a
+  // 4096-context Nanbeige load that lmkd killed during its first reply: the
+  // load raised the line to the 22-layer estimate.
+  const total = {state: 'read', bytes: 7242452 * 1024} as const;
+  const calibration = {
+    largestSuccessfulLoad: 3879648024,
+    availableMemoryCeiling: 3782918144,
+  };
+  const original = {
+    largestSuccessfulLoad: modelStore.largestSuccessfulLoad,
+    availableMemoryCeiling: modelStore.availableMemoryCeiling,
+  };
+
+  beforeEach(() => {
+    setOS('android');
+    runInAction(() => Object.assign(modelStore, calibration));
+  });
+
+  afterEach(() => {
+    setOS(originalOS);
+    runInAction(() => Object.assign(modelStore, original));
+  });
+
+  it.each([
+    [2048, 'fits'],
+    [4096, 'tight'],
+  ])('classes the n_ctx %i load as %s', async (n_ctx, status) => {
+    const model = await downloadedModel('Nanbeige4.3-3B-Q4_K_M');
+    const budget = budgetFor('load', total);
+    if (budget.kind !== 'line') {
+      throw new Error('no load budget');
+    }
+
+    expect(
+      classify(
+        getModelMemoryRequirement(model, undefined, settings(n_ctx, 'off')),
+        budget,
+      ),
+    ).toBe(status);
   });
 });
