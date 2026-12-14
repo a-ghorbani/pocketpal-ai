@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-const OPENCL_CPP = path.join(
+const OPENCL_DIR = path.join(
   __dirname,
   '..',
   '..',
@@ -12,12 +12,13 @@ const OPENCL_CPP = path.join(
   'ggml',
   'src',
   'ggml-opencl',
-  'ggml-opencl.cpp',
 );
+const OPENCL_CPP = path.join(OPENCL_DIR, 'ggml-opencl.cpp');
 const INIT_HEAD =
   /static\s+ggml_backend_opencl_context\s*\*\s*ggml_cl_init\s*\(\s*ggml_backend_dev_t\s+dev\s*\)\s*\{/;
 const OPTS_WRITE = /backend_ctx->kernel_compile_opts\s*=(?!=)/;
 const FLAG_WRITE = /\badreno_use_large_buffer\s*=(?!=)/g;
+const ANY_FLAG_WRITE = /\badreno_use_large_buffer\s*(?:[|&^]?=)(?!=)/g;
 
 function stripComments(src: string): string {
   return src
@@ -94,11 +95,85 @@ function largeBufferProblems(src: string): string[] {
   return problems;
 }
 
+/**
+ * Writes of the large-buffer flag in OpenCL host sources other than
+ * ggml-opencl.cpp, as `file:line`. ggml_cl_init is its only writer, so the
+ * decision checked above is final.
+ */
+function flagWritesElsewhere(sources: Record<string, string>): string[] {
+  return Object.entries(sources)
+    .filter(([file]) => file !== 'ggml-opencl.cpp')
+    .flatMap(([file, src]) => {
+      const code = stripComments(src);
+      return [...code.matchAll(ANY_FLAG_WRITE)].map(
+        m => `${file}:${code.slice(0, m.index).split('\n').length}`,
+      );
+    });
+}
+
+function hostSources(dir: string): Record<string, string> {
+  return Object.fromEntries(
+    fs
+      .readdirSync(dir, {recursive: true, encoding: 'utf-8'})
+      .filter(rel => /\.(?:cpp|h)$/.test(rel))
+      .filter(rel => rel.split(path.sep)[0] !== 'kernels')
+      .sort()
+      .map(rel => [rel, fs.readFileSync(path.join(dir, rel), 'utf-8')]),
+  );
+}
+
 describe('installed llama.rn ggml-opencl', () => {
   it('decides large buffer before building the kernel compile options', () => {
     expect(largeBufferProblems(fs.readFileSync(OPENCL_CPP, 'utf-8'))).toEqual(
       [],
     );
+  });
+
+  it('reads the split host sources', () => {
+    expect(Object.keys(hostSources(OPENCL_DIR))).toEqual(
+      expect.arrayContaining([
+        'ggml-opencl.cpp',
+        path.join('ops', 'top_k_mask.cpp'),
+      ]),
+    );
+  });
+
+  it('sets the large-buffer flag nowhere but ggml-opencl.cpp', () => {
+    expect(flagWritesElsewhere(hostSources(OPENCL_DIR))).toEqual([]);
+  });
+});
+
+describe('flagWritesElsewhere', () => {
+  it.each([
+    ['an assignment', 'backend_ctx->adreno_use_large_buffer = true;'],
+    ['a compound assignment', 'backend_ctx->adreno_use_large_buffer |= x;'],
+  ])('flags %s in another source', (_name, line) => {
+    expect(
+      flagWritesElsewhere({
+        'ggml-opencl.cpp': '',
+        'ops/x.cpp': `void f() {\n    ${line}\n}`,
+      }),
+    ).toEqual(['ops/x.cpp:2']);
+  });
+
+  it.each([
+    [
+      'a read in an option string',
+      'opts += backend_ctx->adreno_use_large_buffer ? " -qcom-enable-large-buffer" : "";',
+    ],
+    ['a comparison', 'if (backend_ctx->adreno_use_large_buffer == false) {}'],
+    ['a write in a comment', '// backend_ctx->adreno_use_large_buffer = true;'],
+    ['the field declaration', 'bool adreno_use_large_buffer;'],
+  ])('passes %s', (_name, line) => {
+    expect(flagWritesElsewhere({'ops/x.cpp': line})).toEqual([]);
+  });
+
+  it('leaves ggml-opencl.cpp to largeBufferProblems', () => {
+    expect(
+      flagWritesElsewhere({
+        'ggml-opencl.cpp': 'backend_ctx->adreno_use_large_buffer = false;',
+      }),
+    ).toEqual([]);
   });
 });
 
