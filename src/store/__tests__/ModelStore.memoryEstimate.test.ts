@@ -13,7 +13,7 @@ import {
   MemoryEstimateSettings,
   PRE_PROBE_FIT_MARGIN,
 } from '../../utils/memoryEstimator';
-import {readLocalGGUFEmbeddingTensors} from '../../utils/ggufHeader';
+import {GGUFTensorTail, readLocalGGUFTensorTail} from '../../utils/ggufHeader';
 import {createDefaultContextInitParams} from '../../utils/contextInitParamsVersions';
 import {isMTPCapable} from '../../utils/mtp';
 import {
@@ -27,12 +27,14 @@ import {
   BufferCapture,
   FlashAttnCapture,
   GGUFMemoryFixture,
+  GGUFTailFixture,
   WrittenCapture,
   bufferCapture,
   bufferCaptures,
   embeddingTensors,
   ggufFileSize,
   ggufMetadata,
+  ggufTail,
   tiedCopyBytes,
   writtenCapture,
   writtenCaptures,
@@ -45,7 +47,7 @@ jest.mock('../../services/deviceRules/rules', () => ({
 
 jest.mock('../../utils/ggufHeader', () => ({
   ...jest.requireActual('../../utils/ggufHeader'),
-  readLocalGGUFEmbeddingTensors: jest.fn(),
+  readLocalGGUFTensorTail: jest.fn(),
 }));
 
 const GiB = 1024 ** 3;
@@ -60,6 +62,18 @@ const setOS = (os: string) =>
     configurable: true,
   });
 
+const TAIL_CAPTURES: Partial<Record<GGUFMemoryFixture, GGUFTailFixture>> = {
+  'gemma-3n-E2B-it-Q4_K_M': 'gemma-3n-E2B-it-Q4_K_M',
+  'gemma-4-E2B-it-Q4_0': 'gemma-4-E2B-it-Q4_0',
+  'gemma-4-E4B-it-Q4_0': 'gemma-4-E4B-it-Q4_0',
+};
+
+// What a lazy load maps from the file instead of holding resident.
+const lazyBytes = (name: GGUFMemoryFixture) => {
+  const tail = TAIL_CAPTURES[name];
+  return tail ? ggufTail(tail).lazyBytes : 0;
+};
+
 async function downloadedModel(name: GGUFMemoryFixture): Promise<Model> {
   const model = createModel({
     id: name,
@@ -69,8 +83,16 @@ async function downloadedModel(name: GGUFMemoryFixture): Promise<Model> {
     ggufMetadata: undefined,
   }) as Model;
   (loadLlamaModelInfo as jest.Mock).mockResolvedValueOnce(ggufMetadata(name));
-  (readLocalGGUFEmbeddingTensors as jest.Mock).mockResolvedValue(
-    embeddingTensors(name),
+  (readLocalGGUFTensorTail as jest.Mock).mockImplementation(
+    async (_path: string, _layout: unknown, names: readonly string[] = []) => ({
+      ...embeddingTensors(name),
+      spans: Object.fromEntries(
+        names.map(tensor => [
+          tensor,
+          lazyBytes(name) > 0 ? [{offset: 0, nextOffset: lazyBytes(name)}] : [],
+        ]),
+      ),
+    }),
   );
   await modelStore.fetchAndPersistGGUFMetadata(model);
   return model;
@@ -101,18 +123,23 @@ const overhead = (name: GGUFMemoryFixture) =>
   Number(ggufMetadata(name)['tokenizer.ggml.tokens.length']) *
   OVERHEAD_BYTES_PER_VOCAB_TOKEN;
 
-// What an Android CPU load holds: the buffers, the tied embedding's second
-// copy, and the compute the fill wrote.
+// What an Android CPU load holds: the buffers less what it maps lazily, the
+// tied embedding's second copy, and the compute the fill wrote.
 const androidReference = (name: GGUFMemoryFixture, capture: WrittenCapture) =>
-  capture.model +
+  capture.model -
+  lazyBytes(name) +
   tiedCopyBytes(name) +
   capture.context +
   capture.compute +
   overhead(name);
 
-// What Metal holds: the buffers as reserved.
+// What Metal holds: the buffers as reserved, less what the load maps lazily.
 const iosReference = (name: GGUFMemoryFixture, capture: BufferCapture) =>
-  capture.model + capture.context + capture.compute + overhead(name);
+  capture.model -
+  lazyBytes(name) +
+  capture.context +
+  capture.compute +
+  overhead(name);
 
 async function errorAgainst(
   name: GGUFMemoryFixture,
@@ -158,7 +185,7 @@ const expectInBand = (error: number) => {
 describe('text-side estimate against llama.cpp', () => {
   beforeEach(() => {
     (loadLlamaModelInfo as jest.Mock).mockReset();
-    (readLocalGGUFEmbeddingTensors as jest.Mock).mockReset();
+    (readLocalGGUFTensorTail as jest.Mock).mockReset();
   });
 
   afterEach(() => setOS(originalOS));
@@ -298,16 +325,15 @@ describe('tensor scan through the metadata read', () => {
 
   beforeEach(() => {
     (loadLlamaModelInfo as jest.Mock).mockReset();
-    (readLocalGGUFEmbeddingTensors as jest.Mock).mockImplementation(
-      jest.requireActual('../../utils/ggufHeader')
-        .readLocalGGUFEmbeddingTensors,
+    (readLocalGGUFTensorTail as jest.Mock).mockImplementation(
+      jest.requireActual('../../utils/ggufHeader').readLocalGGUFTensorTail,
     );
     setOS('android');
   });
 
   afterEach(() => {
     (RNFS.read as jest.Mock).mockReset();
-    (readLocalGGUFEmbeddingTensors as jest.Mock).mockReset();
+    (readLocalGGUFTensorTail as jest.Mock).mockReset();
     setOS(originalOS);
   });
 
@@ -317,7 +343,7 @@ describe('tensor scan through the metadata read', () => {
     const model = await read();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 2,
+      metadataVersion: 3,
       n_vocab: 65536,
       tied_embd_bytes: 1024 * 65536 * (210 / 256),
     });
@@ -345,7 +371,7 @@ describe('tensor scan through the metadata read', () => {
     const model = await read();
 
     expect(RNFS.read).not.toHaveBeenCalled();
-    expect(model.ggufMetadata).toMatchObject({metadataVersion: 2});
+    expect(model.ggufMetadata).toMatchObject({metadataVersion: 3});
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
   });
 
@@ -369,7 +395,7 @@ describe('tensor scan through the metadata read', () => {
       },
     };
 
-    expect(model.ggufMetadata).toMatchObject({metadataVersion: 2});
+    expect(model.ggufMetadata).toMatchObject({metadataVersion: 3});
     expect(model.ggufMetadata).not.toHaveProperty('tied_embd_bytes', 0);
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
     expect(
@@ -401,7 +427,7 @@ describe('tensor scan through the metadata read', () => {
 
       const model = await read(layout);
 
-      expect(model.ggufMetadata).toMatchObject({metadataVersion: 2});
+      expect(model.ggufMetadata).toMatchObject({metadataVersion: 3});
       expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('tensor scan failed'),
@@ -410,6 +436,179 @@ describe('tensor scan through the metadata read', () => {
       warn.mockRestore();
     },
   );
+});
+
+describe('lazy tensors through the metadata read', () => {
+  const GEMMA4_TAILS: GGUFTailFixture[] = [
+    'gemma-4-E2B-it-Q4_0',
+    'gemma-4-E2B-it-Q4_K_M',
+    'gemma-4-E4B-it-Q4_0',
+    'gemma-4-E4B-it-Q4_K_M',
+  ];
+  const metadataFor = (tail: GGUFTailFixture): GGUFMemoryFixture =>
+    tail.startsWith('gemma-4-E2B')
+      ? 'gemma-4-E2B-it-Q4_0'
+      : tail.startsWith('gemma-4-E4B')
+        ? 'gemma-4-E4B-it-Q4_0'
+        : 'gemma-3n-E2B-it-Q4_K_M';
+  const read = async (
+    tail: GGUFTailFixture,
+    readBytes = ggufTail(tail).read,
+  ) => {
+    const captured = ggufTail(tail);
+    const model = createModel({
+      id: tail,
+      filename: `${tail}.gguf`,
+      size: captured.fileSize,
+      isDownloaded: true,
+      ggufMetadata: undefined,
+    }) as Model;
+    (loadLlamaModelInfo as jest.Mock).mockResolvedValueOnce({
+      ...ggufMetadata(metadataFor(tail)),
+      data_offset: captured.layout.dataOffset,
+    });
+    (RNFS.read as jest.Mock).mockImplementation(readBytes);
+    await modelStore.fetchAndPersistGGUFMetadata(model);
+    return model;
+  };
+
+  beforeEach(() => {
+    (loadLlamaModelInfo as jest.Mock).mockReset();
+    (readLocalGGUFTensorTail as jest.Mock).mockImplementation(
+      jest.requireActual('../../utils/ggufHeader').readLocalGGUFTensorTail,
+    );
+  });
+
+  afterEach(() => {
+    (RNFS.read as jest.Mock).mockReset();
+    (readLocalGGUFTensorTail as jest.Mock).mockReset();
+    setOS(originalOS);
+  });
+
+  describe.each(['android', 'ios'])('on %s', os => {
+    beforeEach(() => setOS(os));
+
+    it.each(GEMMA4_TAILS)(
+      'stores the per-layer embedding bytes read from the %s tail',
+      async tail => {
+        const model = await read(tail);
+
+        expect(model.ggufMetadata).toMatchObject({
+          metadataVersion: 3,
+          architecture: 'gemma4',
+          lazy_bytes: ggufTail(tail).lazyBytes,
+        });
+        expect(model.ggufMetadata?.tied_embd_bytes === undefined).toBe(
+          os === 'ios',
+        );
+        expect(RNFS.read).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it('stores no lazy bytes for Gemma 3n, whose architecture reads nothing lazily', async () => {
+      const model = await read('gemma-3n-E2B-it-Q4_K_M');
+
+      expect(model.ggufMetadata).toMatchObject({architecture: 'gemma3n'});
+      expect(model.ggufMetadata?.lazy_bytes).toBeUndefined();
+      expect(RNFS.read).toHaveBeenCalledTimes(os === 'ios' ? 0 : 2);
+    });
+
+    it('lowers the E2B estimate by the per-layer embedding, on the metadata path', async () => {
+      const model = await read('gemma-4-E2B-it-Q4_0');
+      const full = {
+        ...model,
+        ggufMetadata: {...model.ggufMetadata!, lazy_bytes: undefined},
+      };
+      const lowered = getModelMemoryRequirement(
+        model,
+        undefined,
+        settings(2048, 'off'),
+      );
+
+      expect(
+        getModelMemoryRequirement(full, undefined, settings(2048, 'off')) -
+          lowered,
+      ).toBeCloseTo(1614807040 * PRE_PROBE_FIT_MARGIN, 0);
+      expect(lowered).toBeLessThan(model.size);
+    });
+  });
+
+  describe('on android, each field from the same read stands alone', () => {
+    const actual = jest.requireActual('../../utils/ggufHeader')
+      .readLocalGGUFTensorTail as typeof readLocalGGUFTensorTail;
+    const tamperedRead = (tamper: (tail: GGUFTensorTail) => GGUFTensorTail) =>
+      (readLocalGGUFTensorTail as jest.Mock).mockImplementation(
+        async (...args: Parameters<typeof readLocalGGUFTensorTail>) =>
+          tamper(await actual(...args)),
+      );
+    let warn: jest.SpyInstance;
+
+    beforeEach(() => {
+      setOS('android');
+      warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => warn.mockRestore());
+
+    it('keeps the lazy bytes when the token_embd descriptor is unrecognised', async () => {
+      tamperedRead(tail => ({...tail, tokenEmbd: {type: 9999, dims: [1]}}));
+
+      const model = await read('gemma-4-E2B-it-Q4_0');
+
+      expect(model.ggufMetadata?.lazy_bytes).toBe(
+        ggufTail('gemma-4-E2B-it-Q4_0').lazyBytes,
+      );
+      expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the tied copy when the lazy tensor is listed twice', async () => {
+      tamperedRead(tail => {
+        const [ple] = tail.spans['per_layer_token_embd.weight'];
+        return {
+          ...tail,
+          spans: {'per_layer_token_embd.weight': [ple, ple]},
+        };
+      });
+
+      const model = await read('gemma-4-E2B-it-Q4_0');
+
+      expect(model.ggufMetadata?.lazy_bytes).toBeUndefined();
+      expect(model.ggufMetadata?.tied_embd_bytes).toEqual(expect.any(Number));
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('keeps the metadata without lazy or tied bytes when the tail exceeds the scan cap', async () => {
+    setOS('android');
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const captured = ggufTail('gemma-4-E2B-it-Q4_0');
+    const overCap = async (file: string, length: number, position: number) => {
+      if (position !== 0) {
+        return captured.read(file, length, position);
+      }
+      const prefix = Buffer.from(
+        await captured.read(file, length, position),
+        'base64',
+      );
+      prefix.writeUInt32LE(1025, 8);
+      return prefix.toString('base64');
+    };
+
+    const model = await read('gemma-4-E2B-it-Q4_0', overCap);
+
+    expect(model.ggufMetadata).toMatchObject({
+      metadataVersion: 3,
+      architecture: 'gemma4',
+    });
+    expect(model.ggufMetadata?.lazy_bytes).toBeUndefined();
+    expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('tensor scan failed'),
+      expect.any(Error),
+    );
+    warn.mockRestore();
+  });
 });
 
 describe('metadata stored by an earlier version', () => {
@@ -481,7 +680,7 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 2,
+      metadataVersion: 3,
       n_head_kv: 8,
       context_length: 128000,
     });
@@ -511,7 +710,7 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 2,
+      metadataVersion: 3,
       nextn_predict_layers: 1,
       context_length: 262144,
     });

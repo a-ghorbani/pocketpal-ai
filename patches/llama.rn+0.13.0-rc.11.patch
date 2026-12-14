@@ -128,6 +128,23 @@ index a11a0d5..86e119c 100644
 +
      extern ContextManager<rnllama::llama_rn_context> g_llamaContexts;
  }
+diff --git a/node_modules/llama.rn/cpp/jsi/JSIParams.cpp b/node_modules/llama.rn/cpp/jsi/JSIParams.cpp
+index 7a71100..07b4601 100644
+--- a/node_modules/llama.rn/cpp/jsi/JSIParams.cpp
++++ b/node_modules/llama.rn/cpp/jsi/JSIParams.cpp
+@@ -368,6 +368,12 @@ static common_grammar makeGrammar(common_grammar_type type, std::string grammar)
+         } else {
+             cparams.load_mode = LLAMA_LOAD_MODE_NONE;
+         }
++        if (hasProperty(params, "lazy_mode")) {
++            std::string lazyMode = getPropertyAsString(params, "lazy_mode");
++            cparams.lazy_mode = lazyMode == "on"  ? LLAMA_LAZY_MODE_ON :
++                                lazyMode == "off" ? LLAMA_LAZY_MODE_OFF :
++                                                    LLAMA_LAZY_MODE_AUTO;
++        }
+         cparams.no_extra_bufts = getPropertyAsBool(params, "no_extra_bufts", cparams.no_extra_bufts);
+ 
+         if (hasProperty(params, "flash_attn")) {
 diff --git a/node_modules/llama.rn/cpp/jsi/JSITaskManager.cpp b/node_modules/llama.rn/cpp/jsi/JSITaskManager.cpp
 index a35bbf0..df5bfb4 100644
 --- a/node_modules/llama.rn/cpp/jsi/JSITaskManager.cpp
@@ -265,7 +282,7 @@ index eb52272..9ff97ad 100644
      void invokeAsyncTracked(
          std::shared_ptr<react::CallInvoker> callInvoker,
 diff --git a/node_modules/llama.rn/cpp/jsi/RNLlamaJSI.cpp b/node_modules/llama.rn/cpp/jsi/RNLlamaJSI.cpp
-index 4699569..3759fd2 100644
+index 4699569..f94a63b 100644
 --- a/node_modules/llama.rn/cpp/jsi/RNLlamaJSI.cpp
 +++ b/node_modules/llama.rn/cpp/jsi/RNLlamaJSI.cpp
 @@ -13,11 +13,13 @@
@@ -286,7 +303,7 @@ index 4699569..3759fd2 100644
  
  static std::once_flag backend_init_once;
  
-+extern "C" __attribute__((visibility("default"), used)) int rnllama_jsi_patch_ownership_v3(void) {
++extern "C" __attribute__((visibility("default"), used)) int rnllama_jsi_patch_ownership_v4(void) {
 +    return 1;
 +}
 +
@@ -837,14 +854,14 @@ index 2234853..f3205fe 100644
      void startGenerationTiming();
      void updateGenerationTiming();
 diff --git a/node_modules/llama.rn/cpp/rn-llama.cpp b/node_modules/llama.rn/cpp/rn-llama.cpp
-index acc77f1..7182824 100644
+index acc77f1..1bb19a4 100644
 --- a/node_modules/llama.rn/cpp/rn-llama.cpp
 +++ b/node_modules/llama.rn/cpp/rn-llama.cpp
 @@ -163,6 +163,28 @@ void install_ggml_abort_handler() {
      ggml_set_abort_callback(ggml_abort_log_callback);
  }
  
-+extern "C" __attribute__((visibility("default"), used)) int rnllama_patch_abort_v3(void) {
++extern "C" __attribute__((visibility("default"), used)) int rnllama_patch_abort_v4(void) {
 +    return 1;
 +}
 +
@@ -939,6 +956,52 @@ index 3dc7e18..7ea9e62 100644
                  throw std::runtime_error("Failed to evaluate chunks");
              }
              n_past = new_n_past;
+diff --git a/node_modules/llama.rn/lib/commonjs/index.js b/node_modules/llama.rn/lib/commonjs/index.js
+index f664f54..62aaed6 100644
+--- a/node_modules/llama.rn/lib/commonjs/index.js
++++ b/node_modules/llama.rn/lib/commonjs/index.js
+@@ -1083,6 +1083,10 @@ async function initLlama({
+     console.warn(`[RNLlama] initLlama: Invalid cache V type: ${nativeRest.cache_type_v}, falling back to f16`);
+     delete nativeRest.cache_type_v;
+   }
++  if (nativeRest.lazy_mode !== undefined && !['on', 'auto', 'off'].includes(nativeRest.lazy_mode)) {
++    console.warn(`[RNLlama] initLlama: Invalid lazy_mode: ${nativeRest.lazy_mode}, falling back to auto`);
++    delete nativeRest.lazy_mode;
++  }
+   let filteredDevs = [];
+   if (Array.isArray(devices)) {
+     filteredDevs = [...devices];
+diff --git a/node_modules/llama.rn/lib/module/index.js b/node_modules/llama.rn/lib/module/index.js
+index b54188f..8da2d6c 100644
+--- a/node_modules/llama.rn/lib/module/index.js
++++ b/node_modules/llama.rn/lib/module/index.js
+@@ -1067,6 +1067,10 @@ export async function initLlama({
+     console.warn(`[RNLlama] initLlama: Invalid cache V type: ${nativeRest.cache_type_v}, falling back to f16`);
+     delete nativeRest.cache_type_v;
+   }
++  if (nativeRest.lazy_mode !== undefined && !['on', 'auto', 'off'].includes(nativeRest.lazy_mode)) {
++    console.warn(`[RNLlama] initLlama: Invalid lazy_mode: ${nativeRest.lazy_mode}, falling back to auto`);
++    delete nativeRest.lazy_mode;
++  }
+   let filteredDevs = [];
+   if (Array.isArray(devices)) {
+     filteredDevs = [...devices];
+diff --git a/node_modules/llama.rn/lib/typescript/types.d.ts b/node_modules/llama.rn/lib/typescript/types.d.ts
+index 5d80990..2aa43eb 100644
+--- a/node_modules/llama.rn/lib/typescript/types.d.ts
++++ b/node_modules/llama.rn/lib/typescript/types.d.ts
+@@ -111,6 +111,11 @@ export type NativeContextParams = {
+     cache_type_v?: string;
+     use_mlock?: boolean;
+     use_mmap?: boolean;
++    /**
++     * Read tensors llama.cpp marks lazy (e.g. Gemma 4 per-layer embeddings) from the file on demand.
++     * 'auto' (llama.cpp default) does it only for tensors over 4 GiB. Default: 'auto'
++     */
++    lazy_mode?: 'on' | 'auto' | 'off';
+     vocab_only?: boolean;
+     /**
+      * Disable extra buffer types for weight repacking.
 diff --git a/node_modules/llama.rn/llama-rn.podspec b/node_modules/llama.rn/llama-rn.podspec
 index dbe5f29..e4acb67 100644
 --- a/node_modules/llama.rn/llama-rn.podspec
@@ -968,7 +1031,7 @@ index dbe5f29..e4acb67 100644
        "#{llama_cpp}/common/**/*.{h,cpp}",
        "#{llama_cpp}/tools/mtmd/**/*.{h,cpp}",
 diff --git a/node_modules/llama.rn/src/index.ts b/node_modules/llama.rn/src/index.ts
-index dcc2b44..ae2cd3c 100644
+index dcc2b44..afc18c3 100644
 --- a/node_modules/llama.rn/src/index.ts
 +++ b/node_modules/llama.rn/src/index.ts
 @@ -412,6 +412,10 @@ export class LlamaSpeaker {
@@ -1009,6 +1072,40 @@ index dcc2b44..ae2cd3c 100644
      const { llamaStopCompletion } = getJsi()
      return llamaStopCompletion(this.id)
    }
+@@ -1626,6 +1636,16 @@ export async function initLlama(
+     delete nativeRest.cache_type_v
+   }
+ 
++  if (
++    nativeRest.lazy_mode !== undefined &&
++    !['on', 'auto', 'off'].includes(nativeRest.lazy_mode)
++  ) {
++    console.warn(
++      `[RNLlama] initLlama: Invalid lazy_mode: ${nativeRest.lazy_mode}, falling back to auto`,
++    )
++    delete nativeRest.lazy_mode
++  }
++
+   let filteredDevs: Array<string> = []
+   if (Array.isArray(devices)) {
+     filteredDevs = [...devices]
+diff --git a/node_modules/llama.rn/src/types.ts b/node_modules/llama.rn/src/types.ts
+index 1a1fa92..f45152d 100644
+--- a/node_modules/llama.rn/src/types.ts
++++ b/node_modules/llama.rn/src/types.ts
+@@ -132,6 +132,12 @@ export type NativeContextParams = {
+ 
+   use_mlock?: boolean
+   use_mmap?: boolean
++
++  /**
++   * Read tensors llama.cpp marks lazy (e.g. Gemma 4 per-layer embeddings) from the file on demand.
++   * 'auto' (llama.cpp default) does it only for tensors over 4 GiB. Default: 'auto'
++   */
++  lazy_mode?: 'on' | 'auto' | 'off'
+   vocab_only?: boolean
+ 
+   /**
 diff --git a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m
 index 0a07a76..64595da 100644
 --- a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m

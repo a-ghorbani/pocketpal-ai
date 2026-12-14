@@ -20,7 +20,7 @@
  * Hexagon literals verified at HEAD per WHAT D2).
  */
 export const BENCH_LOG_RE =
-  /(ggml_opencl|using device GPUOpenCL|ggml_backend_|Adreno large buffer|offloaded \d+\/\d+ layers|load_tensors:|llama_model_load|ggml_cl|adreno_gen|ggml-hex|ggml_hexagon|Hexagon backend|new session: HTP|Hexagon Arch version|KV buffer size|compute buffer size)/;
+  /(ggml_opencl|using device GPUOpenCL|ggml_backend_|Adreno large buffer|offloaded \d+\/\d+ layers|load_tensors:|llama_model_load|ggml_cl|adreno_gen|ggml-hex|ggml_hexagon|Hexagon backend|new session: HTP|Hexagon Arch version|KV buffer size|compute buffer size|lazy read enabled)/;
 
 export interface LogSignals {
   opencl_init: boolean;
@@ -49,6 +49,10 @@ export interface LogSignals {
    *     (cpp/llama-context.cpp:608).
    * Empty objects when the cell failed before the corresponding lines fired. */
   memory_buffers: MemoryBuffers;
+  /** Sum of the tensors llama.cpp maps from the file instead of loading
+   * (`add: tensor <name> (size = N MiB) lazy read enabled`). 0 when none.
+   * They stay counted in `memory_buffers.weights_mib` under `CPU_Mapped`. */
+  lazy_read_mib: number;
   /** First 20 matched lines, kept for human debugging. Never the primary data. */
   raw_matches: string[];
 }
@@ -106,6 +110,7 @@ export function emptyLogSignals(): LogSignals {
       compute_total_mib: 0,
       total_mib: 0,
     },
+    lazy_read_mib: 0,
     raw_matches: [],
   };
 }
@@ -156,6 +161,7 @@ export function deriveLogSignals(lines: string[]): LogSignals {
   const kvBufferRe = /:\s+(\S+)\s+KV buffer size\s*=\s*([\d.]+)\s*MiB/;
   const computeBufferRe =
     /:\s+(\S+)\s+compute buffer size\s*=\s*([\d.]+)\s*MiB/;
+  const lazyReadRe = /\(size = (\d+) MiB\) lazy read enabled/;
 
   for (const line of lines) {
     if (signals.raw_matches.length < RAW_MATCHES_CAP) {
@@ -228,6 +234,11 @@ export function deriveLogSignals(lines: string[]): LogSignals {
       }
     }
 
+    const lm = lazyReadRe.exec(line);
+    if (lm) {
+      signals.lazy_read_mib += Number(lm[1]);
+    }
+
     // Memory buffers — last-write-wins per (kind, device) key. llama.cpp
     // only prints each buffer line once per context init, so collisions
     // would mean a re-init within the same listener window; taking the
@@ -284,7 +295,7 @@ export function deriveLogSignals(lines: string[]): LogSignals {
  *   - HTP* keys present -> hexagon (full, or cpu+hexagon-partial via offloaded counts)
  *   - OpenCL key present -> opencl (full, or cpu+opencl-partial via large_buffer_unsupported / offloaded counts)
  *   - MTL* key present -> metal (full, or cpu+metal-partial via offloaded counts)
- *   - only CPU/CPU_REPACK keys -> cpu
+ *   - only CPU/CPU_REPACK/CPU_Mapped keys -> cpu
  *   - empty weight set: fall back to log-init heuristics:
  *       * hexagon_init -> unknown (Hexagon registry-allocation fires even when the model never runs there)
  *       * !opencl_init -> cpu
@@ -299,7 +310,8 @@ export function deriveEffectiveBackend(signals: LogSignals): EffectiveBackend {
   const hasOpenCL = wKeys.some(k => k === 'OpenCL');
   const hasMetal = wKeys.some(k => k.startsWith('MTL'));
   const hasOnlyCPU =
-    wKeys.length > 0 && wKeys.every(k => k === 'CPU' || k === 'CPU_REPACK');
+    wKeys.length > 0 &&
+    wKeys.every(k => k === 'CPU' || k === 'CPU_REPACK' || k === 'CPU_Mapped');
 
   if (hasHTP) {
     if (

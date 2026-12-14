@@ -3911,6 +3911,16 @@ describe('ModelStore', () => {
       expect(effective.use_mmap).toBe(true); // Should be boolean for llama.rn compatibility
     });
 
+    it('always sends lazy reads on, whatever the stored settings hold', async () => {
+      const stored = modelStore.contextInitParams;
+      modelStore.contextInitParams = {...stored, lazy_mode: 'off'};
+
+      const effective = await modelStore.getEffectiveContextInitParams();
+      modelStore.contextInitParams = stored;
+
+      expect(effective.lazy_mode).toBe('on');
+    });
+
     it('should maintain backward compatibility with getEffectiveInitSettings', async () => {
       modelStore.setNContext(2048);
       modelStore.setNBatch(1024);
@@ -5834,6 +5844,49 @@ describe('ModelStore', () => {
       runInAction(() => {
         modelStore.deviceTier = null;
       });
+    });
+
+    it('loads with lazy reads on and records it only in the active settings', async () => {
+      initLlamaMock.mockReset();
+      initLlamaMock.mockResolvedValue({
+        release: jest.fn(),
+      } as unknown as LlamaContext);
+
+      await modelStore.initContext(basicModel);
+
+      expect(initLlamaMock.mock.calls[0][0].lazy_mode).toBe('on');
+      expect(modelStore.activeContextSettings?.lazy_mode).toBe('on');
+      expect(modelStore.contextInitParams).not.toHaveProperty('lazy_mode');
+    });
+
+    it('records the load settings a submitted benchmark carries', async () => {
+      initLlamaMock.mockReset();
+      initLlamaMock.mockResolvedValue({
+        release: jest.fn(),
+      } as unknown as LlamaContext);
+
+      await modelStore.initContext(basicModel);
+
+      expect(Object.keys(modelStore.activeContextSettings!).sort()).toEqual([
+        'cache_type_k',
+        'cache_type_v',
+        'devices',
+        'flash_attn_type',
+        'image_max_tokens',
+        'kv_unified',
+        'lazy_mode',
+        'n_batch',
+        'n_ctx',
+        'n_gpu_layers',
+        'n_parallel',
+        'n_threads',
+        'n_ubatch',
+        'no_extra_bufts',
+        'speculativeEnabled',
+        'use_mlock',
+        'use_mmap',
+        'version',
+      ]);
     });
 
     it.each(['ios', 'android'])(
