@@ -2,7 +2,7 @@ import {LAZY_TENSORS} from '../lazyTensors';
 import {GGUF_METADATA_VERSION} from '../memoryEstimator';
 
 const PINNED = {
-  metadataVersion: 3,
+  metadataVersion: 4,
   lazyTensors: {
     gemma4: ['per_layer_token_embd.weight'],
     qwen4exp: ['per_layer_token_embd.weight'],

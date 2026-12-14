@@ -11,7 +11,7 @@ import type {GGUFEmbeddingTensors, GGUFTensorSpan} from './ggufHeader';
 import {LOAD_LAZY_MODE, lazyTensorNames} from './lazyTensors';
 import type {Tier} from '../services/deviceRules/types';
 
-export const GGUF_METADATA_VERSION = 3;
+export const GGUF_METADATA_VERSION = 4;
 
 // llama.cpp refuses a GGUF with more layers than this at load.
 const MAX_LAYERS = 512;
@@ -63,6 +63,10 @@ const DEFAULT_FULL_ATTENTION_INTERVAL: Record<string, number> = {
   qwen35moe: 4,
   qwen3next: 4,
 };
+
+// Architectures llama.cpp runs `num_loops` times over their blocks, each pass
+// with its own KV cache.
+const LOOPED_ARCHITECTURES = new Set(['nanbeige']);
 
 type GGUFInfo = Record<string, unknown>;
 
@@ -173,6 +177,12 @@ export function parseGGUFMetadata(info: GGUFInfo): GGUFMetadata | undefined {
 
   const swaPattern = raw('attention.sliding_window_pattern');
   const sharedKvLayers = positiveInteger(num('attention.shared_kv_layers'));
+  const numLoops = LOOPED_ARCHITECTURES.has(architecture)
+    ? positiveInteger(num('num_loops'))
+    : undefined;
+  if (numLoops !== undefined && n_layers * numLoops > MAX_LAYERS) {
+    return undefined;
+  }
 
   return {
     metadataVersion: GGUF_METADATA_VERSION,
@@ -209,6 +219,7 @@ export function parseGGUFMetadata(info: GGUFInfo): GGUFMetadata | undefined {
     context_length: nonNegative(num('context_length')),
     nextn_predict_layers: nonNegative(num('nextn_predict_layers')) ?? 0,
     embedding_length_out: nonNegative(num('embedding_length_out')),
+    num_loops: numLoops,
   };
 }
 
@@ -337,7 +348,10 @@ function isValidGGUFMetadata(metadata: GGUFMetadata): boolean {
       metadata.n_embd_head_v,
     ].every(value => value <= MAX_PER_LAYER_VALUE) &&
     (metadata.n_head_kv_layers === undefined ||
-      isValidPerLayer(metadata.n_head_kv_layers, metadata.n_layers))
+      isValidPerLayer(metadata.n_head_kv_layers, metadata.n_layers)) &&
+    (metadata.num_loops === undefined ||
+      (positiveInteger(metadata.num_loops) !== undefined &&
+        metadata.n_layers * metadata.num_loops <= MAX_LAYERS))
   );
 }
 
@@ -435,7 +449,11 @@ function planLayers(metadata: GGUFMetadata): LayerPlan {
     }
     return isSwa(il) ? 'swa' : 'global';
   });
-  return {kinds, headsKv};
+  const loops = positiveInteger(metadata.num_loops) ?? 1;
+  return {
+    kinds: Array.from({length: loops}, () => kinds).flat(),
+    headsKv: Array.from({length: loops}, () => headsKv).flat(),
+  };
 }
 
 const padCells = (cells: number) =>

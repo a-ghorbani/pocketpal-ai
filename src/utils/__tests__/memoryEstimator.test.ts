@@ -633,6 +633,57 @@ describe('memoryEstimator', () => {
         need(swaModel('llama', {'llama.attention.shared_kv_layers': '4'})),
       ).toBeLessThan(need(swaModel('llama')));
     });
+
+    describe('looped layers', () => {
+      it('counts block_count x num_loops layers, as llama.cpp expands them', () => {
+        expect(need(swaModel('nanbeige', {'nanbeige.num_loops': '2'}))).toBe(
+          need(swaModel('nanbeige', {'nanbeige.block_count': '24'})),
+        );
+      });
+
+      it('runs the blocks once when num_loops is absent', () => {
+        expect(need(swaModel('nanbeige'))).toBe(
+          need(swaModel('nanbeige', {'nanbeige.num_loops': '1'})),
+        );
+        expect(parseGGUFMetadata(swaModel('nanbeige'))?.num_loops).toBe(
+          undefined,
+        );
+      });
+
+      it('ignores num_loops on an architecture llama.cpp does not loop', () => {
+        expect(need(swaModel('llama', {'llama.num_loops': '2'}))).toBe(
+          need(swaModel('llama')),
+        );
+      });
+
+      it('rejects a loop count that takes the layers past the 512-layer limit', () => {
+        expect(
+          parseGGUFMetadata(swaModel('nanbeige', {'nanbeige.num_loops': '43'})),
+        ).toBeUndefined();
+        expect(
+          parseGGUFMetadata(swaModel('nanbeige', {'nanbeige.num_loops': '42'})),
+        ).toBeDefined();
+      });
+
+      it.each([
+        ['a fractional loop count', 0.5],
+        ['a loop count past the 512-layer limit', 43],
+      ])('takes the size path for stored metadata with %s', (_case, loops) => {
+        const stored = parseGGUFMetadata(swaModel('nanbeige'))!;
+
+        expect(
+          getModelMemoryRequirement(
+            {
+              ...baseModel,
+              size,
+              ggufMetadata: {...stored, num_loops: loops},
+            } as Model,
+            undefined,
+            at16k,
+          ),
+        ).toBe(size * 1.2);
+      });
+    });
   });
 
   describe('tied embedding copy', () => {
