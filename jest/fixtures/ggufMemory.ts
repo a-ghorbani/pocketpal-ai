@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import {gunzipSync} from 'zlib';
 
 /**
  * Captured GGUF metadata and llama.cpp buffer sizes; see
@@ -20,6 +21,7 @@ export type GGUFMemoryFixture =
   | 'LFM2.5-8B-A1B-Q4_0'
   | 'microsoft_Phi-4-mini-instruct-Q4_0'
   | 'mistralai_Ministral-3-3B-Instruct-2512-Q4_0'
+  | 'Nanbeige4.3-3B-Q4_K_M'
   | 'Phi-3.5-mini-instruct-Q4_K_M'
   | 'Qwen3.5-0.8B-Q4_0'
   | 'Qwen3.5-2B-Q4_0'
@@ -186,4 +188,58 @@ export function embeddingTensors(name: GGUFMemoryFixture) {
 export function tiedCopyBytes(name: GGUFMemoryFixture): number {
   const {bytes, hasOutput} = embeddingCapture(name);
   return hasOutput ? 0 : bytes;
+}
+
+export type GGUFTailFixture =
+  | 'gemma-3n-E2B-it-Q4_K_M'
+  | 'gemma-4-E2B-it-Q4_0'
+  | 'gemma-4-E2B-it-Q4_K_M'
+  | 'gemma-4-E4B-it-Q4_0'
+  | 'gemma-4-E4B-it-Q4_K_M';
+
+export interface GGUFTail {
+  fileSize: number;
+  /** The per-layer embedding's bytes, measured from the file; 0 where the architecture reads nothing lazily. */
+  lazyBytes: number;
+  layout: {version: number; alignment: number; dataOffset: number};
+  /** An `RNFS.read` that serves the 24-byte prefix and the captured window. */
+  read: (path: string, length: number, position: number) => Promise<string>;
+}
+
+/** A captured GGUF prefix and the bytes just below its data offset. */
+export function ggufTail(name: GGUFTailFixture): GGUFTail {
+  const row = fs
+    .readFileSync(path.join(DIR, 'tails.tsv'), 'utf8')
+    .split('\n')
+    .map(line => line.split('\t'))
+    .find(([model]) => model === name);
+  if (!row) {
+    throw new Error(`no tail captured for ${name}`);
+  }
+  const [, fileSize, dataOffset, prefixHex, windowStart, lazyBytes] = row;
+  const prefix = Buffer.from(prefixHex, 'hex');
+  const window = gunzipSync(
+    fs.readFileSync(path.join(DIR, 'tails', `${name}.gguf-tail.gz`)),
+  );
+  const start = Number(windowStart);
+  return {
+    fileSize: Number(fileSize),
+    lazyBytes: Number(lazyBytes),
+    layout: {
+      version: prefix.readUInt32LE(4),
+      alignment: 32,
+      dataOffset: Number(dataOffset),
+    },
+    read: async (_path, length, position) => {
+      if (position + length <= prefix.length) {
+        return prefix.subarray(position, position + length).toString('base64');
+      }
+      if (position >= start && position + length <= start + window.length) {
+        return window
+          .subarray(position - start, position - start + length)
+          .toString('base64');
+      }
+      throw new Error(`read outside the captured tail: ${position}+${length}`);
+    },
+  };
 }

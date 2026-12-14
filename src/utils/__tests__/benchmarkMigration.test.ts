@@ -125,11 +125,53 @@ describe('benchmarkMigration', () => {
       const migratedResult = migrateBenchmarkResult(originalResult);
 
       expect(originalResult).toEqual(originalCopy);
-      expect(migratedResult.initSettings?.version).toBe('2.3');
+      expect(migratedResult.initSettings?.version).toBe('2.4');
     });
 
     it('should not migrate if already at current version', () => {
       const currentVersionResult: BenchmarkResult = {
+        config: {pp: 512, tg: 128, pl: 1, nr: 1, label: 'test'},
+        modelDesc: 'test model',
+        modelSize: 1000,
+        modelNParams: 7,
+        ppAvg: 100,
+        ppStd: 5,
+        tgAvg: 50,
+        tgStd: 2,
+        timestamp: '2024-01-01T00:00:00Z',
+        modelId: 'test-model',
+        modelName: 'Test Model',
+        uuid: 'test-uuid',
+        initSettings: {
+          version: '2.4',
+          n_ctx: N_CONTEXT,
+          n_batch: 512,
+          n_ubatch: 256,
+          n_threads: 8,
+          flash_attn: false,
+          flash_attn_type: 'auto',
+          cache_type_k: CacheType.F16,
+          cache_type_v: CacheType.F16,
+          n_gpu_layers: 0,
+          image_max_tokens: 512,
+          no_extra_bufts: false,
+          speculativeEnabled: false,
+          lazy_mode: 'on',
+        },
+      };
+
+      const migratedResult = migrateBenchmarkResult(currentVersionResult);
+
+      // Should have the same values (no migration needed)
+      expect(migratedResult.initSettings).toEqual(
+        currentVersionResult.initSettings,
+      );
+    });
+
+    describe('from 2.3 to 2.4', () => {
+      const resultAt = (
+        initSettings: Partial<BenchmarkResult['initSettings']>,
+      ): BenchmarkResult => ({
         config: {pp: 512, tg: 128, pl: 1, nr: 1, label: 'test'},
         modelDesc: 'test model',
         modelSize: 1000,
@@ -148,23 +190,38 @@ describe('benchmarkMigration', () => {
           n_batch: 512,
           n_ubatch: 256,
           n_threads: 8,
-          flash_attn: false,
-          flash_attn_type: 'auto',
+          flash_attn_type: 'off',
           cache_type_k: CacheType.F16,
           cache_type_v: CacheType.F16,
           n_gpu_layers: 0,
+          use_mlock: false,
+          use_mmap: 'false',
           image_max_tokens: 512,
-          no_extra_bufts: false,
+          no_extra_bufts: true,
           speculativeEnabled: false,
-        },
-      };
+          ...initSettings,
+        } as BenchmarkResult['initSettings'],
+      });
 
-      const migratedResult = migrateBenchmarkResult(currentVersionResult);
+      it("records lazy_mode 'auto' for a result that predates it", () => {
+        const migrated = migrateBenchmarkResult(resultAt({}));
 
-      // Should have the same values (no migration needed)
-      expect(migratedResult.initSettings).toEqual(
-        currentVersionResult.initSettings,
-      );
+        expect(migrated.initSettings).toEqual({
+          ...resultAt({}).initSettings,
+          version: '2.4',
+          lazy_mode: 'auto',
+        });
+      });
+
+      it('keeps a lazy_mode the result already carries', () => {
+        const migrated = migrateBenchmarkResult(resultAt({lazy_mode: 'on'}));
+
+        expect(migrated.initSettings).toMatchObject({
+          version: '2.4',
+          lazy_mode: 'on',
+          no_extra_bufts: true,
+        });
+      });
     });
 
     it('should handle legacy data without version', () => {
@@ -198,7 +255,7 @@ describe('benchmarkMigration', () => {
 
       expect(migratedResult.initSettings?.n_ctx).toBe(N_CONTEXT);
       expect(migratedResult.initSettings).not.toHaveProperty('n_context');
-      expect(migratedResult.initSettings?.version).toBe('2.3');
+      expect(migratedResult.initSettings?.version).toBe('2.4');
     });
   });
 
@@ -296,7 +353,7 @@ describe('benchmarkMigration', () => {
 
       expect(migratedResult.initSettings?.n_ctx).toBe(N_CONTEXT);
       expect(migratedResult.initSettings).not.toHaveProperty('n_context');
-      expect(migratedResult.initSettings?.version).toBe('2.3');
+      expect(migratedResult.initSettings?.version).toBe('2.4');
     });
   });
 });

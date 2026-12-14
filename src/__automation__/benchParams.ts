@@ -33,6 +33,8 @@ import {Platform} from 'react-native';
 
 import type {ContextParams} from 'llama.rn';
 
+import {LOAD_LAZY_MODE} from '../utils/lazyTensors';
+
 import type {
   SettingsKnob,
   SettingsValue,
@@ -65,6 +67,7 @@ export type BenchBaseParams = Pick<
   | 'kv_unified'
   | 'n_parallel'
   | 'no_extra_bufts'
+  | 'lazy_mode'
 >;
 
 /**
@@ -89,6 +92,7 @@ export const DEFAULT_BENCH_BASE_PARAMS: BenchBaseParams = {
   kv_unified: true,
   n_parallel: 1,
   no_extra_bufts: false,
+  lazy_mode: LOAD_LAZY_MODE,
 };
 
 /**
