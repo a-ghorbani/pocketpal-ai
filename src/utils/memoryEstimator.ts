@@ -7,10 +7,11 @@ import {
   ModelType,
 } from './types';
 import {FlashAttnType, defaultFlashAttnType} from './flashAttnCompatibility';
-import type {GGUFEmbeddingTensors} from './ggufHeader';
+import type {GGUFEmbeddingTensors, GGUFTensorSpan} from './ggufHeader';
+import {LOAD_LAZY_MODE, lazyTensorNames} from './lazyTensors';
 import type {Tier} from '../services/deviceRules/types';
 
-export const GGUF_METADATA_VERSION = 2;
+export const GGUF_METADATA_VERSION = 3;
 
 // llama.cpp refuses a GGUF with more layers than this at load.
 const MAX_LAYERS = 512;
@@ -261,6 +262,52 @@ export function tiedEmbeddingBytes(
     return undefined;
   }
   return (rest[0] ?? 1) % layout.rowMultiple === 0 ? bytes : 0;
+}
+
+/**
+ * Bytes of the tensors the architecture reads lazily, which a load maps from
+ * the file instead of holding resident. Undefined for an architecture that
+ * marks none, or when a span cannot be trusted.
+ */
+export function lazyTensorBytes(
+  architecture: string,
+  spans: Record<string, GGUFTensorSpan[]>,
+  modelSize: number,
+  dataOffset: number,
+): number | undefined {
+  const names = lazyTensorNames(architecture);
+  if (!names) {
+    return undefined;
+  }
+  const dataBytes = modelSize - dataOffset;
+  let total = 0;
+  for (const name of names) {
+    const entries = spans[name] ?? [];
+    if (entries.length > 1) {
+      return undefined;
+    }
+    if (entries.length === 1) {
+      const {offset, nextOffset} = entries[0];
+      const bytes = (nextOffset ?? dataBytes) - offset;
+      if (!(bytes > 0) || bytes > dataBytes) {
+        return undefined;
+      }
+      total += bytes;
+    }
+  }
+  return total <= dataBytes ? total : undefined;
+}
+
+function residentWeightBytes(model: Model, metadata: GGUFMetadata): number {
+  const lazy = metadata.lazy_bytes;
+  const subtracts =
+    LOAD_LAZY_MODE === 'on' &&
+    lazyTensorNames(metadata.architecture) !== undefined &&
+    typeof lazy === 'number' &&
+    Number.isFinite(lazy) &&
+    lazy >= 0 &&
+    lazy <= model.size;
+  return subtracts ? model.size - lazy : model.size;
 }
 
 // Guards against corrupted metadata persisted by older app versions.
@@ -534,7 +581,7 @@ function ggufNeed(
 ): number {
   const flashAttn = resolveFlashAttn(settings, draftModel !== undefined);
   const buffers =
-    model.size +
+    residentWeightBytes(model, metadata) +
     tiedCopyBytes(model, metadata, settings) +
     kvBytes(
       metadata,
@@ -592,7 +639,10 @@ export function getModelMemoryRequirement(
       projectionModel,
       draftModel,
     );
-    if (Number.isFinite(need) && need >= model.size) {
+    if (
+      Number.isFinite(need) &&
+      need >= residentWeightBytes(model, model.ggufMetadata)
+    ) {
       return need * PRE_PROBE_FIT_MARGIN;
     }
   }

@@ -590,6 +590,7 @@ describe('BenchmarkRunnerScreen', () => {
         // Bench base defaults flow through.
         n_ctx: DEFAULT_BENCH_BASE_PARAMS.n_ctx,
         cache_type_k: 'f16',
+        lazy_mode: 'on',
       });
       // The model field must be the resolved file path.
       expect(typeof paramsArg.model).toBe('string');

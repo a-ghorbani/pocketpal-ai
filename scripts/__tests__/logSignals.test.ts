@@ -9,6 +9,7 @@
  */
 
 import {
+  BENCH_LOG_RE,
   deriveEffectiveBackend,
   deriveLogSignals,
   emptyLogSignals,
@@ -96,6 +97,7 @@ describe('deriveLogSignals', () => {
         compute_total_mib: 0,
         total_mib: 0,
       },
+      lazy_read_mib: 0,
       raw_matches: [],
     });
   });
@@ -550,6 +552,51 @@ describe('deriveEffectiveBackend (Metal)', () => {
     );
     expect(backend).toBe('cpu');
     expect(requestSatisfiedBy('gpu', backend)).toBe(false);
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Lazy tensors (llama.rn 0.13.0-rc.11 + lazy_mode)
+// -----------------------------------------------------------------------------
+
+const ANDROID_CPU_LAZY_LINES = [
+  'ggml-hex: Hexagon backend (experimental) : allocating new registry : ndev 1',
+  'add: tensor per_layer_token_embd.weight (size = 1540 MiB) lazy read enabled',
+  'load_tensors:   CPU_Mapped model buffer size =  1540.00 MiB',
+  'load_tensors:          CPU model buffer size =   402.10 MiB',
+  'load_tensors:   CPU_REPACK model buffer size =  1010.25 MiB',
+  'llama_kv_cache:        CPU KV buffer size =    40.00 MiB',
+];
+
+describe('lazy reads', () => {
+  it('captures the lazy read line in the bench buffer', () => {
+    expect(BENCH_LOG_RE.test(ANDROID_CPU_LAZY_LINES[1])).toBe(true);
+  });
+
+  it('sums the lazily read tensors into lazy_read_mib', () => {
+    const signals = deriveLogSignals([
+      ...ANDROID_CPU_LAZY_LINES,
+      'add: tensor per_layer_token_embd.weight (size = 300 MiB) lazy read enabled',
+    ]);
+    expect(signals.lazy_read_mib).toBe(1840);
+  });
+
+  it('keeps the mapped lazy tensor in the weights total', () => {
+    const signals = deriveLogSignals(ANDROID_CPU_LAZY_LINES);
+    expect(signals.memory_buffers.weights_mib.CPU_Mapped).toBe(1540);
+    expect(signals.memory_buffers.weights_total_mib).toBeCloseTo(2952.35);
+  });
+
+  it('classifies a CPU load with a mapped lazy tensor as cpu', () => {
+    const backend = deriveEffectiveBackend(
+      deriveLogSignals(ANDROID_CPU_LAZY_LINES),
+    );
+    expect(backend).toBe('cpu');
+    expect(requestSatisfiedBy('cpu', backend)).toBe(true);
+  });
+
+  it('reports 0 when no tensor is read lazily', () => {
+    expect(deriveLogSignals(GPU_FULL_OFFLOAD_LINES).lazy_read_mib).toBe(0);
   });
 });
 

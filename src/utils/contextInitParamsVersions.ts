@@ -7,7 +7,7 @@ import {ContextParams} from 'llama.rn';
 import {ContextInitParams, LegacyContextInitParams} from './types';
 import {Platform} from 'react-native';
 
-export const CURRENT_CONTEXT_INIT_PARAMS_VERSION = '2.3';
+export const CURRENT_CONTEXT_INIT_PARAMS_VERSION = '2.4';
 
 export const createContextInitParams = (
   initParams: Omit<ContextParams, 'model'>,
@@ -187,6 +187,14 @@ export function migrateContextInitParams(
     }
 
     migratedParams.version = '2.3';
+  }
+
+  if (migratedParams.version === '2.3') {
+    if (migratedParams.lazy_mode === undefined) {
+      migratedParams.lazy_mode = 'auto';
+    }
+
+    migratedParams.version = '2.4';
   }
 
   // Ensure the final version is set correctly
