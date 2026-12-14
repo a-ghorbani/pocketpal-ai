@@ -592,9 +592,7 @@ describe('metadata stored by an earlier version', () => {
 });
 
 describe('load check for a looped model on a Galaxy S23', () => {
-  // Read from the app's storage on a Galaxy S23 (7,242,452 kB RAM) after a
-  // 4096-context Nanbeige load that lmkd killed during its first reply: the
-  // load raised the line to the 22-layer estimate.
+  // Calibration read from the app's storage on a Galaxy S23 (7,242,452 kB RAM).
   const total = {state: 'read', bytes: 7242452 * 1024} as const;
   const calibration = {
     largestSuccessfulLoad: 3879648024,
