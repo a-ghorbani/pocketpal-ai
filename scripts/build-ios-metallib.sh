@@ -41,7 +41,8 @@ mkdir -p "$air_dir/tensor"
 airs=("$@")
 if [ "$mode" = llama ]; then
   # On tensor-API GPUs, ggml loads these from ggml-tensor.metallib over rnllama.metallib's.
-  tensor_airs=(tensor/mul_mm tensor/fa_tensor)
+  # Every kernel that reads GGML_METAL_HAS_TENSOR, conv included (upstream's CMake omits it).
+  tensor_airs=(tensor/conv tensor/fa_tensor tensor/mul_mm_tensor)
   airs+=("${tensor_airs[@]}")
 fi
 
