@@ -318,7 +318,7 @@ describe('tensor scan through the metadata read', () => {
     const model = await read();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 2,
+      metadataVersion: 3,
       n_vocab: 65536,
       tied_embd_bytes: 1024 * 65536 * (210 / 256),
     });
@@ -346,7 +346,7 @@ describe('tensor scan through the metadata read', () => {
     const model = await read();
 
     expect(RNFS.read).not.toHaveBeenCalled();
-    expect(model.ggufMetadata).toMatchObject({metadataVersion: 2});
+    expect(model.ggufMetadata).toMatchObject({metadataVersion: 3});
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
   });
 
@@ -370,7 +370,7 @@ describe('tensor scan through the metadata read', () => {
       },
     };
 
-    expect(model.ggufMetadata).toMatchObject({metadataVersion: 2});
+    expect(model.ggufMetadata).toMatchObject({metadataVersion: 3});
     expect(model.ggufMetadata).not.toHaveProperty('tied_embd_bytes', 0);
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
     expect(
@@ -402,7 +402,7 @@ describe('tensor scan through the metadata read', () => {
 
       const model = await read(layout);
 
-      expect(model.ggufMetadata).toMatchObject({metadataVersion: 2});
+      expect(model.ggufMetadata).toMatchObject({metadataVersion: 3});
       expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('tensor scan failed'),
@@ -482,7 +482,7 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 2,
+      metadataVersion: 3,
       n_head_kv: 8,
       context_length: 128000,
     });
@@ -512,7 +512,7 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 2,
+      metadataVersion: 3,
       nextn_predict_layers: 1,
       context_length: 262144,
     });
