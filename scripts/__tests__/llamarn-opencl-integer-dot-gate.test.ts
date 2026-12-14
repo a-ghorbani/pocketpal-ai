@@ -153,6 +153,8 @@ interface Opener {
   bodyStart: number;
 }
 
+const LEADING_DIRECTIVES = /^(?:[ \t]*#.*(?:\n|$)|\s+)*/;
+
 function openersAt(code: string, offset: number): Opener[] {
   const stack: Opener[] = [];
   let headStart = 0;
@@ -162,7 +164,7 @@ function openersAt(code: string, offset: number): Opener[] {
       stack.push({
         head: code
           .slice(headStart, i)
-          .replace(/^\s*#.*$/gm, '')
+          .replace(LEADING_DIRECTIVES, '')
           .replace(/\s+/g, ' ')
           .trim(),
         bodyStart: i + 1,
@@ -212,13 +214,28 @@ function predicateRequiresGate(code: string, name: string): boolean {
   return refused !== -1 && (firstTrue === -1 || refused < firstTrue);
 }
 
+function firstIfReturnCondition(body: string): string | null {
+  const open = body.match(/^\s*if\s*\(/);
+  if (!open) {
+    return null;
+  }
+  let depth = 1;
+  let i = open[0].length;
+  for (; i < body.length && depth > 0; i++) {
+    depth += body[i] === '(' ? 1 : body[i] === ')' ? -1 : 0;
+  }
+  if (depth !== 0 || !/^\s*\{?\s*return\s*;/.test(body.slice(i))) {
+    return null;
+  }
+  return body.slice(open[0].length, i - 1);
+}
+
 function returnsUnlessIntegerDot(code: string, fn: Opener): boolean {
-  const body = bodyOf(code, fn.bodyStart);
-  const first = body.match(/^\s*if\s*\(([\s\S]*?)\)\s*\{?\s*return\s*;/);
-  if (!first) {
+  const condition = firstIfReturnCondition(bodyOf(code, fn.bodyStart));
+  if (condition === null) {
     return false;
   }
-  return topLevelSplit(unwrap(first[1]), '||').some(part => {
+  return topLevelSplit(unwrap(condition), '||').some(part => {
     const p = unwrap(part);
     if (p === `!${INTEGER_DOT_GATE}` || p === `! ${INTEGER_DOT_GATE}`) {
       return true;
@@ -236,6 +253,20 @@ function includeSites(src: string, program: string): number[] {
       new RegExp(`#include\\s+"${program.replace('.', '\\.')}\\.h"`, 'g'),
     ),
   ].map(match => match.index ?? 0);
+}
+
+function isOwnDeclaration(code: string, offset: number): boolean {
+  const start =
+    Math.max(
+      code.lastIndexOf(';', offset),
+      code.lastIndexOf('{', offset),
+      code.lastIndexOf('}', offset),
+    ) + 1;
+  const prefix = code.slice(start, offset).replace(LEADING_DIRECTIVES, '');
+  return (
+    /^static\b[\w:<>*&\s]*$/.test(prefix) &&
+    /^\w+\s*\(/.test(code.slice(offset))
+  );
 }
 
 /**
@@ -272,7 +303,11 @@ function siteIsGated(
   const uses = Object.entries(codes).flatMap(([useFile, useCode]) =>
     [...useCode.matchAll(new RegExp(`\\b${name}\\b`, 'g'))]
       .map(m => ({file: useFile, offset: m.index ?? 0}))
-      .filter(u => openersAt(useCode, u.offset).length > 0),
+      .filter(
+        u =>
+          openersAt(useCode, u.offset).length > 0 ||
+          !isOwnDeclaration(useCode, u.offset),
+      ),
   );
   const nextVisiting = new Set(visiting).add(name);
   return (
@@ -461,6 +496,26 @@ describe('ungatedIntegerDotLoads', () => {
       load(P, 'if (backend_ctx->has_integer_dot && fast || force) {'),
     ],
     [
+      'a block whose gate exists only under a preprocessor conditional',
+      load(
+        P,
+        '#ifdef GGML_OPENCL_REQUIRE_DOT\n    if (backend_ctx->has_integer_dot)\n#endif\n    {',
+      ),
+    ],
+    [
+      'a function whose first statement is a load, before a gated early return',
+      `static void load_x(ggml_backend_opencl_context * backend_ctx) {
+    if (backend_ctx->gpu_family == GPU_FAMILY::ADRENO) {
+        const std::string kernel_src {
+            #include "${P}.h"
+        };
+    }
+    if (backend_ctx->x || !backend_ctx->has_integer_dot) {
+        return;
+    }
+}`,
+    ],
+    [
       'a block gated on the negation',
       load(P, 'if (!backend_ctx->has_integer_dot) {'),
     ],
@@ -612,6 +667,26 @@ static void load_all(ggml_backend_opencl_context * backend_ctx) {
           caller('{', 'auto f = load_x; f(backend_ctx);'),
       },
     ],
+    [
+      'a static loader also called through a file-scope pointer',
+      {
+        'a.cpp':
+          loader('load_x') +
+          'static void (* const p)(ggml_backend_opencl_context *) = load_x;\n' +
+          gatedLoad +
+          caller('{', 'p(backend_ctx);'),
+      },
+    ],
+    [
+      'a static loader with a forward declaration, also called ungated',
+      {
+        'a.cpp':
+          'static void load_x(ggml_backend_opencl_context * backend_ctx);\n' +
+          gatedLoad +
+          caller('{', 'load_x(backend_ctx);') +
+          loader('load_x'),
+      },
+    ],
     ['a static loader nothing calls', {'a.cpp': loader('load_x')}],
     [
       'a non-static loader called only from a gated block',
@@ -656,6 +731,15 @@ static void load_all(ggml_backend_opencl_context * backend_ctx) {
     }
 }
 `,
+      },
+    ],
+    [
+      'a static loader with a forward declaration, called only gated',
+      {
+        'a.cpp':
+          '#ifdef GGML_OPENCL_USE_ADRENO_KERNELS\nstatic void load_x(ggml_backend_opencl_context * backend_ctx);\n#endif\n' +
+          gatedLoad +
+          loader('load_x'),
       },
     ],
     [
