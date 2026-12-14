@@ -509,7 +509,7 @@
           "params": 4647450147,
           "size_bytes": 3041378400,
           "sha256": "31d3a3c630d4e71a7416498c42660dd3805066948acaec76a47e1ffac7010132",
-          "min_ram_gb": 4.5,
+          "min_ram_gb": 3.1,
           "obs_tg": 7.2,
           "multimodal": true,
           "mmproj": {
@@ -674,7 +674,7 @@
           "params": 7518069290,
           "size_bytes": 4836002944,
           "sha256": "4a403d2e4d80281063e4f517b1c061ded8476b4011a4fc2ba7dbff707075547e",
-          "min_ram_gb": 7.9,
+          "min_ram_gb": 5.8,
           "obs_tg": 6.5,
           "multimodal": true,
           "mmproj": {
@@ -693,7 +693,7 @@
           "params": 4647450147,
           "size_bytes": 3041378400,
           "sha256": "31d3a3c630d4e71a7416498c42660dd3805066948acaec76a47e1ffac7010132",
-          "min_ram_gb": 4.5,
+          "min_ram_gb": 3.1,
           "obs_tg": 9.0,
           "multimodal": true,
           "mmproj": {

@@ -32,6 +32,7 @@
         // Create and configure common_params
         common_params contextParams;
         contextParams.model.path = [modelPath UTF8String];
+        contextParams.lazy_mode = LLAMA_LAZY_MODE_ON;
 
         // Set context size
         if (params[@"n_ctx"]) {

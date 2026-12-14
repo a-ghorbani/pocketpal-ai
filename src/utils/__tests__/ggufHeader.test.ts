@@ -5,7 +5,7 @@ import * as RNFS from '@dr.pogodin/react-native-fs';
 
 import {
   readGGUFHeaderForMTP,
-  readLocalGGUFEmbeddingTensors,
+  readLocalGGUFTensorTail,
   readLocalGGUFTensorNames,
 } from '../ggufHeader';
 import {
@@ -198,7 +198,7 @@ describe('readGGUFHeaderForMTP', () => {
   });
 });
 
-describe('readLocalGGUFEmbeddingTensors', () => {
+describe('readLocalGGUFTensorTail', () => {
   const PATH = '/models/file.gguf';
   const capturedHeader = (name: string) =>
     new Uint8Array(
@@ -227,7 +227,7 @@ describe('readLocalGGUFEmbeddingTensors', () => {
     layout: {version: number; alignment: number; dataOffset: number};
   }) => {
     (RNFS.read as jest.Mock).mockImplementation(localReadFor(bytes));
-    return readLocalGGUFEmbeddingTensors(PATH, layout);
+    return readLocalGGUFTensorTail(PATH, layout);
   };
   const tied = [
     tensorInfoEntry({name: 'token_embd.weight', dims: [64, 256], ggmlType: 14}),
@@ -246,6 +246,7 @@ describe('readLocalGGUFEmbeddingTensors', () => {
     await expect(scan(captured('LFM2.5-350M-Q4_K_M'))).resolves.toEqual({
       tokenEmbd: {type: 14, dims: [1024, 65536]},
       hasOutput: false,
+      spans: {},
     });
   });
 
@@ -255,6 +256,7 @@ describe('readLocalGGUFEmbeddingTensors', () => {
     ).resolves.toEqual({
       tokenEmbd: {type: 12, dims: [3072, 32064]},
       hasOutput: true,
+      spans: {},
     });
   });
 
@@ -278,6 +280,7 @@ describe('readLocalGGUFEmbeddingTensors', () => {
     await expect(scan(file)).resolves.toEqual({
       tokenEmbd: {type: 14, dims: [64, 256]},
       hasOutput: false,
+      spans: {},
     });
     expect((RNFS.read as jest.Mock).mock.calls[1][2]).toBe(24);
   });
@@ -290,7 +293,7 @@ describe('readLocalGGUFEmbeddingTensors', () => {
 
     const entryStart = file.bytes.indexOf(0x78) - 8;
     expect(file.layout.dataOffset - entryStart).toBe(119 + 31);
-    await expect(scan(file)).resolves.toEqual({hasOutput: false});
+    await expect(scan(file)).resolves.toEqual({hasOutput: false, spans: {}});
   });
 
   it('reads maximal entries with maximal padding through a window of n * 119 + alignment bytes', async () => {
@@ -304,7 +307,7 @@ describe('readLocalGGUFEmbeddingTensors', () => {
     const file = tensorInfoFile({entries, kv: new Uint8Array(1037)});
 
     expect(file.layout.dataOffset - (24 + 1037)).toBe(4 * 119 + 31);
-    await expect(scan(file)).resolves.toEqual({hasOutput: false});
+    await expect(scan(file)).resolves.toEqual({hasOutput: false, spans: {}});
     expect((RNFS.read as jest.Mock).mock.calls[1][1]).toBe(4 * 119 + 32);
   });
 
@@ -320,6 +323,7 @@ describe('readLocalGGUFEmbeddingTensors', () => {
     await expect(scan(file)).resolves.toEqual({
       tokenEmbd: {type: 14, dims: [64, 256]},
       hasOutput: false,
+      spans: {},
     });
   });
 
@@ -332,6 +336,7 @@ describe('readLocalGGUFEmbeddingTensors', () => {
     await expect(scan(file)).resolves.toEqual({
       tokenEmbd: {type: 14, dims: [64, 256]},
       hasOutput: false,
+      spans: {},
     });
   });
 
@@ -379,6 +384,7 @@ describe('readLocalGGUFEmbeddingTensors', () => {
     await expect(scan(file)).resolves.toEqual({
       tokenEmbd: {type: 0, dims: [64, 256]},
       hasOutput: false,
+      spans: {},
     });
   });
 
@@ -396,6 +402,7 @@ describe('readLocalGGUFEmbeddingTensors', () => {
     await expect(scan(file)).resolves.toEqual({
       tokenEmbd: {type: 14, dims: [2 ** 40, 2 ** 40]},
       hasOutput: false,
+      spans: {},
     });
   });
 
@@ -558,7 +565,11 @@ describe('readLocalGGUFEmbeddingTensors', () => {
       const file = realignedGGUF(capturedHeader(name), alignment);
 
       expect(file.layout.dataOffset % alignment).toBe(0);
-      await expect(scan(file)).resolves.toEqual({tokenEmbd, hasOutput});
+      await expect(scan(file)).resolves.toEqual({
+        tokenEmbd,
+        hasOutput,
+        spans: {},
+      });
     },
   );
 
@@ -615,7 +626,49 @@ describe('readLocalGGUFEmbeddingTensors', () => {
     await expect(scan(file)).resolves.toEqual({
       tokenEmbd: {type: 14, dims: [64, 256]},
       hasOutput: false,
+      spans: {},
     });
+  });
+
+  it('returns every entry of a requested name with the next entry offset', async () => {
+    const file = tensorInfoFile({
+      entries: [
+        tensorInfoEntry({name: 'ple.weight', offset: 0}),
+        tensorInfoEntry({name: 'blk.0.weight', offset: 64}),
+        tensorInfoEntry({name: 'ple.weight', offset: 96}),
+        tensorInfoEntry({name: 'ple.weightx', offset: 128}),
+      ],
+    });
+    (RNFS.read as jest.Mock).mockImplementation(localReadFor(file.bytes));
+
+    const tail = await readLocalGGUFTensorTail(PATH, file.layout, [
+      'ple.weight',
+      'absent.weight',
+    ]);
+
+    expect(tail.spans).toEqual({
+      'ple.weight': [
+        {offset: 0, nextOffset: 64},
+        {offset: 96, nextOffset: 128},
+      ],
+      'absent.weight': [],
+    });
+  });
+
+  it('leaves the next offset out for the last tensor', async () => {
+    const file = tensorInfoFile({
+      entries: [
+        tensorInfoEntry({name: 'blk.0.weight', offset: 0}),
+        tensorInfoEntry({name: 'ple.weight', offset: 64}),
+      ],
+    });
+    (RNFS.read as jest.Mock).mockImplementation(localReadFor(file.bytes));
+
+    const tail = await readLocalGGUFTensorTail(PATH, file.layout, [
+      'ple.weight',
+    ]);
+
+    expect(tail.spans).toEqual({'ple.weight': [{offset: 64}]});
   });
 });
 

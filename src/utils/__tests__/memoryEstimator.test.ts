@@ -1,5 +1,6 @@
 import {
   getModelMemoryRequirement,
+  lazyTensorBytes,
   parseGGUFMetadata,
   PRE_PROBE_FIT_MARGIN,
   stateCacheBudgetMb,
@@ -813,6 +814,144 @@ describe('memoryEstimator', () => {
             at2k,
           ),
       ).toBeCloseTo(100 * MiB, 0);
+    });
+  });
+
+  describe('lazily read tensors', () => {
+    const PLE = 'per_layer_token_embd.weight';
+    const E2B_PLE = 1614807040;
+    const DATA_OFFSET = 15819776;
+    const e2bSize = ggufFileSize('gemma-4-E2B-it-Q4_0');
+    const e2b = (lazy_bytes?: number, architecture?: string) =>
+      ({
+        ...baseModel,
+        size: e2bSize,
+        ggufMetadata: {
+          ...parseGGUFMetadata(ggufMetadata('gemma-4-E2B-it-Q4_0'))!,
+          ...(architecture && {architecture}),
+          lazy_bytes,
+        },
+      }) as Model;
+    const at2k = {...contextSettings, flash_attn_type: 'off' as const};
+    const originalOS = ReactNative.Platform.OS;
+    const setOS = (os: string) =>
+      Object.defineProperty(ReactNative.Platform, 'OS', {
+        get: () => os,
+        configurable: true,
+      });
+
+    afterEach(() => setOS(originalOS));
+
+    describe('lazyTensorBytes', () => {
+      const span = (offset: number, nextOffset?: number) => ({
+        offset,
+        nextOffset,
+      });
+
+      it('is the gap to the next tensor for a lazy architecture', () => {
+        expect(
+          lazyTensorBytes(
+            'gemma4',
+            {[PLE]: [span(301989888, 301989888 + E2B_PLE)]},
+            e2bSize,
+            DATA_OFFSET,
+          ),
+        ).toBe(E2B_PLE);
+      });
+
+      it('runs to the end of the file for the last tensor', () => {
+        expect(lazyTensorBytes('gemma4', {[PLE]: [span(1000)]}, 1e6, 32)).toBe(
+          1e6 - 32 - 1000,
+        );
+      });
+
+      it('is 0 when the lazy architecture has no such tensor', () => {
+        expect(lazyTensorBytes('gemma4', {[PLE]: []}, 1e6, 32)).toBe(0);
+      });
+
+      it.each(['gemma3n', 'llama', 'constructor', 'toString'])(
+        'is undefined for %s, which reads nothing lazily',
+        architecture => {
+          expect(
+            lazyTensorBytes(architecture, {[PLE]: [span(0, 100)]}, 1e6, 32),
+          ).toBeUndefined();
+        },
+      );
+
+      it.each([
+        ['a duplicated entry', [span(0, 100), span(100, 200)]],
+        ['a zero size', [span(100, 100)]],
+        ['a negative size', [span(200, 100)]],
+        ['a size past the data', [span(0, 1e6)]],
+        ['an offset past the data', [span(2e6)]],
+      ])('is undefined for %s', (_case, entries) => {
+        expect(
+          lazyTensorBytes('gemma4', {[PLE]: entries}, 1e6, 32),
+        ).toBeUndefined();
+      });
+    });
+
+    it.each(['android', 'ios'])(
+      'on %s, takes the lazy bytes off the weights row',
+      os => {
+        setOS(os);
+        expect(
+          estimate(e2b(), undefined, at2k) -
+            estimate(e2b(E2B_PLE), undefined, at2k),
+        ).toBeCloseTo(E2B_PLE, 0);
+      },
+    );
+
+    it('keeps the estimate on the metadata path, not the size fallback', () => {
+      setOS('android');
+      const requirement = getModelMemoryRequirement(
+        e2b(E2B_PLE),
+        undefined,
+        at2k,
+      );
+      expect(requirement).toBeLessThan(e2bSize);
+      expect(requirement).not.toBeCloseTo(e2bSize * 1.2, 0);
+    });
+
+    it.each([
+      ['negative', -1],
+      ['past the file size', e2bSize + 1],
+      ['not finite', Number.NaN],
+      ['infinite', Number.POSITIVE_INFINITY],
+    ])('ignores stored lazy bytes that are %s', (_case, lazy) => {
+      expect(estimate(e2b(lazy), undefined, at2k)).toBe(
+        estimate(e2b(), undefined, at2k),
+      );
+    });
+
+    it('ignores stored lazy bytes for an architecture that reads nothing lazily', () => {
+      expect(estimate(e2b(E2B_PLE, 'gemma3n'), undefined, at2k)).toBe(
+        estimate(e2b(undefined, 'gemma3n'), undefined, at2k),
+      );
+    });
+
+    it('counts the projector and a paired draft at full size', () => {
+      const projector = {...baseModel, id: 'mmproj', size: 9e8} as Model;
+      const draft = {...e2b(E2B_PLE), id: 'draft'} as Model;
+      const withBoth = estimate(e2b(E2B_PLE), projector, at2k, draft);
+      const alone = estimate(e2b(E2B_PLE), undefined, at2k);
+      expect(withBoth - alone).toBeGreaterThanOrEqual(
+        (projector.size + draft.size) * 1.1,
+      );
+    });
+
+    it("subtracts nothing while loads do not send lazy_mode 'on'", () => {
+      jest.isolateModules(() => {
+        jest.doMock('../lazyTensors', () => ({
+          ...jest.requireActual('../lazyTensors'),
+          LOAD_LAZY_MODE: 'auto',
+        }));
+        const isolated = require('../memoryEstimator');
+        expect(
+          isolated.getModelMemoryRequirement(e2b(E2B_PLE), undefined, at2k),
+        ).toBe(isolated.getModelMemoryRequirement(e2b(), undefined, at2k));
+      });
+      jest.dontMock('../lazyTensors');
     });
   });
 

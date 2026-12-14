@@ -373,6 +373,21 @@ describe('load memory check', () => {
       expect(prepared).toBe(modelStore.models[0]);
     });
 
+    it('re-reads a header stored before lazy tensors were read', async () => {
+      (loadLlamaModelInfo as jest.Mock).mockResolvedValue({});
+      const base = local();
+      const model = local({
+        ggufMetadata: {...base.ggufMetadata!, metadataVersion: 2},
+      });
+      runInAction(() => {
+        modelStore.models = [model];
+      });
+
+      await modelStore.prepareMetadataForCheck({...model});
+
+      expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
+    });
+
     it('leaves a record with current metadata, or not downloaded, alone', async () => {
       const current = local();
       const notDownloaded = local({

@@ -56,7 +56,7 @@ has_core_marker() {
   local symbols
   [ -f "$exe" ] || return 1
   symbols=$(nm -U "$exe") || return 1
-  awk '$NF == "_rnllama_patch_abort_v3" { found = 1 } END { exit !found }' <<<"$symbols"
+  awk '$NF == "_rnllama_patch_abort_v4" { found = 1 } END { exit !found }' <<<"$symbols"
 }
 
 check "app bundle $app" test -d "$app"
@@ -68,7 +68,7 @@ check "no .metallib other than those three at the .app root" only_known_metallib
 check "no Frameworks/rnwhisper.framework in the .app" test ! -e "$app/Frameworks/rnwhisper.framework"
 check "no __ggml_metallib section in the executable" no_embedded_library
 if $require_marker; then
-  check "core patch marker _rnllama_patch_abort_v3 in the executable" has_core_marker
+  check "core patch marker _rnllama_patch_abort_v4 in the executable" has_core_marker
 fi
 
 exit $failed
