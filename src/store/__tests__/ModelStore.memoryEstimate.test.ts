@@ -9,6 +9,7 @@ import {Platform} from 'react-native';
 
 import {modelStore} from '..';
 import {
+  GGUF_METADATA_VERSION,
   getModelMemoryRequirement,
   MemoryEstimateSettings,
   parseGGUFMetadata,
@@ -691,6 +692,26 @@ describe('metadata stored by an earlier version', () => {
     expect(
       getModelMemoryRequirement(model, undefined, settings(16384, 'off')),
     ).toBeLessThan(before);
+  });
+
+  it('is re-read once when stored by the previous version', async () => {
+    const name = 'LFM2.5-1.2B-Instruct-Q4_K_M';
+    const model = storedModel(name, {
+      ...parseGGUFMetadata(ggufMetadata(name))!,
+      metadataVersion: GGUF_METADATA_VERSION - 1,
+    });
+    (loadLlamaModelInfo as jest.Mock).mockResolvedValue(ggufMetadata(name));
+
+    backfill();
+    await flush();
+
+    expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
+    expect(model.ggufMetadata?.metadataVersion).toBe(GGUF_METADATA_VERSION);
+
+    backfill();
+    await flush();
+
+    expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
   });
 
   it.each([2, 3])(
