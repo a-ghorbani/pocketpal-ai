@@ -29,6 +29,7 @@ describe('extractRegistryLanguages', () => {
       'pt_BR',
       'ru',
       'uk',
+      'vi',
       'zh',
       'zh_Hant',
     ]);
