@@ -169,7 +169,7 @@ describe('PalPurchaseFooter', () => {
     const {getByText, getByTestId, queryByTestId} = setup();
     expect(getByText('Pending')).toBeTruthy();
     expect(getByTestId('purchase-pending-note')).toHaveTextContent(
-      'Waiting for your payment to clear. It unlocks on its own.',
+      'Waiting for your payment to clear.',
     );
     expect(queryByTestId('buy-button')).toBeNull();
   });
