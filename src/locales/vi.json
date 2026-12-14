@@ -1494,7 +1494,7 @@
         "submittedText": "✓ Đã chia sẻ lên",
         "leaderboardLink": "Bảng xếp hạng AI Phone ↗",
         "cannotShare": "Không thể chia sẻ",
-        "cannotShareTooltip": "Không thể chia sẻ kết quả của mô hình trên máy",
+        "cannotShareTooltip": "Không thể chia sẻ kết quả của mô hình cục bộ",
         "submitButton": "Gửi lên bảng xếp hạng",
         "viewLeaderboard": "Xem bảng xếp hạng ↗"
       },
