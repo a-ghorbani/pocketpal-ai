@@ -11,8 +11,11 @@ import {modelStore} from '..';
 import {
   getModelMemoryRequirement,
   MemoryEstimateSettings,
+  parseGGUFMetadata,
   PRE_PROBE_FIT_MARGIN,
 } from '../../utils/memoryEstimator';
+import {budgetFor} from '../../services/memory/budget';
+import {classify} from '../../services/memory/policy';
 import {GGUFTensorTail, readLocalGGUFTensorTail} from '../../utils/ggufHeader';
 import {createDefaultContextInitParams} from '../../utils/contextInitParamsVersions';
 import {isMTPCapable} from '../../utils/mtp';
@@ -162,6 +165,7 @@ const FAMILIES: [string, GGUFMemoryFixture][] = [
   ['dense GQA', 'mistralai_Ministral-3-3B-Instruct-2512-Q4_0'],
   ['Phi-3.5', 'Phi-3.5-mini-instruct-Q4_K_M'],
   ['Phi-4-mini', 'microsoft_Phi-4-mini-instruct-Q4_0'],
+  ['looped layers', 'Nanbeige4.3-3B-Q4_K_M'],
   ['Gemma 3 sliding window', 'gemma-3-1b-it-Q4_K_M'],
   ['Gemma 3 sliding window', 'gemma-3-4b-it-Q4_0'],
   ['Gemma 3n shared KV', 'gemma-3n-E2B-it-Q4_K_M'],
@@ -343,7 +347,7 @@ describe('tensor scan through the metadata read', () => {
     const model = await read();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 3,
+      metadataVersion: 4,
       n_vocab: 65536,
       tied_embd_bytes: 1024 * 65536 * (210 / 256),
     });
@@ -371,7 +375,7 @@ describe('tensor scan through the metadata read', () => {
     const model = await read();
 
     expect(RNFS.read).not.toHaveBeenCalled();
-    expect(model.ggufMetadata).toMatchObject({metadataVersion: 3});
+    expect(model.ggufMetadata).toMatchObject({metadataVersion: 4});
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
   });
 
@@ -395,7 +399,7 @@ describe('tensor scan through the metadata read', () => {
       },
     };
 
-    expect(model.ggufMetadata).toMatchObject({metadataVersion: 3});
+    expect(model.ggufMetadata).toMatchObject({metadataVersion: 4});
     expect(model.ggufMetadata).not.toHaveProperty('tied_embd_bytes', 0);
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
     expect(
@@ -427,7 +431,7 @@ describe('tensor scan through the metadata read', () => {
 
       const model = await read(layout);
 
-      expect(model.ggufMetadata).toMatchObject({metadataVersion: 3});
+      expect(model.ggufMetadata).toMatchObject({metadataVersion: 4});
       expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('tensor scan failed'),
@@ -494,7 +498,7 @@ describe('lazy tensors through the metadata read', () => {
         const model = await read(tail);
 
         expect(model.ggufMetadata).toMatchObject({
-          metadataVersion: 3,
+          metadataVersion: 4,
           architecture: 'gemma4',
           lazy_bytes: ggufTail(tail).lazyBytes,
         });
@@ -598,7 +602,7 @@ describe('lazy tensors through the metadata read', () => {
     const model = await read('gemma-4-E2B-it-Q4_0', overCap);
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 3,
+      metadataVersion: 4,
       architecture: 'gemma4',
     });
     expect(model.ggufMetadata?.lazy_bytes).toBeUndefined();
@@ -680,7 +684,7 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 3,
+      metadataVersion: 4,
       n_head_kv: 8,
       context_length: 128000,
     });
@@ -688,6 +692,34 @@ describe('metadata stored by an earlier version', () => {
       getModelMemoryRequirement(model, undefined, settings(16384, 'off')),
     ).toBeLessThan(before);
   });
+
+  it.each([2, 3])(
+    'is re-read for a looped model stored at version %i without its loop count, and the estimate counts every pass',
+    async metadataVersion => {
+      const name = 'Nanbeige4.3-3B-Q4_K_M';
+      const model = storedModel(name, {
+        ...parseGGUFMetadata(ggufMetadata(name))!,
+        num_loops: undefined,
+        metadataVersion,
+      });
+      const before = getModelMemoryRequirement(
+        model,
+        undefined,
+        settings(4096, 'off'),
+      );
+      (loadLlamaModelInfo as jest.Mock).mockResolvedValueOnce(
+        ggufMetadata(name),
+      );
+
+      backfill();
+      await flush();
+
+      expect(model.ggufMetadata?.num_loops).toBe(2);
+      expect(
+        getModelMemoryRequirement(model, undefined, settings(4096, 'off')),
+      ).toBeGreaterThan(before);
+    },
+  );
 
   it('stays readable while the header read is in flight', async () => {
     const model = storedModel('Qwen3.5-0.8B-Q4_0', qwen35V1);
@@ -710,7 +742,7 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 3,
+      metadataVersion: 4,
       nextn_predict_layers: 1,
       context_length: 262144,
     });
@@ -755,5 +787,46 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('load check for a looped model on a Galaxy S23', () => {
+  // Calibration read from the app's storage on a Galaxy S23 (7,242,452 kB RAM).
+  const total = {state: 'read', bytes: 7242452 * 1024} as const;
+  const calibration = {
+    largestSuccessfulLoad: 3879648024,
+    availableMemoryCeiling: 3782918144,
+  };
+  const original = {
+    largestSuccessfulLoad: modelStore.largestSuccessfulLoad,
+    availableMemoryCeiling: modelStore.availableMemoryCeiling,
+  };
+
+  beforeEach(() => {
+    setOS('android');
+    runInAction(() => Object.assign(modelStore, calibration));
+  });
+
+  afterEach(() => {
+    setOS(originalOS);
+    runInAction(() => Object.assign(modelStore, original));
+  });
+
+  it.each([
+    [2048, 'fits'],
+    [4096, 'tight'],
+  ])('classes the n_ctx %i load as %s', async (n_ctx, status) => {
+    const model = await downloadedModel('Nanbeige4.3-3B-Q4_K_M');
+    const budget = budgetFor('load', total);
+    if (budget.kind !== 'line') {
+      throw new Error('no load budget');
+    }
+
+    expect(
+      classify(
+        getModelMemoryRequirement(model, undefined, settings(n_ctx, 'off')),
+        budget,
+      ),
+    ).toBe(status);
   });
 });

@@ -21,6 +21,7 @@ export type GGUFMemoryFixture =
   | 'LFM2.5-8B-A1B-Q4_0'
   | 'microsoft_Phi-4-mini-instruct-Q4_0'
   | 'mistralai_Ministral-3-3B-Instruct-2512-Q4_0'
+  | 'Nanbeige4.3-3B-Q4_K_M'
   | 'Phi-3.5-mini-instruct-Q4_K_M'
   | 'Qwen3.5-0.8B-Q4_0'
   | 'Qwen3.5-2B-Q4_0'
