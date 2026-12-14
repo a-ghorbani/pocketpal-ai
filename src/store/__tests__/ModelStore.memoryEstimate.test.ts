@@ -321,7 +321,7 @@ describe('tensor scan through the metadata read', () => {
     const model = await read();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 3,
+      metadataVersion: 4,
       n_vocab: 65536,
       tied_embd_bytes: 1024 * 65536 * (210 / 256),
     });
@@ -349,7 +349,7 @@ describe('tensor scan through the metadata read', () => {
     const model = await read();
 
     expect(RNFS.read).not.toHaveBeenCalled();
-    expect(model.ggufMetadata).toMatchObject({metadataVersion: 3});
+    expect(model.ggufMetadata).toMatchObject({metadataVersion: 4});
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
   });
 
@@ -373,7 +373,7 @@ describe('tensor scan through the metadata read', () => {
       },
     };
 
-    expect(model.ggufMetadata).toMatchObject({metadataVersion: 3});
+    expect(model.ggufMetadata).toMatchObject({metadataVersion: 4});
     expect(model.ggufMetadata).not.toHaveProperty('tied_embd_bytes', 0);
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
     expect(
@@ -405,7 +405,7 @@ describe('tensor scan through the metadata read', () => {
 
       const model = await read(layout);
 
-      expect(model.ggufMetadata).toMatchObject({metadataVersion: 3});
+      expect(model.ggufMetadata).toMatchObject({metadataVersion: 4});
       expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('tensor scan failed'),
@@ -485,7 +485,7 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 3,
+      metadataVersion: 4,
       n_head_kv: 8,
       context_length: 128000,
     });
@@ -494,28 +494,33 @@ describe('metadata stored by an earlier version', () => {
     ).toBeLessThan(before);
   });
 
-  it('is re-read for a looped model stored without its loop count, and the estimate counts every pass', async () => {
-    const name = 'Nanbeige4.3-3B-Q4_K_M';
-    const model = storedModel(name, {
-      ...parseGGUFMetadata(ggufMetadata(name))!,
-      num_loops: undefined,
-      metadataVersion: 2,
-    });
-    const before = getModelMemoryRequirement(
-      model,
-      undefined,
-      settings(4096, 'off'),
-    );
-    (loadLlamaModelInfo as jest.Mock).mockResolvedValueOnce(ggufMetadata(name));
+  it.each([2, 3])(
+    'is re-read for a looped model stored at version %i without its loop count, and the estimate counts every pass',
+    async metadataVersion => {
+      const name = 'Nanbeige4.3-3B-Q4_K_M';
+      const model = storedModel(name, {
+        ...parseGGUFMetadata(ggufMetadata(name))!,
+        num_loops: undefined,
+        metadataVersion,
+      });
+      const before = getModelMemoryRequirement(
+        model,
+        undefined,
+        settings(4096, 'off'),
+      );
+      (loadLlamaModelInfo as jest.Mock).mockResolvedValueOnce(
+        ggufMetadata(name),
+      );
 
-    backfill();
-    await flush();
+      backfill();
+      await flush();
 
-    expect(model.ggufMetadata?.num_loops).toBe(2);
-    expect(
-      getModelMemoryRequirement(model, undefined, settings(4096, 'off')),
-    ).toBeGreaterThan(before);
-  });
+      expect(model.ggufMetadata?.num_loops).toBe(2);
+      expect(
+        getModelMemoryRequirement(model, undefined, settings(4096, 'off')),
+      ).toBeGreaterThan(before);
+    },
+  );
 
   it('stays readable while the header read is in flight', async () => {
     const model = storedModel('Qwen3.5-0.8B-Q4_0', qwen35V1);
@@ -538,7 +543,7 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 3,
+      metadataVersion: 4,
       nextn_predict_layers: 1,
       context_length: 262144,
     });

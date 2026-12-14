@@ -10,7 +10,7 @@ import {FlashAttnType, defaultFlashAttnType} from './flashAttnCompatibility';
 import type {GGUFEmbeddingTensors} from './ggufHeader';
 import type {Tier} from '../services/deviceRules/types';
 
-export const GGUF_METADATA_VERSION = 3;
+export const GGUF_METADATA_VERSION = 4;
 
 // llama.cpp refuses a GGUF with more layers than this at load.
 const MAX_LAYERS = 512;
