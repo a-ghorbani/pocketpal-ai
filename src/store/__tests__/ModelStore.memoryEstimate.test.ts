@@ -135,6 +135,7 @@ const FAMILIES: [string, GGUFMemoryFixture][] = [
   ['dense GQA', 'mistralai_Ministral-3-3B-Instruct-2512-Q4_0'],
   ['Phi-3.5', 'Phi-3.5-mini-instruct-Q4_K_M'],
   ['Phi-4-mini', 'microsoft_Phi-4-mini-instruct-Q4_0'],
+  ['looped layers', 'Nanbeige4.3-3B-Q4_K_M'],
   ['Gemma 3 sliding window', 'gemma-3-1b-it-Q4_K_M'],
   ['Gemma 3 sliding window', 'gemma-3-4b-it-Q4_0'],
   ['Gemma 3n shared KV', 'gemma-3n-E2B-it-Q4_K_M'],
