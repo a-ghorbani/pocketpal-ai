@@ -47,6 +47,16 @@ export interface Spec extends TurboModule {
    */
   getAvailableMemory(): Promise<number>;
   /**
+   * Writes up to `targetBytes` of incompressible anonymous memory in chunks,
+   * reads the phone's pressure signals after each one and stops at the first
+   * that fires; everything is unmapped before it resolves. `reachedBytes`
+   * counts the chunks written before the one after which a stop fired.
+   * `stop`: 'target' | 'pressure' | 'map_failed' | 'unavailable' | 'cancelled'.
+   */
+  probeMemory(
+    targetBytes: number,
+  ): Promise<{reachedBytes: number; stop: string}>;
+  /**
    * Collect memory metrics and write a snapshot entry to disk.
    * Appends to Documents/memory-snapshots.json (iOS) or externalFilesDir/memory-snapshots.json (Android).
    */

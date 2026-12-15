@@ -5,6 +5,111 @@
 #import <mach/mach.h>
 #import <ifaddrs.h>
 #import <arpa/inet.h>
+#import <sys/mman.h>
+#import <sys/sysctl.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+// Memory probe: writes anonymous memory up to a target and stops at the first
+// pressure signal. The stop values were measured on an iPhone 13 Pro.
+
+// The measured stops were taken at this granularity.
+static const uint64_t kProbeChunkBytes = 64ull << 20;
+// kern.memorystatus_level (system free memory, %): kills came at 3-8 %, a
+// survivor ran at 8-9 %, and probes stopped at 14 % unharmed.
+static const int kMemoryLevelStop = 15;
+// Backstop only: process availability stayed high through system kills, so
+// it never certifies a target on its own.
+static const uint64_t kProcAvailableStopBytes = 300ull << 20;
+
+static std::atomic<bool> gProbing{false};
+static std::atomic<bool> gProbeCancelled{false};
+
+static int readMemoryLevel(void)
+{
+  int level = -1;
+  size_t length = sizeof(level);
+  if (sysctlbyname("kern.memorystatus_level", &level, &length, NULL, 0) != 0) {
+    return -1;
+  }
+  return level;
+}
+
+static void fillIncompressible(void *p, size_t bytes, uint64_t &x)
+{
+  uint64_t *words = (uint64_t *)p;
+  for (size_t i = 0; i < bytes / sizeof(uint64_t); i++) {
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    words[i] = x;
+  }
+}
+
+static NSDictionary *runMemoryProbe(uint64_t target)
+{
+  CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
+  const int levelStart = readMemoryLevel();
+  const uint64_t availableStart = os_proc_available_memory();
+  int levelLast = levelStart;
+  uint64_t availableLast = availableStart;
+  uint64_t written = 0;
+  NSString *stop;
+  std::vector<std::pair<void *, size_t>> chunks;
+
+  if (levelStart < 0) {
+    stop = @"unavailable";
+  } else if (levelStart < kMemoryLevelStop || availableStart < kProcAvailableStopBytes) {
+    stop = @"pressure";
+  } else if (gProbeCancelled.load()) {
+    stop = @"cancelled";
+  } else {
+    const uint64_t limit = std::min<uint64_t>(target, [NSProcessInfo processInfo].physicalMemory);
+    uint64_t x = 0x9E3779B97F4A7C15ULL;
+    while (true) {
+      const size_t size = (size_t)std::min(kProbeChunkBytes, limit - written);
+      void *p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+      if (p == MAP_FAILED) {
+        stop = @"map_failed";
+        break;
+      }
+      chunks.emplace_back(p, size);
+      fillIncompressible(p, size, x);
+      if (gProbeCancelled.load()) {
+        stop = @"cancelled";
+        break;
+      }
+      levelLast = readMemoryLevel();
+      availableLast = os_proc_available_memory();
+      if (levelLast < 0) {
+        stop = @"unavailable";
+        break;
+      }
+      if (levelLast < kMemoryLevelStop || availableLast < kProcAvailableStopBytes) {
+        stop = @"pressure";
+        break;
+      }
+      written += size;
+      if (written >= limit) {
+        stop = written >= target ? @"target" : @"pressure";
+        break;
+      }
+    }
+  }
+  for (const auto &chunk : chunks) {
+    munmap(chunk.first, chunk.second);
+  }
+
+  NSLog(@"[HardwareInfo] probe target=%llu reached=%llu stop=%@ ms=%.0f level_start=%d level_last=%d "
+        @"available_start=%llu available_last=%llu",
+        target, written, stop, (CFAbsoluteTimeGetCurrent() - t0) * 1000, levelStart, levelLast,
+        availableStart, availableLast);
+  return @{@"reachedBytes": @(written), @"stop": stop};
+}
 
 @interface HardwareInfoModule : NSObject <RCTBridgeModule>
 @end
@@ -12,6 +117,25 @@
 @implementation HardwareInfoModule
 
 RCT_EXPORT_MODULE(HardwareInfo)
+
+- (instancetype)init
+{
+  if (self = [super init]) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+      NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+      [center addObserverForName:UIApplicationDidEnterBackgroundNotification
+                          object:nil
+                           queue:nil
+                      usingBlock:^(NSNotification *note) { gProbeCancelled.store(true); }];
+      [center addObserverForName:UIApplicationWillEnterForegroundNotification
+                          object:nil
+                           queue:nil
+                      usingBlock:^(NSNotification *note) { gProbeCancelled.store(false); }];
+    });
+  }
+  return self;
+}
 
 RCT_EXPORT_METHOD(getCPUInfo:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
@@ -129,6 +253,29 @@ RCT_EXPORT_METHOD(writeMemorySnapshot:(NSString *)label
   } @catch (NSException *exception) {
     reject(@"error_writing_memory_snapshot", @"Could not write memory snapshot", nil);
   }
+}
+
+RCT_EXPORT_METHOD(probeMemory:(double)targetBytes
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+{
+  bool idle = false;
+  if (!std::isfinite(targetBytes) || targetBytes <= 0 || !gProbing.compare_exchange_strong(idle, true)) {
+    resolve(@{@"reachedBytes": @0, @"stop": @"unavailable"});
+    return;
+  }
+  static dispatch_queue_t worker;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    worker = dispatch_queue_create(
+        "ai.pocketpal.memory-probe",
+        dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+  });
+  dispatch_async(worker, ^{
+    NSDictionary *result = runMemoryProbe((uint64_t)targetBytes);
+    gProbing.store(false);
+    resolve(result);
+  });
 }
 
 // iOS has no userspace allocator-purge equivalent (the system manages

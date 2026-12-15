@@ -21,6 +21,17 @@
 #include <dlfcn.h>
 #include <jni.h>
 #include <malloc.h>
+#include <sys/mman.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <utility>
+#include <vector>
 
 typedef int (*mallopt_fn_t)(int, int);
 
@@ -50,4 +61,146 @@ Java_com_pocketpal_HardwareInfoModule_nativePurgeAll(JNIEnv* /* env */, jobject 
         HW_INFO_LOGI("M_PURGE_ALL rc=%d", rc);
     }
     return rc == 1 ? JNI_TRUE : JNI_FALSE;
+}
+
+// Memory probe: writes anonymous memory up to a target and stops at the first
+// pressure signal, so the app learns what this phone gives it before a load.
+// The stop values were measured on a Galaxy S23, a Pixel 9 and a OnePlus 6.
+namespace {
+
+// The measured stops were taken at this granularity; each landed within one
+// chunk of the kill line.
+constexpr int64_t kProbeChunkBytes = 64LL << 20;
+// Own swap growth: incompressible pages pushed to zram are the pressure lmkd
+// acts on; it preceded every S23 kill.
+constexpr long kSwapGrowthStopKb = 150L << 10;
+// The OnePlus 6 never swaps app pages: lmkd killed it at 0.04-0.11 GB of
+// MemAvailable, and it survived every probe stopped at 0.25 GB.
+constexpr long kMemAvailableStopKb = 256L << 10;
+
+enum ProbeStop : jlong {
+    kTarget = 0,
+    kPressure = 1,
+    kMapFailed = 2,
+    kUnavailable = 3,
+    kCancelled = 4,
+};
+
+std::atomic<bool> gProbeCancelled{false};
+
+long readKb(const char* path, const char* key) {
+    FILE* f = fopen(path, "r");
+    if (f == nullptr) return -1;
+    char line[256];
+    const size_t keyLen = strlen(key);
+    long value = -1;
+    while (fgets(line, sizeof(line), f)) {
+        if (strncmp(line, key, keyLen) == 0 && line[keyLen] == ':') {
+            value = strtol(line + keyLen + 1, nullptr, 10);
+            break;
+        }
+    }
+    fclose(f);
+    return value;
+}
+
+long ownSwapKb() { return readKb("/proc/self/status", "VmSwap"); }
+long memAvailableKb() { return readKb("/proc/meminfo", "MemAvailable"); }
+
+// xorshift64: incompressible, so zram cannot hide the pages.
+void fillIncompressible(void* p, size_t bytes, uint64_t& x) {
+    auto* words = static_cast<uint64_t*>(p);
+    for (size_t i = 0; i < bytes / sizeof(uint64_t); i++) {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        words[i] = x;
+    }
+}
+
+const char* stopName(jlong stop) {
+    switch (stop) {
+        case kTarget: return "target";
+        case kPressure: return "pressure";
+        case kMapFailed: return "map_failed";
+        case kCancelled: return "cancelled";
+        default: return "unavailable";
+    }
+}
+
+}  // namespace
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_pocketpal_HardwareInfoModule_nativeSetProbeCancelled(JNIEnv* /* env */, jobject /* this */,
+                                                              jboolean cancelled) {
+    gProbeCancelled.store(cancelled == JNI_TRUE);
+}
+
+// Returns {reachedBytes, stop}.
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_pocketpal_HardwareInfoModule_nativeProbeMemory(JNIEnv* env, jobject /* this */,
+                                                        jlong targetBytes) {
+    const auto t0 = std::chrono::steady_clock::now();
+    const long swapStart = ownSwapKb();
+    const long availStart = memAvailableKb();
+    const long totalKb = readKb("/proc/meminfo", "MemTotal");
+    long swapLast = swapStart;
+    long availLast = availStart;
+    int64_t written = 0;
+    jlong stop;
+    std::vector<std::pair<void*, size_t>> chunks;
+
+    if (swapStart < 0 || availStart < 0 || totalKb <= 0) {
+        stop = kUnavailable;
+    } else if (availStart < kMemAvailableStopKb) {
+        stop = kPressure;
+    } else if (gProbeCancelled.load()) {
+        stop = kCancelled;
+    } else {
+        const int64_t limit = std::min<int64_t>(targetBytes, static_cast<int64_t>(totalKb) * 1024);
+        uint64_t x = 0x9E3779B97F4A7C15ULL;
+        while (true) {
+            const auto size = static_cast<size_t>(std::min(kProbeChunkBytes, limit - written));
+            void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (p == MAP_FAILED) {
+                stop = kMapFailed;
+                break;
+            }
+            chunks.emplace_back(p, size);
+            fillIncompressible(p, size, x);
+            if (gProbeCancelled.load()) {
+                stop = kCancelled;
+                break;
+            }
+            swapLast = ownSwapKb();
+            availLast = memAvailableKb();
+            if (swapLast < 0 || availLast < 0) {
+                stop = kUnavailable;
+                break;
+            }
+            if (swapLast - swapStart > kSwapGrowthStopKb || availLast < kMemAvailableStopKb) {
+                stop = kPressure;
+                break;
+            }
+            written += static_cast<int64_t>(size);
+            if (written >= limit) {
+                stop = written >= targetBytes ? kTarget : kPressure;
+                break;
+            }
+        }
+    }
+    for (const auto& [p, size] : chunks) munmap(p, size);
+
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - t0).count();
+    HW_INFO_LOGI(
+        "probe target=%lld reached=%lld stop=%s ms=%lld swap_start_kb=%ld swap_last_kb=%ld "
+        "avail_start_kb=%ld avail_last_kb=%ld",
+        static_cast<long long>(targetBytes), static_cast<long long>(written), stopName(stop),
+        static_cast<long long>(ms), swapStart, swapLast, availStart, availLast);
+
+    const jlong out[2] = {static_cast<jlong>(written), stop};
+    jlongArray result = env->NewLongArray(2);
+    env->SetLongArrayRegion(result, 0, 2, out);
+    return result;
 }
