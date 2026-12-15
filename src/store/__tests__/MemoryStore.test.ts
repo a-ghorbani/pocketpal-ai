@@ -36,4 +36,14 @@ describe('MemoryStore', () => {
 
     expect(store.probeLog).toEqual({buildId: osBuildId(), stops: [2 * GB]});
   });
+
+  it('starts a fresh log over a malformed stored one', async () => {
+    const store = new MemoryStore();
+    await store.hydrated;
+    store.probeLog = {buildId: osBuildId(), stops: {} as any};
+
+    await store.recordStop(2 * GB);
+
+    expect(store.probeLog).toEqual({buildId: osBuildId(), stops: [2 * GB]});
+  });
 });

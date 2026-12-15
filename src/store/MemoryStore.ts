@@ -47,7 +47,9 @@ export class MemoryStore {
     const current = osBuildId();
     runInAction(() => {
       const stops =
-        this.probeLog?.buildId === current ? this.probeLog.stops : [];
+        this.probeLog?.buildId === current && Array.isArray(this.probeLog.stops)
+          ? this.probeLog.stops
+          : [];
       this.probeLog = {
         buildId: current,
         stops: [...stops, reachedBytes].slice(-PROBE_LOG_SIZE),
