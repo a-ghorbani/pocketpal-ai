@@ -223,6 +223,41 @@ describe('load memory check', () => {
     expect(memoryStore.probeLog?.stops).toEqual([3 * GB]);
   });
 
+  it('releases a model loaded while the user decided before loading the asked one', async () => {
+    const asked = local();
+    const other = local({id: 'author/repo/other.gguf', name: 'other'});
+    requirement.mockImplementation(model =>
+      model.id === asked.id ? 3 * GB + 1 : GB,
+    );
+    runInAction(() => {
+      modelStore.models = [asked, other];
+    });
+    let answerContinue: (() => void) | undefined;
+    alertSpy.mockImplementation((_title, _message, buttons) => {
+      answerContinue = () => buttons[1].onPress();
+    });
+    stopOnPressure(2 * GB);
+
+    const loadingAsked = modelStore.initContext(asked);
+    while (!answerContinue) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const releaseOther = jest.fn().mockResolvedValue(undefined);
+    (initLlama as jest.Mock).mockResolvedValueOnce({
+      release: releaseOther,
+      isMultimodalEnabled: jest.fn().mockResolvedValue(false),
+    });
+    await modelStore.initContext(other);
+    expect(modelStore.activeModelId).toBe(other.id);
+    (modelStore as any).pendingModelId = asked.id;
+    answerContinue();
+    await loadingAsked;
+
+    expect(releaseOther).toHaveBeenCalled();
+    expect(modelStore.activeModelId).toBe(asked.id);
+    expect(initLlama).toHaveBeenCalledTimes(2);
+  });
+
   it('cancels the load with no alert when the app leaves during the probe', async () => {
     requirement.mockReturnValue(3 * GB + 1);
     probeMemory.mockResolvedValueOnce({reachedBytes: GB, stop: 'cancelled'});

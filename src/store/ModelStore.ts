@@ -142,6 +142,10 @@ import {
 } from '../utils/ggufHeader';
 import {loadLlamaModelInfo} from 'llama.rn';
 
+type LoadStep =
+  | {kind: 'done'; context: LlamaContext | null}
+  | {kind: 'ask'; confirmed: Confirmed};
+
 /**
  * Factory function to create a Model object for a remote model from an OpenAI-compatible server.
  * Fills all required Model fields with sensible defaults.
@@ -2336,6 +2340,12 @@ class ModelStore {
     return result;
   };
 
+  private releaseForLoad = async (clearActiveModel: boolean) => {
+    await this._releaseContextInternal(clearActiveModel);
+    // Small delay for native cleanup before loading next model
+    await new Promise(resolve => setTimeout(resolve, 100));
+  };
+
   private isLoaded = (model: Model): boolean =>
     this.activeModelId === model.id && this.context !== undefined;
 
@@ -2484,32 +2494,33 @@ class ModelStore {
           draftConfig,
         );
 
-      let confirmed = {status: 'fits'} as Confirmed;
-      const loaded = await this.runInContextMutex(async () => {
-        if (!this.loadStillWanted(model)) {
-          return null;
-        }
-        if (this.isLoaded(model)) {
-          return this.context;
-        }
-        const released = this.context !== undefined;
-        // Releasing for a probe clears the active model, so leaving the app
-        // before the user answers reloads nothing.
-        await this._releaseContextInternal(probeSet !== undefined);
-        // Small delay for native cleanup before loading next model
-        await new Promise(resolve => setTimeout(resolve, 100));
-        if (probeSet) {
-          confirmed = await confirm(probeSet, {afterRelease: released});
-          if (confirmed.status !== 'fits' || multimodalIssue) {
-            return undefined;
+      const probed = await this.runInContextMutex(
+        async (): Promise<LoadStep> => {
+          if (!this.loadStillWanted(model)) {
+            return {kind: 'done', context: null};
           }
-        }
-        return initialize();
-      });
-      if (loaded !== undefined) {
-        return loaded;
+          if (this.isLoaded(model)) {
+            return {kind: 'done', context: this.context ?? null};
+          }
+          const released = this.context !== undefined;
+          // Releasing for a probe clears the active model, so leaving the app
+          // before the user answers reloads nothing.
+          await this.releaseForLoad(probeSet !== undefined);
+          if (!probeSet) {
+            return {kind: 'done', context: await initialize()};
+          }
+          const confirmed = await confirm(probeSet, {afterRelease: released});
+          if (confirmed.status === 'fits' && !multimodalIssue) {
+            return {kind: 'done', context: await initialize()};
+          }
+          return {kind: 'ask', confirmed};
+        },
+      );
+      if (probed.kind === 'done') {
+        return probed.context;
       }
 
+      const {confirmed} = probed;
       if (confirmed.status === 'cancelled') {
         throw new Error('Model loading cancelled by user');
       }
@@ -2534,6 +2545,9 @@ class ModelStore {
         }
         if (this.isLoaded(model)) {
           return this.context;
+        }
+        if (this.context !== undefined) {
+          await this.releaseForLoad(false);
         }
         return initialize();
       });
