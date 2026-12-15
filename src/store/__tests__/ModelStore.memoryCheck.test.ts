@@ -298,13 +298,53 @@ describe('load memory check', () => {
     stopOnPressure(2 * GB);
     const opened = sheetOpens();
 
-    const loading = load(local());
+    const loading = load(local()).catch(error => error);
     await opened;
     await modelStore.manualReleaseContext();
 
-    await expect(loading).rejects.toThrow('Model loading cancelled by user');
+    expect(await loading).toEqual(new Error('Model loading cancelled by user'));
     expect(tightPrompt()).toBeNull();
     expect(initLlama).not.toHaveBeenCalled();
+  });
+
+  it('closes an open sheet when another model is picked, and loads that one', async () => {
+    const other = local({id: 'author/repo/other.gguf', name: 'other'});
+    requirement.mockImplementation(model =>
+      model.id === other.id ? GB : 3 * GB + 1,
+    );
+    runInAction(() => {
+      modelStore.models = [local(), other];
+    });
+    stopOnPressure(2 * GB);
+    const opened = sheetOpens();
+
+    const loading = modelStore.initContext(local()).catch(error => error);
+    await opened;
+    await modelStore.initContext(other);
+
+    expect(await loading).toEqual(new Error('Model loading cancelled by user'));
+    expect(tightPrompt()).toBeNull();
+    expect(modelStore.activeModelId).toBe(other.id);
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads nothing when a benchmark starts while the sheet is open', async () => {
+    requirement.mockReturnValue(3 * GB + 1);
+    stopOnPressure(2 * GB);
+    answerSheet('continue', () => {
+      runInAction(() => {
+        modelStore.benchmarkActive = true;
+      });
+    });
+
+    try {
+      await expect(load(local())).resolves.toBeNull();
+      expect(initLlama).not.toHaveBeenCalled();
+    } finally {
+      runInAction(() => {
+        modelStore.benchmarkActive = false;
+      });
+    }
   });
 
   it('releases the loaded model before probing and keeps a stop after release out of the log', async () => {
