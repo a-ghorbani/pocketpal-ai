@@ -42,6 +42,8 @@ export const MemorySheetHost: React.FC = observer(() => {
               })
             : l10n.memory.alerts.memoryWarningMessage}
         </Text>
+      </Sheet.ScrollView>
+      <Sheet.Actions style={styles.actions}>
         {fittingContext != null && (
           <Button
             mode="contained"
@@ -62,7 +64,7 @@ export const MemorySheetHost: React.FC = observer(() => {
           onPress={() => answer('cancel')}>
           {l10n.memory.alerts.cancel}
         </Button>
-      </Sheet.ScrollView>
+      </Sheet.Actions>
     </Sheet>
   );
 });
@@ -70,7 +72,10 @@ export const MemorySheetHost: React.FC = observer(() => {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 24,
-    paddingBottom: 32,
-    gap: 12,
+    paddingBottom: 12,
+  },
+  actions: {
+    flexDirection: 'column',
+    paddingHorizontal: 24,
   },
 });

@@ -1,4 +1,6 @@
 import React from 'react';
+import {StyleSheet} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {act, fireEvent, render} from '../../../../jest/test-utils';
 import {l10n, t} from '../../../locales';
@@ -20,6 +22,7 @@ jest.mock('../../Sheet', () => {
   Sheet.ScrollView = ({children, testID}: any) => (
     <View testID={testID}>{children}</View>
   );
+  Sheet.Actions = jest.requireActual('../../Sheet/Actions').Actions;
   return {Sheet};
 });
 
@@ -113,5 +116,37 @@ describe('MemorySheetHost', () => {
     await expect(first).resolves.toBe('cancel');
     act(() => cancelOpen());
     await expect(second).resolves.toBe('cancel');
+  });
+
+  it('keeps every choice above the system navigation bar', () => {
+    const navigationBar = 48;
+    (useSafeAreaInsets as jest.Mock).mockReturnValue({
+      top: 0,
+      right: 0,
+      bottom: navigationBar,
+      left: 0,
+    });
+    const {getByTestId} = render(<MemorySheetHost />);
+    ask({reachedBytes: 3.6 * GB, neededBytes: 6.8 * GB, fittingContext: 2048});
+
+    const bottomPadding = (testID: string) => {
+      let node: any = getByTestId(testID).parent;
+      while (node) {
+        const padding = StyleSheet.flatten(node.props?.style)?.paddingBottom;
+        if (typeof padding === 'number' && padding >= navigationBar) {
+          return padding;
+        }
+        node = node.parent;
+      }
+      return 0;
+    };
+
+    for (const choice of [
+      'memory-tight-use-context',
+      'memory-tight-continue',
+      'memory-tight-cancel',
+    ]) {
+      expect(bottomPadding(choice)).toBeGreaterThanOrEqual(navigationBar);
+    }
   });
 });
