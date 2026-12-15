@@ -129,7 +129,7 @@ index a11a0d5..86e119c 100644
      extern ContextManager<rnllama::llama_rn_context> g_llamaContexts;
  }
 diff --git a/node_modules/llama.rn/cpp/jsi/JSIParams.cpp b/node_modules/llama.rn/cpp/jsi/JSIParams.cpp
-index 7a71100..07b4601 100644
+index 7a71100..f7d201f 100644
 --- a/node_modules/llama.rn/cpp/jsi/JSIParams.cpp
 +++ b/node_modules/llama.rn/cpp/jsi/JSIParams.cpp
 @@ -368,6 +368,12 @@ static common_grammar makeGrammar(common_grammar_type type, std::string grammar)
@@ -145,6 +145,23 @@ index 7a71100..07b4601 100644
          cparams.no_extra_bufts = getPropertyAsBool(params, "no_extra_bufts", cparams.no_extra_bufts);
  
          if (hasProperty(params, "flash_attn")) {
+@@ -531,6 +537,16 @@ static common_grammar makeGrammar(common_grammar_type type, std::string grammar)
+                 if (!reasoningBudgetEnd.empty()) {
+                     sparams.reasoning_budget_end.push_back(std::move(reasoningBudgetEnd));
+                 }
++                // Some tokenizers merge the newline into the token before the end tag
++                // (".\n"), so a natural end arrives as the bare tag.
++                const size_t trimmedEndTagStart = thinkingEndTag.find_first_not_of(" \t\r\n");
++                if (trimmedEndTagStart != std::string::npos && trimmedEndTagStart > 0) {
++                    auto trimmedBudgetEnd = common_tokenize(
++                        ctx->ctx, thinkingEndTag.substr(trimmedEndTagStart), /* add_special= */ false, /* parse_special= */ true);
++                    if (!trimmedBudgetEnd.empty()) {
++                        sparams.reasoning_budget_end.push_back(std::move(trimmedBudgetEnd));
++                    }
++                }
+                 sparams.reasoning_budget_forced = common_tokenize(
+                     ctx->ctx, thinkingBudgetMessage + thinkingEndTag, /* add_special= */ false, /* parse_special= */ true);
+ 
 diff --git a/node_modules/llama.rn/cpp/jsi/JSITaskManager.cpp b/node_modules/llama.rn/cpp/jsi/JSITaskManager.cpp
 index a35bbf0..df5bfb4 100644
 --- a/node_modules/llama.rn/cpp/jsi/JSITaskManager.cpp
