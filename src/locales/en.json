@@ -303,8 +303,7 @@
     "tightSheet": {
       "title": "Memory is tight",
       "figures": "This phone gave {{reached}} of the {{needed}} it needs right now. Continuing may close the app.",
-      "useContext": "Use {{size}} context",
-      "continueAnyway": "Continue anyway"
+      "useContext": "Use {{size}} context"
     }
   },
   "storage": {

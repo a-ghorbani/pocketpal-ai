@@ -78,7 +78,7 @@ export const MemorySheetHost: React.FC = observer(() => {
           mode={fittingContext != null ? 'outlined' : 'contained'}
           testID="memory-tight-continue"
           onPress={() => answer('continue')}>
-          {strings.continueAnyway}
+          {l10n.voiceMode.continueAnywayCta}
         </Button>
         <Button
           mode="text"
