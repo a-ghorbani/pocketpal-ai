@@ -64,7 +64,7 @@ Most AI apps are a thin window onto someone else's server — every message you 
 - **📥 Hugging Face integration** — search and download GGUF models, including gated ones, directly from the HF Hub with your access token.
 - **📊 Benchmarking** — measure tokens/sec and memory, and optionally compare on the [AI Phone Leaderboard](https://pocketpal.dev/leaderboard).
 - **⚡ Hardware acceleration** — CPU, GPU (Metal on iOS, OpenCL/Adreno on Android), and NPU (Qualcomm Hexagon) inference paths, with graceful fallback.
-- **🌍 Localized** — available in 16 languages, on phones and tablets, including full iPad support.
+- **🌍 Localized** — available in 17 languages, on phones and tablets, including full iPad support.
 
 ## Get the app
 

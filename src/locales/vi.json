@@ -1,0 +1,1920 @@
+{
+  "common": {
+    "cancel": "Hủy",
+    "delete": "Xóa",
+    "dismiss": "Bỏ qua",
+    "rename": "Đổi tên",
+    "reset": "Đặt lại",
+    "save": "Lưu",
+    "stop": "Dừng",
+    "update": "Cập nhật",
+    "error": "Lỗi",
+    "export": "Xuất",
+    "networkError": "Lỗi mạng. Vui lòng thử lại.",
+    "downloadETA": "ETA",
+    "calculating": "đang tính...",
+    "second": "giây",
+    "seconds": "giây",
+    "year": "năm",
+    "years": "năm",
+    "month": "tháng",
+    "months": "tháng",
+    "week": "tuần",
+    "weeks": "tuần",
+    "day": "ngày",
+    "days": "ngày",
+    "hour": "giờ",
+    "hours": "giờ",
+    "minute": "phút",
+    "minutes": "phút",
+    "justNow": "vừa xong",
+    "ok": "OK",
+    "close": "Đóng",
+    "clear": "Xóa tất cả",
+    "gallery": "Thư viện",
+    "noResults": "Không có kết quả"
+  },
+  "settings": {
+    "modelInitializationSettings": "Cài đặt khởi tạo mô hình",
+    "metal": "Metal",
+    "metalDescription": "API tăng tốc phần cứng của Apple.",
+    "metalRequiresNewerIOS": "Tăng tốc Metal yêu cầu iOS 18 trở lên. Vui lòng nâng cấp thiết bị để dùng tính năng này.",
+    "openCL": "OpenCL (Thử nghiệm)",
+    "openCLDescription": "Tăng tốc GPU cho GPU Adreno. Xử lý prompt nhanh hơn, nhưng tạo văn bản chưa chắc đã nhanh hơn.",
+    "openCLNotAvailable": "OpenCL không khả dụng trên thiết bị này. Yêu cầu GPU Adreno cùng tính năng CPU i8mm và dotprod.",
+    "openCLMissingCPUFeatures": "OpenCL yêu cầu tính năng CPU i8mm và dotprod, không có trên thiết bị này.",
+    "openCLQuantizationNote": "Lưu ý: Mô hình lượng tử hóa Q4_0 thuần hoạt động tốt nhất với OpenCL.",
+    "openCLDocsLink": "Xem tài liệu OpenCL của llama.cpp để biết chi tiết.",
+    "layersOnGPU": "Lớp trên GPU: {{gpuLayers}}",
+    "deviceSelection": "Chọn thiết bị",
+    "deviceSelectionIOS": "Thiết bị (Metal)",
+    "deviceSelectionIOSDescription": "Chọn GPU Metal hoặc chế độ chỉ CPU",
+    "deviceSelectionAndroidDescription": "Chọn thiết bị tính toán (CPU, GPU hoặc NPU Hexagon)",
+    "cpuOnlyNoAccelerators": "Chỉ CPU - Không phát hiện bộ tăng tốc phần cứng",
+    "contextSize": "Kích thước ngữ cảnh",
+    "contextSizePlaceholder": "Nhập kích thước ngữ cảnh (tối thiểu {{minContextSize}})",
+    "invalidContextSizeError": "Vui lòng nhập số hợp lệ (tối thiểu {{minContextSize}})",
+    "modelReloadNotice": "Cần nạp lại mô hình để thay đổi có hiệu lực.",
+    "advancedSettings": "Cài đặt nâng cao",
+    "batchSize": "Kích thước batch",
+    "batchSizeDescription": "Kích thước batch: {{batchSize}}{{effectiveBatch}}",
+    "effectiveLabel": "hiệu dụng",
+    "physicalBatchSize": "Kích thước batch vật lý",
+    "physicalBatchSizeDescription": "Kích thước batch vật lý: {{physicalBatchSize}}{{effectivePhysicalBatch}}",
+    "cpuThreads": "Luồng CPU",
+    "cpuThreadsDescription": "Đang dùng {{threads}} / {{maxThreads}} luồng khả dụng",
+    "imageMaxTokens": "Token tối đa cho ảnh",
+    "imageMaxTokensDescription": "Số token tối đa để xử lý ảnh: {{tokens}}{{effectiveTokens}} (thấp hơn = nhanh hơn, ít chi tiết hơn)",
+    "flashAttention": "Flash Attention",
+    "flashAttentionDescription": "Bật Flash Attention để xử lý nhanh hơn",
+    "flashAttentionIOSDescription": "Attention tiết kiệm bộ nhớ (tự bật trên Metal)",
+    "flashAttentionAndroidDescription": "Phải tắt để lưu/nạp trạng thái OpenCL",
+    "flashAttentionAuto": "Tự động",
+    "flashAttentionOn": "Bật",
+    "flashAttentionOff": "Tắt",
+    "keyCacheType": "Loại cache key",
+    "keyCacheTypeDescription": "Chọn loại cache cho tính toán key",
+    "keyCacheTypeDisabledDescription": "Bật Flash Attention để đổi loại cache",
+    "valueCacheType": "Loại cache value",
+    "valueCacheTypeDescription": "Chọn loại cache cho tính toán value",
+    "valueCacheTypeDisabledDescription": "Bật Flash Attention để đổi loại cache",
+    "memorySettings": "Cài đặt bộ nhớ",
+    "useMlock": "Dùng khóa bộ nhớ",
+    "useMlockDescription": "Buộc hệ thống giữ mô hình trong RAM thay vì hoán đổi hoặc nén",
+    "useMmap": "Ánh xạ bộ nhớ",
+    "useMmapDescription": "Dùng file ánh xạ bộ nhớ để nạp mô hình nhanh hơn",
+    "useMmapTrue": "Đã bật",
+    "useMmapFalse": "Đã tắt",
+    "useMmapTrueDescription": "Luôn dùng ánh xạ bộ nhớ để nạp nhanh hơn",
+    "useMmapFalseDescription": "Nên tắt khi bật đóng gói lại trọng số để tránh nhân đôi mức dùng bộ nhớ",
+    "weightRepacking": "Bật đóng gói lại trọng số",
+    "weightRepackingDescription": "Xử lý prompt nhanh hơn với chi phí bộ nhớ tối thiểu khi tắt ánh xạ bộ nhớ. Không ảnh hưởng việc tạo token.",
+    "speculativeDecoding": "Giải mã suy đoán",
+    "speculativeDecodingDescription": "Dùng mô hình nháp nhỏ (hoặc mô hình MTP tích hợp) để dự đoán token và tăng tốc tạo văn bản. Đang thử nghiệm.",
+    "speculativeNotMTPCapable": "Mô hình đang dùng không hỗ trợ giải mã suy đoán và chưa ghép mô hình nháp tương thích, nên tính năng này vẫn tắt và không có tác dụng với mô hình này. Tính năng sẽ tự áp dụng cho mô hình hỗ trợ.",
+    "speculativeDraftModel": "Mô hình nháp",
+    "speculativeDraftModelDescription": "Soạn nháp token cho mô hình đang dùng.",
+    "speculativeDraftModelNone": "Không có (MTP tích hợp)",
+    "speculativeDraftModelIgnoredOverridden": "Mô hình đang dùng đã có mô hình nháp riêng, nên lựa chọn này bị bỏ qua.",
+    "speculativeDraftModelIgnoredIncompatible": "Mô hình nháp này không tương thích với mô hình đang dùng, nên bị bỏ qua.",
+    "speculativeDraftModelIgnoredNotCapable": "Mô hình này không có lớp nháp, nên không thể dùng làm mô hình nháp.",
+    "speculativeDraftKeyCacheType": "Loại cache key của mô hình nháp",
+    "speculativeDraftValueCacheType": "Loại cache value của mô hình nháp",
+    "speculativeDraftNGpuLayers": "Lớp GPU của mô hình nháp",
+    "speculativeDraftNGpuLayersDescription": "Số lớp của mô hình nháp chuyển sang GPU.",
+    "speculativeDraftCacheTypeInactiveDescription": "Áp dụng khi giải mã suy đoán chạy.",
+    "ttsAvailability": "Chuyển văn bản thành giọng nói",
+    "ttsAvailabilityDescription": "Đọc to câu trả lời của trợ lý.",
+    "ttsAvailabilityLowMemoryWarning": "Bộ nhớ thiết bị thấp — tính năng này có thể hoạt động không ổn định.",
+    "modelLoadingSettings": "Cài đặt nạp mô hình",
+    "autoOffloadLoad": "Tự động giải phóng/nạp",
+    "autoOffloadLoadDescription": "Giải phóng mô hình khi ứng dụng chạy nền.",
+    "autoNavigateToChat": "Tự động chuyển đến trò chuyện",
+    "autoNavigateToChatDescription": "Chuyển đến trò chuyện khi bắt đầu nạp.",
+    "appSettings": "Cài đặt ứng dụng",
+    "language": "Ngôn ngữ",
+    "languageSheetTitle": "Ngôn ngữ",
+    "languageSearchPlaceholder": "Tìm ngôn ngữ",
+    "darkMode": "Chế độ tối",
+    "displayMemoryUsage": "Hiển thị mức dùng bộ nhớ",
+    "displayMemoryUsageDescription": "Hiển thị mức dùng bộ nhớ trong trang trò chuyện.",
+    "exportOptions": "Tùy chọn xuất",
+    "exportLegacyChats": "Xuất trò chuyện cũ",
+    "exportLegacyChatsDescription": "Dùng khi di chuyển thất bại hoặc cần khôi phục phiên trò chuyện cũ.",
+    "exportButton": "Xuất",
+    "importChats": "Nhập phiên trò chuyện",
+    "importChatsDescription": "Nhập phiên trò chuyện từ file JSON (đã xuất).",
+    "importButton": "Nhập",
+    "importSuccess": "Đã nhập thành công {{count}} phiên trò chuyện.",
+    "importError": "Không thể nhập phiên trò chuyện. Vui lòng kiểm tra định dạng file.",
+    "internetSearch": {
+      "title": "Tìm kiếm Internet",
+      "description": "Cho phép Pal tìm kiếm web bằng công cụ riêng. Tự dùng API key của mình — PocketPal không bao giờ giữ key hay định tuyến truy vấn.",
+      "providerLabel": "Nhà cung cấp tìm kiếm",
+      "providerGated": "Sắp ra mắt",
+      "keyLabel": "API key",
+      "keyIsSet": "Đã đặt key cho {{provider}}.",
+      "keyNotSet": "Chưa đặt key cho {{provider}}.",
+      "keyOptional": "Không cần key cho {{provider}}. Thêm key để có giới hạn cao hơn.",
+      "setKeyButton": "Đặt key",
+      "updateKeyButton": "Cập nhật key",
+      "clearKeyButton": "Xóa key",
+      "keyInputPlaceholder": "Dán API key {{provider}}",
+      "keyUpdateError": "Không thể cập nhật key. Vui lòng thử lại.",
+      "showKeyAccessibilityLabel": "Hiện API key",
+      "hideKeyAccessibilityLabel": "Ẩn API key",
+      "resultCountLabel": "Số kết quả mỗi lần tìm kiếm",
+      "resultCountDescription": "Ít kết quả hơn giúp chừa nhiều chỗ hơn trong ngữ cảnh của mô hình.",
+      "consentTitle": "Tìm kiếm rời khỏi thiết bị",
+      "consentDescription": "Khi Pal tìm kiếm web, truy vấn được gửi qua internet tới nhà cung cấp đã chọn. Khi Pal đọc một trang, URL và nội dung trang có thể được gửi tới dịch vụ đọc mặc định (r.jina.ai) nếu nhà cung cấp đã chọn không có trình đọc tích hợp. Key và truy vấn không bao giờ được gửi tới PocketPal.",
+      "consentAccept": "Tôi hiểu",
+      "consentRequired": "Chấp nhận thông báo trên để đặt key và bật tìm kiếm.",
+      "consentGivenTitle": "Đã bật tìm kiếm web",
+      "consentGivenDescription": "Truy vấn và nội dung trang đọc được có thể rời khỏi thiết bị như mô tả ở trên.",
+      "consentRevoke": "Thu hồi"
+    },
+    "apiSettingsTitle": "Cài đặt API",
+    "huggingFaceTokenLabel": "Token Hugging Face",
+    "tokenIsSetDescription": "Đã đặt token. Cần thiết để truy cập mô hình có kiểm soát.",
+    "setTokenDescription": "Đặt token để truy cập mô hình có kiểm soát từ Hugging Face.",
+    "setTokenButton": "Đặt token",
+    "useHfTokenLabel": "Dùng token HF",
+    "useHfTokenDescription": "Bật để dùng token cho yêu cầu API. Tắt nếu token gây lỗi xác thực.",
+    "cacheStorageTitle": "Bộ nhớ đệm & Lưu trữ",
+    "clearPalCaches": "Xóa bộ nhớ đệm Shortcuts",
+    "clearPalCachesDescription": "Xóa dữ liệu đệm dùng để tăng tốc Shortcuts. Không ảnh hưởng Pal hay lịch sử trò chuyện.",
+    "clearCachesButton": "Xóa bộ nhớ đệm",
+    "clearCachesConfirmTitle": "Xóa bộ nhớ đệm Shortcuts?",
+    "clearCachesConfirmMessage": "Thao tác này sẽ xóa mọi dữ liệu phiên đã đệm ({{fileCount}} file, {{size}}). Shortcuts có thể chậm hơn ở lần dùng đầu sau khi xóa. Không ảnh hưởng Pal hay lịch sử trò chuyện.",
+    "clearCachesSuccess": "Đã xóa thành công {{count}} file đệm.",
+    "clearCachesError": "Không thể xóa bộ nhớ đệm. Vui lòng thử lại.",
+    "noCachesToClear": "Không có bộ nhớ đệm để xóa.",
+    "serverName": "Tên máy chủ",
+    "serverUrl": "URL máy chủ",
+    "serverUrlPlaceholder": "vd: http://192.168.1.100:1234",
+    "scanServerQr": "Quét mã QR máy chủ",
+    "scanQrPermissionMessage": "Cho phép truy cập camera để quét mã QR của máy chủ. Cũng có thể nhập địa chỉ.",
+    "scanQrNotServer": "Không phải địa chỉ máy chủ",
+    "scanQrUnavailable": "Không thể quét tại đây. Hãy nhập địa chỉ máy chủ.",
+    "scanQrNotReady": "Trình quét đang chuẩn bị. Cũng có thể nhập địa chỉ.",
+    "requestTimeout": "Thời gian chờ yêu cầu (giây)",
+    "requestTimeoutPlaceholder": "Tùy chọn - để trống để dùng mặc định",
+    "requestTimeoutHelp": "Thời gian chờ tối đa để máy chủ chậm phản hồi. Để trống để dùng mặc định.",
+    "serverType": "Loại máy chủ",
+    "serverTypeHelp": "Tự động phát hiện; thay đổi nếu sai.",
+    "apiKey": "API key",
+    "apiKeyPlaceholder": "Tùy chọn - cần cho OpenAI/Groq",
+    "apiKeyDescription": "Lưu an toàn trên thiết bị.",
+    "remoteModel": "Từ xa",
+    "remotePrivacyNotice": "Tin nhắn gửi tới máy chủ từ xa sẽ rời khỏi thiết bị. Chỉ kết nối tới máy chủ đáng tin cậy.",
+    "remoteIndicator": "Từ xa",
+    "serverUrlRequired": "Cần nhập URL máy chủ",
+    "serverUrlInvalid": "Định dạng URL không hợp lệ",
+    "serverUrlHttpWarning": "iOS yêu cầu HTTPS đối với máy chủ không phải cục bộ. Dùng https:// hoặc địa chỉ mạng cục bộ.",
+    "addRemoteModel": "Thêm mô hình từ xa",
+    "yourServers": "Máy chủ của bạn",
+    "orConnectNewServer": "hoặc kết nối máy chủ mới",
+    "selectModel": "Chọn mô hình",
+    "addModel": "Thêm mô hình",
+    "connected": "Đã kết nối",
+    "connectionFailed": "Kết nối thất bại: {{error}}",
+    "connecting": "Đang kết nối...",
+    "noModelsAvailable": "Không có mô hình nào trên máy chủ này.",
+    "alreadyAdded": "Đã thêm",
+    "connectedServers": "Máy chủ đã kết nối",
+    "modelsCount": "{{count}} mô hình",
+    "serverDetails": "Chi tiết máy chủ",
+    "modelsUsingServer": "Mô hình đang dùng máy chủ này:",
+    "saveChanges": "Lưu thay đổi",
+    "removeServer": "Xóa máy chủ",
+    "removeServerMessage": "Xóa {{serverName}} và {{count}} mô hình của nó?",
+    "removeRemoteModel": "Xóa {{modelName}} ({{serverName}})?",
+    "retryConnection": "Thử lại",
+    "enterUrlManually": "Nhập URL thủ công",
+    "manageServers": "Quản lý máy chủ",
+    "routerModels": {
+      "cancel": "Hủy",
+      "unloading": "Đang giải phóng…",
+      "stateLoading": "Đang nạp",
+      "stateLoaded": "Đã nạp",
+      "loadingPercent": "Đang nạp, {{percent}} phần trăm",
+      "unloadModel": "Giải phóng {{model}}",
+      "cancelLoadingModel": "Hủy nạp {{model}}",
+      "loadFailed": "Không nạp được mô hình này.",
+      "unloadNotReleased": "Máy chủ chưa giải phóng mô hình này.",
+      "serverUnreachable": "Không thể kết nối tới máy chủ này.",
+      "waitStopped": "Đã ngừng chờ mô hình này.",
+      "failureWithServerWords": "{{label}}\n\n“{{message}}”",
+      "dismiss": "Đóng",
+      "unloadBoundTitle": "Giải phóng mô hình này?",
+      "unloadBoundBody": "Cuộc trò chuyện này đang dùng mô hình. Mô hình sẽ nạp lại khi gửi tin nhắn tiếp theo.",
+      "unloadBoundConfirm": "Giải phóng"
+    },
+    "purchases": {
+      "title": "Mua hàng",
+      "statusOwned": "Đã mua",
+      "statusUnlocking": "Đang mở khóa",
+      "link": "Đăng nhập để dùng trên thiết bị khác"
+    },
+    "account": {
+      "title": "Tài khoản",
+      "deleteAccount": "Xóa tài khoản",
+      "confirmTitle": "Xóa tài khoản?",
+      "confirmMessage": "Thao tác này xóa vĩnh viễn tài khoản PalsHub và thư viện của tài khoản. Pal đã mua qua App Store hoặc Google Play vẫn khôi phục được trên thiết bị này bằng tài khoản cửa hàng. Hồ sơ mua hàng được giữ ở dạng ẩn danh vì lý do pháp lý.",
+      "confirmWithoutApple": "Không thể xác nhận với Apple. Vẫn xóa tài khoản?",
+      "deleted": "Tài khoản đã bị xóa.",
+      "signInAgain": "Vui lòng đăng nhập lại",
+      "creatorSupport": "Tài khoản nhà sáng tạo do đội hỗ trợ xóa: {{contact}}",
+      "failed": "Không thể xóa, vui lòng thử lại"
+    },
+    "localApiServer": {
+      "title": "Máy chủ API cục bộ",
+      "enable": "Phục vụ mô hình đã nạp",
+      "enableDescription": "Cho phép ứng dụng khác dùng mô hình đã nạp qua API tương thích OpenAI. Yêu cầu xếp hàng chờ cùng các cuộc trò chuyện.",
+      "starting": "Đang khởi động…",
+      "url": "URL máy chủ",
+      "copyUrl": "Sao chép URL",
+      "servedModel": "Đang phục vụ {{model}}",
+      "noModel": "Chưa nạp mô hình. Yêu cầu sẽ thất bại cho đến khi nạp một mô hình.",
+      "port": "Cổng",
+      "portInvalid": "Dùng cổng từ 1024 đến 65535",
+      "lan": "Cho phép thiết bị khác trong mạng",
+      "lanWarning": "Máy chủ có thể truy cập trên mọi mạng điện thoại đang kết nối: Wi-Fi, dữ liệu di động, điểm phát sóng và VPN. Đặt API key để giới hạn người dùng.",
+      "notOnWifi": "Không có Wi-Fi, nên không hiển thị URL mạng.",
+      "webApps": "Cho phép ứng dụng web",
+      "webAppsDescription": "Cho phép trang web trong trình duyệt dùng máy chủ này.",
+      "webAppsWarning": "Mọi trang web mở ra đều có thể dùng mô hình. Đặt API key để giới hạn.",
+      "apiKey": "API key",
+      "apiKeySet": "Yêu cầu phải gửi key này",
+      "apiKeyNotSet": "Không có key: mọi ứng dụng kết nối được tới máy chủ đều có thể dùng.",
+      "setApiKey": "Đặt key",
+      "clearApiKey": "Xóa key",
+      "apiKeyPlaceholder": "Nhập API key",
+      "stopToEdit": "Tắt máy chủ để thay đổi các cài đặt này.",
+      "lockedHint": "Tính năng Plus. Mở chi tiết.",
+      "teaserTitle": "Máy chủ API cục bộ là tính năng Plus",
+      "teaserBody": "Cho phép ứng dụng khác dùng mô hình đã nạp trên điện thoại này.",
+      "teaserGetPlus": "Nhận Plus",
+      "teaserNotNow": "Để sau",
+      "errors": {
+        "portInUse": "Cổng {{port}} đang được dùng. Tắt máy chủ và chọn cổng khác.",
+        "listenFailed": "Không thể khởi động máy chủ. Tắt rồi bật lại, hoặc chọn cổng khác.",
+        "stoppedListening": "Máy chủ đã dừng bất ngờ. Tắt rồi bật lại.",
+        "keyUnavailable": "Không thể đọc API key. Mở khóa điện thoại, rồi tắt máy chủ và bật lại."
+      }
+    }
+  },
+  "memory": {
+    "shortWarning": "Cảnh báo bộ nhớ",
+    "multimodalWarning": "Thiết bị này có thể không đủ tài nguyên cho mô hình đa phương thức.",
+    "memoryTight": "Bộ nhớ đang căng",
+    "lowMemory": "Bộ nhớ thấp",
+    "memoryDetailMessage": "Mô hình này cần ~{{needed}} nhưng ước tính chỉ dùng được ~{{available}}. Ước tính sẽ chính xác hơn khi dùng ứng dụng.",
+    "estimatedMemory": "Bộ nhớ ước tính: ~{{size}}",
+    "alerts": {
+      "memoryWarningTitle": "Cảnh báo bộ nhớ",
+      "memoryWarningMessage": "Mô hình này có thể vượt quá bộ nhớ khả dụng, gây mất ổn định. Tiếp tục nạp?",
+      "multimodalWarningTitle": "Cảnh báo hiệu năng thiết bị",
+      "multimodalWarningMessage": "Thiết bị này có thể không đủ tài nguyên cho mô hình đa phương thức. Nạp có thể gây mất ổn định. Vẫn tiếp tục?",
+      "combinedWarningTitle": "Cảnh báo hiệu năng",
+      "combinedWarningMessage": "Mô hình này có thể vượt quá bộ nhớ khả dụng và thiết bị này có thể không đủ tài nguyên cho mô hình đa phương thức. Nạp có thể gây mất ổn định. Vẫn tiếp tục?",
+      "cancel": "Hủy",
+      "continue": "Tiếp tục"
+    }
+  },
+  "storage": {
+    "checkFailed": "Không kiểm tra được dung lượng",
+    "lowStorage": "Dung lượng thấp! Mô hình {{modelSize}} > {{freeSpace}} còn trống"
+  },
+  "generation": {
+    "modelNotInitialized": "Ngữ cảnh mô hình chưa được khởi tạo",
+    "failedToGenerate": "Tạo kết quả thất bại"
+  },
+  "models": {
+    "fileManagement": {
+      "fileAlreadyExists": "File đã tồn tại",
+      "fileAlreadyExistsMessage": "Đã có file trùng tên. Bạn muốn làm gì?",
+      "replace": "Thay thế",
+      "keepBoth": "Giữ cả hai",
+      "copyingModel": "Đang sao chép file mô hình...",
+      "copyFailed": "Sao chép file mô hình thất bại"
+    },
+    "labels": {
+      "localModel": "Cục bộ",
+      "hfModel": "HF",
+      "unknownGroup": "Không rõ",
+      "availableToUse": "Sẵn sàng sử dụng",
+      "availableToDownload": "Có thể tải xuống",
+      "useAddButtonForMore": "Dùng nút + để tìm thêm mô hình"
+    },
+    "vision": "Thị giác",
+    "mmproj": "Bộ chiếu",
+    "multimodal": {
+      "settings": "Cài đặt đa phương thức",
+      "projectionModels": "Mô hình chiếu",
+      "noCompatibleModels": "Không tìm thấy mô hình chiếu tương thích",
+      "noProjectionModels": "Không có mô hình chiếu",
+      "selected": "Đã chọn",
+      "select": "Chọn",
+      "download": "Tải xuống",
+      "projectionNeededTitle": "Cần mô hình chiếu",
+      "projectionNeededMessage": "Mô hình này cần mô hình chiếu để dùng tính năng đa phương thức.",
+      "projectionMissingWarning": "Thiếu mô hình chiếu",
+      "projectionMissingShort": "Thiếu mô hình chiếu",
+      "reloadModelTitle": "Nạp lại mô hình",
+      "reloadModelMessage": "Cần nạp lại mô hình để áp dụng mô hình chiếu mới. Nạp lại ngay?",
+      "reload": "Nạp lại",
+      "deleteProjectionTitle": "Xóa mô hình chiếu",
+      "deleteProjectionMessage": "Bạn có chắc muốn xóa mô hình chiếu này?",
+      "cannotDeleteTitle": "Không thể xóa",
+      "visionControls": {
+        "enableVision": "Bật khả năng thị giác",
+        "disableVision": "Tắt khả năng thị giác",
+        "visionEnabled": "Đã bật thị giác",
+        "visionDisabled": "Đã tắt thị giác",
+        "textOnlyMode": "Chỉ văn bản",
+        "visionMode": "Đã bật thị giác",
+        "downloadWithVision": "Tải xuống kèm thị giác",
+        "downloadTextOnly": "Chỉ tải văn bản",
+        "visionToggleDescription": "Bật khả năng xử lý hình ảnh",
+        "projectionModelSize": "+{{size}} mô hình chiếu",
+        "visionModeDescription": "Xử lý hình ảnh và văn bản",
+        "textOnlyModeDescription": "Chỉ xử lý văn bản",
+        "includesVisionCapability": "Bao gồm khả năng thị giác",
+        "requiresProjectionModel": "Hãy tải mô hình chiếu tương thích trước"
+      },
+      "cannotDeleteActive": "Mô hình chiếu này đang được sử dụng.",
+      "cannotDeleteInUse": "Mô hình chiếu này đang được các mô hình LLM đã tải xuống sử dụng:",
+      "dependentModels": "Mô hình phụ thuộc:",
+      "visionWillBeDisabled": "Khả năng thị giác sẽ bị tắt với các mô hình này."
+    },
+    "buttons": {
+      "addFromHuggingFace": "Thêm từ Hugging Face",
+      "addLocalModel": "Thêm mô hình cục bộ",
+      "reset": "Đặt lại"
+    },
+    "modelsHeaderRight": {
+      "menuTitleHf": "Mô hình Hugging Face",
+      "menuTitleDownloaded": "Mô hình đã tải xuống",
+      "menuTitleGrouped": "Nhóm theo loại mô hình",
+      "menuTitleReset": "Đặt lại danh sách mô hình"
+    },
+    "modelsResetDialog": {
+      "proceedWithReset": "Tiếp tục đặt lại",
+      "confirmReset": "Xác nhận đặt lại"
+    },
+    "chatTemplate": {
+      "label": "Mẫu trò chuyện cơ sở:"
+    },
+    "details": {
+      "title": "File GGUF khả dụng"
+    },
+    "modelFile": {
+      "alerts": {
+        "cannotRemoveTitle": "Không thể gỡ bỏ",
+        "modelPreset": "Mô hình này là cài đặt sẵn.",
+        "downloadedFirst": "Mô hình đã được tải xuống. Hãy xóa file trước.",
+        "removeTitle": "Gỡ bỏ mô hình",
+        "removeMessage": "Bạn có chắc muốn gỡ mô hình này khỏi danh sách?",
+        "removeError": "Gỡ bỏ mô hình thất bại.",
+        "alreadyDownloadedTitle": "Mô hình đã tải xuống",
+        "alreadyDownloadedMessage": "Mô hình đã được tải xuống.",
+        "deleteTitle": "Xóa mô hình",
+        "deleteMessage": "Bạn có chắc muốn xóa mô hình đã tải xuống này?"
+      },
+      "buttons": {
+        "remove": "Gỡ bỏ"
+      },
+      "warnings": {
+        "storage": {
+          "message": "Không đủ dung lượng lưu trữ.",
+          "shortMessage": "Bộ nhớ sắp đầy"
+        },
+        "memory": {
+          "message": "Kích thước mô hình gần bằng hoặc vượt tổng bộ nhớ của thiết bị. Điều này có thể gây lỗi bất ngờ."
+        },
+        "legacy": {
+          "message": "Định dạng lượng tử hóa cũ - mô hình có thể không chạy được.",
+          "shortMessage": "Lượng tử hóa cũ"
+        },
+        "multiple": "{{count}} cảnh báo"
+      },
+      "labels": {
+        "downloadSpeed": "{{speed}}"
+      }
+    },
+    "search": {
+      "noResults": "Không tìm thấy mô hình",
+      "loadingMore": "Đang tải thêm...",
+      "searchPlaceholder": "Tìm mô hình Hugging Face",
+      "modelUpdatedLong": "Đã cập nhật {{time}} trước",
+      "modelUpdatedShort": "{{time}} trước",
+      "modelUpdatedJustNowLong": "Vừa cập nhật",
+      "modelUpdatedJustNowShort": "vừa xong",
+      "errorOccurred": "Không thể nạp mô hình. Hãy thử lại.",
+      "filters": {
+        "author": "Tác giả",
+        "authorPlaceholder": "Lọc theo tác giả...",
+        "sortBy": "Sắp xếp theo",
+        "clearFilters": "Xóa bộ lọc",
+        "showFilters": "Hiện bộ lọc",
+        "hideFilters": "Ẩn bộ lọc",
+        "sortRelevance": "Liên quan nhất",
+        "sortDownloads": "Lượt tải xuống",
+        "sortRecent": "Mới cập nhật",
+        "sortLikes": "Nhiều lượt thích nhất"
+      }
+    },
+    "hubRun": {
+      "title": "Tải xuống mô hình",
+      "resolving": "Đang tải chi tiết mô hình…",
+      "cancel": "Hủy",
+      "retry": "Thử lại",
+      "invalidLinkTitle": "Liên kết không hợp lệ",
+      "invalidLinkMessage": "Liên kết Hugging Face này thiếu hoặc có mô hình/file không hợp lệ.",
+      "resolveError": "Không thể tải chi tiết mô hình. Kiểm tra kết nối và thử lại."
+    },
+    "modelCard": {
+      "alerts": {
+        "deleteTitle": "Xóa mô hình",
+        "deleteMessage": "Bạn có chắc muốn xóa mô hình đã tải xuống này?",
+        "removeTitle": "Gỡ bỏ mô hình",
+        "removeMessage": "Bạn có chắc muốn gỡ mô hình này khỏi danh sách?"
+      },
+      "buttons": {
+        "settings": "Cài đặt",
+        "download": "Tải xuống",
+        "remove": "Gỡ bỏ",
+        "load": "Nạp",
+        "offload": "Giải phóng"
+      },
+      "labels": {
+        "skills": "Kỹ năng: ",
+        "vision": "Thị giác",
+        "visionSupported": "Được hỗ trợ",
+        "visionNotSupported": "Không hỗ trợ",
+        "visionUnknown": "Không rõ",
+        "capabilities": "khả năng.",
+        "modelName": "Tên mô hình",
+        "contextLength": "Độ dài ngữ cảnh",
+        "architecture": "Kiến trúc",
+        "author": "Tác giả",
+        "requiresProjectionModel": "Cần mô hình chiếu",
+        "downloadProjectionModel": "Tải xuống mô hình chiếu",
+        "viewModelCardOnHuggingFace": "Xem thẻ mô hình trên Hugging Face",
+        "draftOnlyReason": "Mô hình chỉ dùng làm draft. Chọn trong Cài đặt → Giải mã suy đoán."
+      },
+      "projectorOffer": {
+        "rowTitle": "Thị giác cần mô hình chiếu của nó",
+        "download": "Tải xuống",
+        "downloading": "Đang tải mô hình chiếu · {{progress}}%",
+        "a11yWithSize": "Tải xuống mô hình chiếu, {{size}}"
+      },
+      "accessibility": {
+        "expandDetails": "Mở rộng chi tiết",
+        "collapseDetails": "Thu gọn chi tiết",
+        "memoryWarning": "Cảnh báo bộ nhớ",
+        "integrityWarning": "Cảnh báo tính toàn vẹn",
+        "downloadProgress": "Tiến trình tải xuống",
+        "loadingIndicator": "Đang tải",
+        "loadButton": "Nạp mô hình",
+        "offloadButton": "Giải phóng mô hình",
+        "downloadButton": "Tải xuống mô hình",
+        "settingsButton": "Cài đặt mô hình",
+        "deleteButton": "Xóa mô hình",
+        "removeButton": "Gỡ bỏ mô hình",
+        "expandDetailsButton": "Mở rộng chi tiết mô hình",
+        "memoryWarningButton": "Hiện chi tiết cảnh báo bộ nhớ",
+        "integrityWarningButton": "Hiện chi tiết cảnh báo tính toàn vẹn",
+        "memoryWarningSnackbar": "Thông báo cảnh báo bộ nhớ"
+      }
+    },
+    "modelSettings": {
+      "template": {
+        "label": "Mẫu:",
+        "editButton": "Chỉnh sửa",
+        "dialogTitle": "Chỉnh sửa mẫu trò chuyện",
+        "note1": "Lưu ý: Thay đổi mẫu có thể làm thay đổi BOS, EOS và prompt hệ thống.",
+        "note2": "Dùng Nunjucks. Để trống để dùng mẫu của mô hình.",
+        "placeholder": "Nhập mẫu trò chuyện tại đây...",
+        "closeButton": "Đóng"
+      },
+      "stopWords": {
+        "label": "TỪ DỪNG",
+        "placeholder": "Thêm từ dừng mới"
+      },
+      "tokenSettings": {
+        "bos": "BOS",
+        "eos": "EOS",
+        "addGenerationPrompt": "Thêm prompt tạo văn bản",
+        "bosTokenPlaceholder": "Token BOS",
+        "eosTokenPlaceholder": "Token EOS",
+        "systemPrompt": "Prompt hệ thống"
+      }
+    },
+    "modelDescription": {
+      "size": "Kích thước: ",
+      "parameters": "Tham số: ",
+      "separator": " | ",
+      "notAvailable": "N/A"
+    },
+    "modelCapabilities": {
+      "questionAnswering": "Hỏi đáp",
+      "summarization": "Tóm tắt",
+      "reasoning": "Suy luận",
+      "roleplay": "Nhập vai",
+      "instructions": "Làm theo hướng dẫn",
+      "code": "Tạo mã",
+      "math": "Giải toán",
+      "multilingual": "Đa ngôn ngữ",
+      "rewriting": "Viết lại",
+      "creativity": "Viết sáng tạo",
+      "vision": "Thị giác",
+      "mtp": "Suy đoán (MTP)",
+      "mtpDraft": "Draft suy đoán"
+    }
+  },
+  "completionParams": {
+    "include_thinking_in_context": "Đưa phần suy nghĩ/lập luận của AI vào ngữ cảnh gửi tới mô hình. Tắt tùy chọn này có thể tiết kiệm ngữ cảnh. Có thể ảnh hưởng hiệu năng.",
+    "jinja": "Bật mẫu Jinja để định dạng trò chuyện. Khi bật, dùng xử lý mẫu trò chuyện dựa trên Jinja để tương thích tốt hơn với các mô hình hiện đại.",
+    "grammar": "Áp dụng quy tắc ngữ pháp cụ thể để văn bản tạo ra tuân theo cấu trúc hoặc định dạng nhất định",
+    "stop": "Định nghĩa các cụm từ cụ thể sẽ dừng tạo văn bản",
+    "n_predict": "Số token tối đa sẽ tạo. Đặt Không giới hạn để không giới hạn, hoặc Tùy chỉnh để chỉ định giá trị.",
+    "n_probs": "Hiển thị điểm xác suất cho các từ thay thế.",
+    "top_k": "Kiểm soát độ sáng tạo bằng cách giới hạn lựa chọn từ trong K lựa chọn có khả năng cao nhất. Giá trị thấp hơn giúp phản hồi tập trung hơn",
+    "top_p": "Cân bằng độ sáng tạo và tính mạch lạc. Giá trị cao hơn (gần 1.0) cho phép phản hồi sáng tạo hơn nhưng có thể kém tập trung hơn",
+    "min_p": "Xác suất tối thiểu để một token được xét. Lọc bỏ các từ ít khả năng để giảm phản hồi vô nghĩa hoặc lạc ngữ cảnh",
+    "temperature": "Kiểm soát độ sáng tạo so với tính dự đoán được. Giá trị cao hơn giúp phản hồi sáng tạo hơn nhưng kém tập trung hơn",
+    "penalty_last_n": "Kiểm tra lặp lại trong phạm vi bao xa về trước. Giá trị lớn hơn giúp ngăn lặp lại dài hạn",
+    "penalty_repeat": "Hạn chế lặp từ. Giá trị cao hơn giúp phản hồi dùng ngôn ngữ đa dạng hơn",
+    "penalty_freq": "Phạt các từ dùng quá nhiều. Giá trị cao hơn khuyến khích dùng vốn từ rộng hơn",
+    "penalty_present": "Giảm lặp lại chủ đề và ý tưởng. Giá trị cao hơn khuyến khích nội dung đa dạng hơn",
+    "mirostat": "Bật kiểm soát nâng cao độ sáng tạo của phản hồi. Đặt 1 hoặc 2 (mượt hơn) để điều chỉnh thông minh, theo thời gian thực mức ngẫu nhiên và tính mạch lạc.",
+    "mirostat_tau": "Đặt mức sáng tạo mục tiêu cho Mirostat. Giá trị cao hơn cho phép phản hồi đa dạng và giàu tưởng tượng hơn, giá trị thấp hơn đảm bảo đầu ra tập trung hơn.",
+    "mirostat_eta": "Tốc độ Mirostat điều chỉnh độ sáng tạo. Giá trị cao hơn nghĩa là điều chỉnh nhanh hơn",
+    "dry_multiplier": "Độ mạnh của tính năng DRY (Don't Repeat Yourself). Giá trị cao hơn ngăn lặp lại mạnh mẽ",
+    "dry_base": "Mức phạt cơ sở cho lặp lại trong chế độ DRY. Giá trị cao hơn ngăn lặp lại quyết liệt hơn",
+    "dry_allowed_length": "Bao nhiêu từ có thể lặp lại trước khi mức phạt DRY có hiệu lực",
+    "dry_penalty_last_n": "Tìm lặp lại trong phạm vi bao xa về trước trong chế độ DRY",
+    "dry_sequence_breakers": "Ký hiệu đặt lại bộ kiểm tra lặp lại trong chế độ DRY",
+    "ignore_eos": "Tiếp tục tạo văn bản ngay cả khi mô hình muốn dừng. Hữu ích để ép phản hồi dài hơn",
+    "logit_bias": "Ảnh hưởng khả năng các từ cụ thể xuất hiện trong phản hồi",
+    "seed": "Đặt hạt giống cho bộ tạo số ngẫu nhiên. Hữu ích để có kết quả tái lập được",
+    "xtc_probability": "Đặt khả năng loại bỏ token qua bộ lấy mẫu XTC. 0 là tắt",
+    "xtc_threshold": "Đặt ngưỡng xác suất tối thiểu để token bị loại bỏ qua bộ lấy mẫu XTC. (> 0.5 tắt XTC)",
+    "typical_p": "Bật lấy mẫu điển hình cục bộ với tham số p. 1.0 là tắt"
+  },
+  "about": {
+    "screenTitle": "Thông tin ứng dụng",
+    "description": "Ứng dụng đưa các mô hình ngôn ngữ trực tiếp lên điện thoại. Được xây dựng trên llama.cpp và llama.rn.",
+    "supportProject": "Ủng hộ dự án",
+    "supportProjectDescription": "Nếu thích dùng PocketPal AI, hãy cân nhắc ủng hộ dự án bằng cách:",
+    "githubButton": "Gắn sao trên GitHub",
+    "orBy": "hoặc bằng cách",
+    "versionCopiedTitle": "Đã sao chép phiên bản",
+    "versionCopiedDescription": "Thông tin phiên bản đã được sao chép vào bộ nhớ tạm",
+    "tour": "Giới thiệu",
+    "tourDescription": "Xem lại màn hình chào mừng để biết PocketPal AI có gì.",
+    "showIntroButton": "Xem lại phần giới thiệu",
+    "privacyPolicy": "Chính sách quyền riêng tư",
+    "termsOfService": "Điều khoản dịch vụ",
+    "openSourceNotices": "Thông báo mã nguồn mở",
+    "phononNoticesCredit": "Mô hình giọng nói Phonon và các giọng nói của Gradium, cấp phép theo Apache-2.0. Xây dựng trên Pocket TTS và codec Mimi của Kyutai."
+  },
+  "feedback": {
+    "title": "Gửi phản hồi",
+    "description": "Ý kiến của bạn rất quan trọng! Hãy cho biết PocketPal AI đang hỗ trợ bạn thế nào và chúng tôi có thể làm gì để ứng dụng hữu ích hơn.",
+    "shareThoughtsButton": "Chia sẻ suy nghĩ",
+    "useCase": {
+      "label": "Bạn đang dùng PocketPal AI để làm gì?",
+      "placeholder": "VD: tóm tắt, nhập vai, v.v."
+    },
+    "featureRequests": {
+      "label": "Yêu cầu tính năng",
+      "placeholder": "Bạn muốn thấy tính năng nào?"
+    },
+    "generalFeedback": {
+      "label": "Phản hồi chung",
+      "placeholder": "Chia sẻ thêm suy nghĩ khác nếu có."
+    },
+    "usageFrequency": {
+      "label": "Bạn dùng PocketPal AI thường xuyên đến đâu? (Tùy chọn)",
+      "options": {
+        "daily": "Hằng ngày",
+        "weekly": "Hằng tuần",
+        "monthly": "Hằng tháng",
+        "rarely": "Hiếm khi"
+      }
+    },
+    "email": {
+      "label": "Email liên hệ (Tùy chọn)",
+      "placeholder": "Địa chỉ email của bạn"
+    },
+    "submit": "Gửi phản hồi",
+    "validation": {
+      "required": "Vui lòng cung cấp ít nhất một phản hồi"
+    },
+    "success": "Cảm ơn phản hồi của bạn!",
+    "error": {
+      "general": "Lỗi khi gửi phản hồi. Vui lòng thử lại."
+    }
+  },
+  "components": {
+    "attachmentButton": {
+      "attachmentButtonAccessibilityLabel": "Gửi phương tiện"
+    },
+    "bubble": {
+      "msPerToken": "{{value}}ms/token",
+      "tokensPerSec": "{{value}} token/giây",
+      "promptTokensPerSec": "{{value}} token prompt/giây",
+      "cachedTokens": "{{value}} trong bộ nhớ đệm",
+      "ttft": "{{value}}ms TTFT",
+      "draftAccepted": "bản nháp: {{accepted}}/{{total}} ({{pct}}%)",
+      "interrupted": "Đã gián đoạn",
+      "truncated": "Bị cắt — có thể ngữ cảnh đã đầy"
+    },
+    "exportUtils": {
+      "fileSaved": "Đã lưu tệp",
+      "fileSavedMessage": "Tệp đã được lưu vào thư mục Tải xuống với tên {{filename}}",
+      "share": "Chia sẻ",
+      "ok": "OK",
+      "shareError": "Lỗi chia sẻ",
+      "shareErrorMessage": "Không thể chia sẻ tệp. Vui lòng thử lại.",
+      "saveError": "Lỗi khi lưu vào Tải xuống",
+      "saveOptions": "Tùy chọn lưu",
+      "saveOptionsMessage": "Không thể lưu trực tiếp vào Tải xuống. Chia sẻ tệp thay thế?",
+      "cancel": "Hủy",
+      "shareContentErrorMessage": "Không thể chia sẻ nội dung. Vui lòng thử lại.",
+      "exportError": "Lỗi xuất",
+      "exportErrorMessage": "Đã xảy ra lỗi khi xuất tệp. Vui lòng thử lại.",
+      "permissionRequired": "Cần quyền lưu trữ",
+      "permissionMessage": "Cần quyền để lưu tệp xuất vào thư mục Tải xuống.",
+      "permissionDenied": "Quyền bị từ chối",
+      "permissionDeniedMessage": "Không có quyền lưu trữ, tính năng xuất sẽ bị tắt.",
+      "continue": "Tiếp tục"
+    },
+    "thinkingBubble": {
+      "reasoning": "Suy luận"
+    },
+    "messageMenuButton": {
+      "accessibilityLabel": "Thao tác khác",
+      "openMenuAction": "Mở menu tin nhắn"
+    },
+    "markdownView": {
+      "selectionMenu": {
+        "copy": "Sao chép",
+        "copyAsMarkdown": "Sao chép dạng Markdown",
+        "copyImageUrl": "Sao chép URL ảnh",
+        "copyImageUrls": "Sao chép {{count}} URL ảnh"
+      },
+      "accessibility": {
+        "bulletPoint": "Dấu gạch đầu dòng",
+        "nestedBulletPoint": "Dấu gạch đầu dòng lồng nhau",
+        "orderedItem": "Mục danh sách {{n}}",
+        "nestedOrderedItem": "Mục danh sách lồng nhau {{n}}",
+        "quote": "Trích dẫn khối",
+        "nestedQuote": "Trích dẫn khối lồng nhau",
+        "tableRow": "Hàng {{n}}: {{content}}",
+        "rotorHeadings": "Tiêu đề",
+        "rotorLinks": "Liên kết",
+        "rotorImages": "Hình ảnh"
+      }
+    },
+    "pendingIndicator": {
+      "preparingTool": "Đang chuẩn bị công cụ",
+      "buildingPage": "Đang dựng trang",
+      "calculating": "Đang tính toán",
+      "lookingUpTime": "Đang tra thời gian",
+      "stopping": "Đang dừng…"
+    },
+    "toolMetrics": {
+      "tokens": "{{count}} token",
+      "elapsed": "{{seconds}} giây"
+    },
+    "chatEmptyPlaceholder": {
+      "noModelsTitle": "Không có mô hình nào",
+      "noModelsDescription": "Tải xuống một mô hình để bắt đầu trò chuyện với PocketPal",
+      "noModelsButton": "Tải xuống mô hình",
+      "activateModelTitle": "Kích hoạt mô hình để bắt đầu",
+      "activateModelDescription": "Chọn mô hình và tải xuống. Sau khi tải xong, chạm Nạp bên cạnh mô hình và bắt đầu trò chuyện.",
+      "activateModelButton": "Chọn mô hình",
+      "loading": "Đang tải...",
+      "gettingReadyTitle": "{{name}} đang chuẩn bị",
+      "gettingReadyDescription": "Chúng tôi sẽ báo ngay khi Pal có thể trò chuyện. Chạm biểu ngữ ở trên để xem tiến trình."
+    },
+    "chatInput": {
+      "inputPlaceholder": "Tin nhắn",
+      "thinkingToggle": {
+        "enableThinking": "Bật chế độ suy nghĩ",
+        "disableThinking": "Tắt chế độ suy nghĩ",
+        "thinkingEnabled": "Chế độ suy nghĩ đã bật",
+        "thinkingDisabled": "Chế độ suy nghĩ đã tắt",
+        "thinkText": "Suy nghĩ",
+        "cycleEffort": "Mức suy luận: {{level}}. Chạm đúp để chuyển mức suy luận"
+      }
+    },
+    "contentReportSheet": {
+      "title": "Báo cáo nội dung",
+      "privacyNote": "Chúng tôi không gửi nội dung tin nhắn hay chi tiết cuộc trò chuyện. Vui lòng mô tả cụ thể vấn đề gặp phải.",
+      "categoryLabel": "Danh mục báo cáo",
+      "selectCategory": "Chọn danh mục",
+      "categories": {
+        "hate": "Ngôn từ thù ghét",
+        "sexual": "Nội dung tình dục",
+        "selfHarm": "Tự gây hại",
+        "violence": "Bạo lực",
+        "other": "Khác"
+      },
+      "descriptionLabel": "Mô tả",
+      "descriptionPlaceholder": "Vui lòng mô tả vấn đề với nội dung này...",
+      "includeModelInfo": "Kèm thông tin mô hình",
+      "includeModelInfoDescription": "Kèm tên và định danh mô hình để giúp điều tra",
+      "noActiveModelNote": "Hiện không có mô hình nào đang hoạt động",
+      "submit": "Gửi báo cáo",
+      "validation": {
+        "title": "Thiếu thông tin",
+        "message": "Vui lòng chọn danh mục và cung cấp mô tả."
+      },
+      "success": {
+        "title": "Đã gửi báo cáo",
+        "message": "Cảm ơn báo cáo. Chúng tôi sẽ xem xét và xử lý phù hợp."
+      },
+      "error": {
+        "title": "Gửi báo cáo thất bại",
+        "message": "Không gửi được báo cáo. Vui lòng thử lại."
+      }
+    },
+    "modelErrorReportSheet": {
+      "title": "Báo cáo sự cố nạp mô hình",
+      "privacyNote": "Giúp cải thiện PocketPal bằng cách chia sẻ chi tiết lỗi này. Xem bên dưới những gì sẽ được chia sẻ - có thể bỏ chọn mục không muốn kèm theo.",
+      "errorMessage": "Thông báo lỗi",
+      "modelInfo": "Thông tin mô hình",
+      "modelName": "Tên",
+      "modelSource": "Nguồn",
+      "modelSize": "Kích thước",
+      "contextParams": "Tham số ngữ cảnh",
+      "deviceInfo": "Thông tin thiết bị",
+      "deviceModel": "Thiết bị",
+      "osVersion": "OS",
+      "memoryInfo": "Bộ nhớ",
+      "cpuArchitecture": "CPU",
+      "isEmulator": "Trình giả lập",
+      "additionalInfoLabel": "Ngữ cảnh bổ sung (tùy chọn)",
+      "additionalInfoPlaceholder": "Bất kỳ chi tiết bổ sung nào có thể giúp hiểu vấn đề...",
+      "submit": "Gửi báo cáo",
+      "success": {
+        "title": "Đã gửi báo cáo",
+        "message": "Cảm ơn đã giúp cải thiện PocketPal. Báo cáo sẽ giúp sửa sự cố này."
+      },
+      "error": {
+        "title": "Gửi báo cáo thất bại",
+        "message": "Không gửi được báo cáo. Vui lòng thử lại sau."
+      }
+    },
+    "completionSettings": {
+      "serverDefault": "mặc định của máy chủ",
+      "usingServerDefault": "Đang dùng mặc định của máy chủ: {{value}}",
+      "usingServerDefaultUnreported": "Đang dùng mặc định của máy chủ (không báo cáo)",
+      "resetToServerDefault": "Mặc định của máy chủ: {{value}} · Đặt lại",
+      "resetToServerDefaultAccessibilityLabel": "Đặt lại {{name}} về mặc định của máy chủ, {{value}}"
+    },
+    "chatGenerationSettingsSheet": {
+      "invalidValues": "Giá trị không hợp lệ",
+      "invalidNumericValuesMessage": "Phải là số hợp lệ",
+      "pleaseCorrect": "Vui lòng sửa các mục sau:",
+      "ok": "OK",
+      "saveChanges": "Lưu thay đổi",
+      "saveAsPreset": "Lưu làm cài đặt sẵn",
+      "title_session": "Cài đặt tạo văn bản cho trò chuyện (Phiên)",
+      "title_preset": "Cài đặt tạo văn bản cho trò chuyện (Cài đặt sẵn)",
+      "resetToSystemDefaults": "Đặt lại về mặc định hệ thống",
+      "resetToPreset": "Đặt lại về cài đặt sẵn",
+      "applytoPresetAlert": {
+        "title": "Thành công",
+        "message": "Các cài đặt này sẽ áp dụng cho mọi phiên sau"
+      },
+      "palSettings": "Cài đặt Pal",
+      "settingsSource": "Nguồn cài đặt"
+    },
+    "palGenerationSettingsSheet": {
+      "title": "Cài đặt tạo văn bản - {{palName}}",
+      "invalidValues": "Giá trị không hợp lệ",
+      "invalidNumericValuesMessage": "Phải là số hợp lệ",
+      "pleaseCorrect": "Vui lòng sửa các mục sau:",
+      "ok": "OK",
+      "error": "Lỗi",
+      "failedToSave": "Không lưu được cài đặt Pal",
+      "resetToGlobal": "Đặt lại về mặc định toàn cục",
+      "resetToSystem": "Đặt lại về mặc định hệ thống",
+      "clearPalSettings": "Xóa cài đặt Pal",
+      "customSettingsFor": "Cài đặt tùy chỉnh cho {{palName}}",
+      "inheritedSettingsFor": "Cài đặt kế thừa cho {{palName}}"
+    },
+    "chatHeaderTitle": {
+      "defaultTitle": "Trò chuyện"
+    },
+    "fileMessage": {
+      "fileButtonAccessibilityLabel": "Tệp"
+    },
+    "chatPalModelPickerSheet": {
+      "modelsTab": "Mô hình",
+      "palsTab": "Pals",
+      "noPal": "Không dùng Pal",
+      "disablePal": "Tắt Pal đang hoạt động",
+      "noDescription": "Không có mô tả",
+      "assistantType": "Trợ lý",
+      "roleplayType": "Nhập vai",
+      "videoType": "Video",
+      "confirmationTitle": "Xác nhận",
+      "modelSwitchMessage": "Pal này có mô hình mặc định khác ({{modelName}}). Chuyển sang mô hình mặc định của Pal?",
+      "keepButton": "Giữ nguyên",
+      "switchButton": "Chuyển"
+    },
+    "downloadErrorDialog": {
+      "downloadFailedTitle": "Tải xuống thất bại",
+      "downloadFailedMessage": "Không tải được mô hình: {{message}}",
+      "unauthorizedTitle": "Xác thực thất bại",
+      "unauthorizedMessage": "Token Hugging Face có vẻ không hợp lệ hoặc đã hết hạn. Hãy cập nhật token trong cài đặt.",
+      "forbiddenTitle": "Truy cập bị từ chối",
+      "forbiddenMessage": "Bạn không có quyền truy cập mô hình này. Hãy đảm bảo:",
+      "forbiddenSteps": [
+        "Token có quyền \"read\"",
+        "Bạn đã yêu cầu và được cấp quyền truy cập mô hình này",
+        "Chủ sở hữu mô hình đã phê duyệt yêu cầu truy cập"
+      ],
+      "getTokenTitle": "Lấy token Hugging Face",
+      "getTokenMessage": "Mô hình này cần token Hugging Face để tải xuống.",
+      "getTokenSteps": [
+        "Vào huggingface.co và đăng nhập",
+        "Đến Settings > Access Tokens",
+        "Tạo token mới với quyền \"read\"",
+        "Sao chép token và dán vào trường token"
+      ],
+      "tokenDisabledTitle": "Token đang bị tắt",
+      "tokenDisabledMessage": "Đã đặt token Hugging Face nhưng hiện đang bị tắt. Mô hình này cần token để tải xuống. Hãy bật token để tiếp tục.",
+      "enableAndRetry": "Bật và thử lại",
+      "goToSettings": "Đến Cài đặt",
+      "tryAgain": "Thử lại",
+      "viewOnHuggingFace": "Xem mô hình trên HF ↗"
+    },
+    "headerRight": {
+      "deleteChatTitle": "Xóa trò chuyện",
+      "deleteChatMessage": "Bạn có chắc muốn xóa trò chuyện này?",
+      "generationSettings": "Cài đặt tạo văn bản",
+      "model": "Mô hình",
+      "duplicateChatHistory": "Nhân bản lịch sử trò chuyện",
+      "makeChatTemporary": "Chuyển thành trò chuyện tạm thời",
+      "export": "Xuất/Nhập",
+      "exportCurrentSession": "Xuất phiên hiện tại",
+      "exportCurrentSessionMarkdown": "Xuất dạng Markdown",
+      "exportAllSessions": "Xuất tất cả phiên",
+      "exportChatSession": "Xuất phiên trò chuyện",
+      "importSessions": "Nhập phiên"
+    },
+    "hfTokenSheet": {
+      "title": "Token Hugging Face",
+      "description": "Cần thiết để truy cập mô hình có giới hạn",
+      "inputLabel": "Token truy cập cá nhân",
+      "inputPlaceholder": "Dán token vào đây",
+      "save": "Lưu token",
+      "saved": "Đã lưu token thành công",
+      "reset": "Đặt lại token",
+      "resetSuccess": "Đã xóa token thành công",
+      "instructions": "Cách lấy token:",
+      "instructionsSteps": [
+        "Vào huggingface.co và đăng nhập",
+        "Đến Settings > Access Tokens",
+        "Tạo token mới với quyền \"read\"",
+        "Sao chép token và dán vào bên dưới"
+      ],
+      "getTokenLink": "Lấy token từ huggingface.co ↗",
+      "error": {
+        "saving": "Lỗi khi lưu token",
+        "missing": "Cần token Hugging Face",
+        "invalid": "Token không hợp lệ hoặc đã hết hạn",
+        "gatedModelAccess": "Truy cập mô hình có giới hạn này đã bị từ chối"
+      },
+      "gatedModelIndicator": "Cần token",
+      "tokenRequired": "Mô hình này cần token truy cập Hugging Face",
+      "searchErrorHint": "Token API Hugging Face không hợp lệ hoặc đã hết hạn. Để tiếp tục tìm kiếm, hãy xóa token hoặc tắt xác thực bằng token trong Cài đặt.",
+      "disableAndRetry": "Tắt token & thử lại"
+    },
+    "modelSettingsSheet": {
+      "modelSettings": "Cài đặt mô hình",
+      "saveChanges": "Lưu thay đổi",
+      "reasoningSection": "Suy luận",
+      "isReasoningModel": "Mô hình suy luận",
+      "isReasoningModelHelp": "Hiển thị điều khiển suy nghĩ cho mô hình này, ngay cả khi không được tự động phát hiện.",
+      "supportsEffort": "Hỗ trợ mức nỗ lực theo cấp",
+      "effortValues": "Các mức nỗ lực mô hình này hỗ trợ",
+      "effortLevels": {
+        "minimal": "Tối thiểu",
+        "low": "Thấp",
+        "medium": "Trung bình",
+        "high": "Cao",
+        "xhigh": "Rất cao",
+        "max": "Tối đa"
+      }
+    },
+    "modelsHeaderRight": {
+      "menuTitleHf": "Mô hình Hugging Face",
+      "menuTitleDownloaded": "Mô hình đã tải xuống",
+      "menuTitleGrouped": "Nhóm theo loại mô hình",
+      "menuTitleReset": "Đặt lại danh sách mô hình"
+    },
+    "modelsResetDialog": {
+      "proceedWithReset": "Tiếp tục đặt lại",
+      "confirmReset": "Xác nhận đặt lại"
+    },
+    "palSheet": {
+      "title": {
+        "edit": "Chỉnh sửa Pal",
+        "newPal": "Pal mới",
+        "newVideoPal": "Video Pal mới"
+      },
+      "description": "Mô tả",
+      "descriptionPlaceholder": "Nhập mô tả ngắn về Pal",
+      "parameters": "Tham số",
+      "generationSettings": "Cài đặt tạo văn bản",
+      "configureGenerationSettings": "Cấu hình cài đặt tạo văn bản",
+      "validation": {
+        "nameRequired": "Cần nhập tên",
+        "generatingPromptRequired": "Cần prompt tạo khi dùng prompt AI",
+        "promptModelRequired": "Cần mô hình tạo prompt khi dùng prompt AI"
+      },
+      "talents": "Tài năng",
+      "talentNames": {
+        "render_html": "Xem trước HTML",
+        "calculate": "Biểu thức toán học",
+        "datetime": "Ngày & giờ",
+        "web_search": "Tìm kiếm web",
+        "read_url": "Đọc trang web"
+      },
+      "talentDescriptions": {
+        "render_html": "Hiển thị tài liệu HTML ngay trong trò chuyện",
+        "calculate": "Tính biểu thức toán học",
+        "datetime": "Lấy ngày và giờ hiện tại",
+        "web_search": "Tìm kiếm trên internet thông tin mới nhất (cần khóa API trong Cài đặt)",
+        "read_url": "Đọc toàn bộ nội dung trang web (cần khóa API trong Cài đặt)"
+      },
+      "greeting": {
+        "sectionLabel": "Lời chào",
+        "textLabel": "Tin nhắn chào",
+        "textPlaceholder": "Pal này nên nói gì khi trò chuyện trống?",
+        "suggestedPromptsLabel": "Prompt gợi ý",
+        "addPromptButton": "Thêm prompt",
+        "promptPlaceholder": "Prompt ngắn cho thẻ gợi ý",
+        "removePromptLabel": "Xóa prompt"
+      }
+    },
+    "assistantPalSheet": {
+      "title": {
+        "create": "Tạo Assistant Pal",
+        "edit": "Chỉnh sửa Assistant Pal"
+      },
+      "palName": "Tên Pal",
+      "palNamePlaceholder": "Tên",
+      "defaultModel": "Mô hình mặc định",
+      "defaultModelPlaceholder": "Chọn mô hình",
+      "validation": {
+        "generatingPromptRequired": "Cần prompt tạo",
+        "promptModelRequired": "Cần mô hình tạo prompt"
+      },
+      "create": "Tạo"
+    },
+    "modelNotAvailable": {
+      "noModelsDownloaded": "Chưa tải xuống mô hình nào. Hãy tải xuống một mô hình trước.",
+      "downloadAModel": "Tải xuống mô hình",
+      "defaultModelNotDownloaded": "Pal này đề xuất một mô hình cụ thể cần tải xuống, hoặc chọn mô hình khác.",
+      "modelNotDownloadedShort": "Chưa tải xuống mô hình",
+      "recommendedModel": "Mô hình đề xuất",
+      "cancelDownload": "Hủy tải xuống",
+      "download": "Tải xuống"
+    },
+    "roleplayPalSheet": {
+      "title": {
+        "create": "Tạo Roleplay Pal",
+        "edit": "Chỉnh sửa Roleplay Pal"
+      },
+      "palName": "Tên Pal",
+      "palNamePlaceholder": "Tên",
+      "defaultModel": "Mô hình mặc định",
+      "defaultModelPlaceholder": "Chọn mô hình",
+      "descriptionSection": "Mô tả",
+      "world": "Thế giới",
+      "worldPlaceholder": "Kỳ ảo",
+      "location": "Địa điểm",
+      "locationPlaceholder": "Khu rừng mê hoặc",
+      "locationSublabel": "Câu chuyện diễn ra ở đâu?",
+      "aiRole": "Vai của AI",
+      "aiRolePlaceholder": "Eldara, tinh linh rừng tinh nghịch",
+      "aiRoleSublabel": "Đặt vai cho nhân vật",
+      "userRole": "Vai người dùng",
+      "userRolePlaceholder": "Ngài Elandor, hiệp sĩ dũng cảm",
+      "userRoleSublabel": "Bạn là ai?",
+      "situation": "Tình huống",
+      "situationPlaceholder": "Nhiệm vụ giải cứu, giải quyết bí ẩn",
+      "toneStyle": "Giọng điệu/Phong cách",
+      "toneStylePlaceholder": "Nghiêm túc",
+      "validation": {
+        "promptModelRequired": "Cần mô hình tạo prompt"
+      },
+      "create": "Tạo"
+    },
+    "lookiePalSheet": {
+      "title": {
+        "create": "Tạo Lookie Pal",
+        "edit": "Chỉnh sửa Lookie Pal"
+      },
+      "palName": "Tên Pal",
+      "palNamePlaceholder": "Nhập tên cho Lookie Pal",
+      "visionModel": "Mô hình thị giác",
+      "visionModelPlaceholder": "Chọn mô hình thị giác",
+      "requiredModelsSection": "Mô hình cần thiết",
+      "captureInterval": "Khoảng chụp",
+      "captureIntervalHelper": "Thời gian giữa các lần chụp tự động, tính bằng mili giây",
+      "create": "Tạo"
+    },
+    "sendButton": {
+      "accessibilityLabel": "Gửi"
+    },
+    "systemPromptSection": {
+      "sectionTitle": "Prompt hệ thống",
+      "useAIPrompt": "Dùng AI tạo prompt hệ thống",
+      "modelSelector": {
+        "label": "Chọn mô hình để tạo*",
+        "sublabel": "Đề xuất: Llama 3.2 3B hoặc Qwen3 4B Instruct 2507.",
+        "placeholder": "Chọn mô hình"
+      },
+      "generatingPrompt": {
+        "label": "Mục đích & ngữ cảnh",
+        "placeholder": "Mô tả vai trò, mục đích hoặc bối cảnh cho Pal này..."
+      },
+      "buttons": {
+        "loadingModel": "Đang nạp mô hình...",
+        "stopGenerating": "Dừng tạo",
+        "generatePrompt": "Tạo prompt hệ thống",
+        "resetParameters": "Đặt lại tham số",
+        "resetTemplate": "Đặt lại mẫu"
+      },
+      "systemPrompt": {
+        "label": "Prompt hệ thống",
+        "sublabel": "Thoải mái chỉnh sửa và thử nghiệm để tìm prompt tối ưu cho bối cảnh",
+        "placeholder": "Bạn là trợ lý hữu ích"
+      },
+      "warnings": {
+        "promptChanged": "Prompt hệ thống đã được thay đổi thủ công"
+      },
+      "generationBusy": "Một câu trả lời vẫn đang chạy. Hãy thử lại khi xong."
+    },
+    "sidebarContent": {
+      "menuItems": {
+        "chat": "Trò chuyện",
+        "models": "Mô hình",
+        "pals": "Pals",
+        "benchmark": "Đo hiệu năng",
+        "settings": "Cài đặt",
+        "appInfo": "Thông tin ứng dụng",
+        "testCompletion": "Kiểm tra hoàn thành"
+      },
+      "deleteChatTitle": "Xóa trò chuyện",
+      "deleteChatMessage": "Bạn có chắc muốn xóa trò chuyện này?",
+      "select": "Chọn",
+      "nSelected": "Đã chọn {{count}}",
+      "selectAll": "Chọn tất cả",
+      "deselectAll": "Bỏ chọn tất cả",
+      "exportCount": "Xuất ({{count}})",
+      "deleteCount": "Xóa ({{count}})",
+      "bulkDeleteTitle": "Xóa phiên trò chuyện",
+      "bulkDeleteMessage": "Xóa {{count}} phiên trò chuyện? Hành động này không thể hoàn tác.",
+      "bulkDeleteError": "Không xóa được phiên trò chuyện. Hãy thử lại.",
+      "exportError": "Không xuất được phiên trò chuyện. Hãy thử lại.",
+      "bulkExportError": "Không xuất được phiên trò chuyện. Hãy thử lại.",
+      "pin": "Ghim",
+      "unpin": "Bỏ ghim",
+      "dateGroups": {
+        "pinned": "Đã ghim",
+        "today": "Hôm nay",
+        "yesterday": "Hôm qua",
+        "thisWeek": "Tuần này",
+        "lastWeek": "Tuần trước",
+        "twoWeeksAgo": "2 tuần trước",
+        "threeWeeksAgo": "3 tuần trước",
+        "fourWeeksAgo": "4 tuần trước",
+        "lastMonth": "Tháng trước",
+        "older": "Cũ hơn"
+      }
+    },
+    "usageStats": {
+      "tooltip": {
+        "title": "Mức dùng bộ nhớ",
+        "used": "Đã dùng: ",
+        "total": "Tổng: ",
+        "usage": "Mức dùng: "
+      },
+      "byteSizes": [
+        "Byte",
+        "KB",
+        "MB",
+        "GB"
+      ]
+    },
+    "chatView": {
+      "menuItems": {
+        "copy": "Sao chép",
+        "regenerate": "Tạo lại",
+        "regenerateWith": "Tạo lại với",
+        "edit": "Chỉnh sửa",
+        "reportContent": "Báo cáo nội dung"
+      }
+    },
+    "palHeaderRight": {
+      "exportAllPals": "Xuất tất cả Pal",
+      "importPals": "Nhập Pal",
+      "importSuccess": "Đã nhập thành công {{count}} Pal.",
+      "importError": "Không nhập được Pal. Hãy kiểm tra định dạng tệp."
+    }
+  },
+  "palsScreen": {
+    "sectionTitles": {
+      "myPalsLocal": "Pal của tôi (cục bộ)",
+      "myLibrary": "Thư viện của tôi (palshub.ai)",
+      "discoverPals": "Khám phá Pal (palshub.ai)"
+    },
+    "systemPrompt": "Prompt hệ thống",
+    "videoAnalysis": "Phân tích video",
+    "videoAnalysisDescription": "Đây là trợ lý AI dựa trên video, cung cấp bình luận theo thời gian thực trên luồng video từ camera của thiết bị.",
+    "captureInterval": "Khoảng chụp",
+    "captureIntervalUnit": "ms",
+    "world": "Thế giới",
+    "toneStyle": "Giọng điệu/Phong cách",
+    "aiRole": "Vai trò của AI",
+    "userRole": "Vai trò của tôi",
+    "prompt": "Prompt",
+    "assistant": "Trợ lý",
+    "roleplay": "Nhập vai",
+    "video": "Video",
+    "deletePal": "Xóa Pal",
+    "deletePalMessage": "Chắc chắn muốn xóa Pal này?",
+    "missingModel": "Thiếu mô hình",
+    "missingModelMessage": "Mô hình mặc định \"{{modelName}}\" cho Pal này không khả dụng. Hãy tải xuống trong bảng chỉnh sửa hoặc chọn mô hình khác.",
+    "search": "Tìm kiếm",
+    "profile": "Hồ sơ",
+    "signIn": "Đăng nhập",
+    "addPal": "Thêm Pal",
+    "signInToAccessLibrary": "Đăng nhập để truy cập thư viện từ palshub.ai",
+    "signOut": "Đăng xuất",
+    "signOutConfirmation": "Chắc chắn muốn đăng xuất?",
+    "signOutError": "Đăng xuất thất bại. Hãy thử lại.",
+    "account": "Tài khoản",
+    "signInToPalsHub": "Đăng nhập PalsHub",
+    "signInDescription": "Truy cập thư viện, tạo Pal riêng tư và đồng bộ giữa các thiết bị",
+    "searchAllPals": "Tìm mọi Pal...",
+    "deletePalConfirmation": "Chắc chắn muốn xóa \"{{palName}}\"?",
+    "filters": {
+      "all": "Tất cả",
+      "myPals": "Pal của tôi",
+      "local": "Cục bộ",
+      "video": "Video",
+      "free": "Miễn phí",
+      "premium": "Premium"
+    },
+    "labels": {
+      "free": "Miễn phí",
+      "premium": "Premium",
+      "private": "Riêng tư",
+      "download": "Tải xuống",
+      "getFree": "Nhận miễn phí"
+    },
+    "sortOptions": {
+      "newest": "Mới nhất",
+      "oldest": "Cũ nhất",
+      "rating": "Đánh giá cao nhất",
+      "popular": "Phổ biến nhất"
+    },
+    "palDetailSheet": {
+      "by": "bởi",
+      "unknown": "Không rõ",
+      "rating": "Đánh giá",
+      "reviews": "Nhận xét",
+      "created": "Đã tạo",
+      "description": "Mô tả",
+      "noDescriptionAvailable": "Không có mô tả.",
+      "categories": "Danh mục",
+      "tags": "Thẻ",
+      "systemPrompt": "Prompt hệ thống",
+      "downloaded": "Đã tải xuống",
+      "success": "Thành công",
+      "palAddedToCollection": "Đã thêm Pal vào bộ sưu tập!",
+      "error": "Lỗi",
+      "failedToLoadDetails": "Không tải được chi tiết Pal",
+      "failedToDownload": "Không tải xuống được Pal",
+      "notAvailable": "N/A"
+    },
+    "purchase": {
+      "buy": "{{price}}",
+      "open": "Mở",
+      "install": "Cài đặt",
+      "pending": "Đang chờ",
+      "unlocking": "Đang mở khóa",
+      "retry": "Thử lại",
+      "supportCode": "Mã hỗ trợ: {{code}}",
+      "noLongerAvailable": "Pal này không còn khả dụng. Có thể {{refundLink}}.",
+      "refundLink": "yêu cầu Apple hoàn tiền",
+      "notCompleted": "Không thể hoàn tất giao dịch mua này. Google sẽ hoàn tiền.",
+      "withdrawnRefunding": "Pal này đã bị gỡ. Liên hệ hỗ trợ để hoàn tiền.",
+      "invalid": "Không thể xác minh giao dịch mua này.",
+      "heldInvalid": "Không thể mở khóa giao dịch mua này. Liên hệ hỗ trợ kèm mã này.",
+      "recommendedModel": "Mô hình đề xuất",
+      "sampleExchange": "Cuộc trò chuyện mẫu",
+      "signInLine": "Đã sở hữu? Đăng nhập",
+      "storeOnly": "Khả dụng trong phiên bản Google Play / App Store",
+      "licenseNotice": "Đang mua giấy phép sử dụng Pal này.",
+      "termsOfSale": "Điều khoản bán hàng",
+      "appleMediaTerms": "Điều khoản Apple Media Services",
+      "linkPrompt": "Đăng nhập để dùng trên các thiết bị khác nữa",
+      "linkSignIn": "Đăng nhập",
+      "dismiss": "Để sau",
+      "linkConflict": "Các giao dịch mua này đã liên kết với tài khoản khác.",
+      "restorePurchases": "Khôi phục giao dịch mua",
+      "badgePending": "Đang chờ",
+      "badgeUnlocking": "Đang mở khóa",
+      "badgeUpdate": "Có bản cập nhật",
+      "updatePrompt": "Đã có phiên bản mới từ người tạo.",
+      "updatePromptWithNote": "Đã có phiên bản mới từ người tạo: {{note}}.",
+      "updateButton": "Cập nhật",
+      "updateConfirmText": "Thao tác này thay thế các chỉnh sửa của bạn ở những phần người tạo đã thay đổi.",
+      "updateConfirm": "Cập nhật",
+      "updateCancel": "Hủy",
+      "modelStep": {
+        "download": "Tải xuống · {{size}}",
+        "startChat": "Bắt đầu trò chuyện",
+        "needsMemory": "Pal này cần thiết bị có ít nhất {{size}} bộ nhớ cho mô hình nhỏ nhất của nó.",
+        "noModelFits": "Thiết bị này không đủ bộ nhớ cho Pal này."
+      }
+    }
+  },
+  "validation": {
+    "nameRequired": "Cần nhập tên",
+    "systemPromptRequired": "Cần nhập prompt hệ thống",
+    "worldRequired": "Cần nhập thế giới",
+    "locationRequired": "Cần nhập địa điểm",
+    "aiRoleRequired": "Cần nhập vai trò của AI",
+    "userRoleRequired": "Cần nhập vai trò người dùng",
+    "situationRequired": "Cần nhập tình huống",
+    "toneStyleRequired": "Cần nhập giọng điệu/phong cách"
+  },
+  "camera": {
+    "permissionTitle": "Cần quyền máy ảnh",
+    "permissionMessage": "PocketPal cần quyền truy cập máy ảnh để phân tích hình ảnh",
+    "requestingPermission": "Đang yêu cầu quyền máy ảnh...",
+    "noDevice": "Không tìm thấy thiết bị máy ảnh",
+    "errorTitle": "Lỗi máy ảnh",
+    "errorMessage": "Đã xảy ra lỗi khi chụp ảnh",
+    "flip": "Lật",
+    "analyzing": "Đang phân tích hình ảnh...",
+    "startCamera": "Bật máy ảnh",
+    "stopCamera": "Tắt máy ảnh",
+    "promptPlaceholder": "Bạn muốn biết gì về hình ảnh này?",
+    "takePhoto": "Máy ảnh"
+  },
+  "video": {
+    "permissionTitle": "Cần quyền truy cập camera",
+    "permissionMessage": "PocketPal cần quyền truy cập camera để phân tích video",
+    "requestingPermission": "Đang xin quyền truy cập camera...",
+    "noDevice": "Không tìm thấy thiết bị camera",
+    "errorTitle": "Lỗi camera",
+    "errorMessage": "Đã xảy ra lỗi với camera",
+    "flip": "Lật",
+    "analyzing": "Đang phân tích video...",
+    "startCamera": "Bật camera",
+    "stopCamera": "Tắt camera",
+    "promptPlaceholder": "Muốn biết gì về video này?",
+    "captureInterval": "Khoảng chụp",
+    "captureIntervalUnit": "ms",
+    "liveCommentary": "Bình luận trực tiếp",
+    "emptyPlaceholder": {
+      "title": "Chào mừng đến với Lookie",
+      "subtitle": "Phân tích video thời gian thực riêng tư trên thiết bị",
+      "experimentalNotice": "Đây là tính năng thử nghiệm. Độ chính xác phụ thuộc vào mô hình đã chọn, tốc độ phụ thuộc vào cấu hình thiết bị, và một số mô hình có thể không hoạt động.",
+      "howToUse": "Cách dùng:",
+      "step1": "• Sửa prompt (tùy chọn) để hướng dẫn phân tích",
+      "step2": "• Chạm nút camera để bắt đầu phân tích video trực tiếp",
+      "step3": "• Điều chỉnh tần suất chụp khi camera đang hoạt động",
+      "step4": "• Chuyển sang Pal khác để trò chuyện văn bản thông thường"
+    }
+  },
+  "screenTitles": {
+    "chat": "Trò chuyện",
+    "models": "Mô hình",
+    "pals": "Pals (thử nghiệm)",
+    "benchmark": "Đo hiệu năng",
+    "settings": "Cài đặt",
+    "appInfo": "Thông tin ứng dụng",
+    "testCompletion": "Kiểm tra tạo văn bản"
+  },
+  "chat": {
+    "conversationReset": "Đã đặt lại cuộc trò chuyện!",
+    "modelNotLoaded": "Mô hình chưa được nạp. Vui lòng khởi tạo mô hình.",
+    "completionFailed": "Tạo văn bản thất bại: ",
+    "toolCallTruncated": "Lệnh gọi công cụ bị cắt — mô hình có thể đã hết chỗ. Hãy thử ngữ cảnh lớn hơn hoặc yêu cầu nhỏ hơn.",
+    "speculativeInitFailed": "Thiết bị này không thể khởi động giải mã suy đoán cho mô hình này — nhiều khả năng không đủ bộ nhớ cho ngữ cảnh nháp. Hãy tắt Giải mã suy đoán trong Cài đặt → Cài đặt nâng cao rồi thử lại.",
+    "loadingModel": "Đang nạp mô hình ...",
+    "typeYourMessage": "Nhập tin nhắn tại đây",
+    "load": "Nạp",
+    "goToModels": "Đi tới Mô hình",
+    "readyToChat": "Sẵn sàng trò chuyện? Nạp mô hình đã dùng gần nhất.",
+    "pleaseLoadModel": "Nạp một mô hình để trò chuyện.",
+    "multimodalNotEnabled": "Đa phương thức chưa được bật cho mô hình này. Hình ảnh sẽ hiển thị nhưng không được AI xử lý.",
+    "cannotSendWithoutModel": "Nạp mô hình trước",
+    "toolCompatWarning": "Mô hình này có thể không hỗ trợ gọi công cụ. Kết quả có thể không đáng tin cậy.",
+    "softCapWarning": "Bắt đầu cuộc trò chuyện mới để đạt hiệu năng tốt nhất.",
+    "contextWarning": "Cuộc trò chuyện này đang dài ra và có thể sắp hết chỗ.",
+    "contextRemoteHedged": "Câu trả lời này có thể đã bị cắt. Hãy gửi lại hoặc rút ngắn yêu cầu.",
+    "contextFull": "Cuộc trò chuyện đã hết chỗ. Bắt đầu cuộc trò chuyện mới hoặc tăng kích thước ngữ cảnh.",
+    "contextFullRemote": "Cuộc trò chuyện đã hết chỗ. Bắt đầu cuộc trò chuyện mới.",
+    "contextFullEscalated": "Vẫn hết chỗ. Bắt đầu cuộc trò chuyện mới, hoặc tăng kích thước ngữ cảnh để tiếp tục.",
+    "contextFullHeavyTalent": "Cuộc trò chuyện đã hết chỗ — {{talent}} thường cần nhiều chỗ hơn. Bắt đầu cuộc trò chuyện mới hoặc tăng kích thước ngữ cảnh.",
+    "contextBannerDismiss": "Bỏ qua",
+    "contextNewChat": "Cuộc trò chuyện mới",
+    "contextIncrease": "Tăng ngữ cảnh",
+    "contextMoreRoom": "Thêm chỗ",
+    "increaseContextTitle": "Cho cuộc trò chuyện này thêm chỗ",
+    "increaseContextBody": "Chỗ là bộ nhớ làm việc của mô hình — lượng nội dung trò chuyện mà mô hình có thể ghi nhớ cùng lúc. Thêm chỗ nghĩa là trò chuyện dài hơn trước khi câu trả lời bị cắt.",
+    "increaseContextTokensUnit": "token",
+    "increaseContextWordsRam": "~{{words}} từ · ≈{{ram}} RAM",
+    "increaseContextFitsChip": "Vừa",
+    "increaseContextTightChip": "Chật",
+    "increaseContextWontFitChip": "Không vừa",
+    "increaseContextFitsStatus": "Thoải mái cho thiết bị này.",
+    "increaseContextFitsUnconstrainedStatus": "RAM dồi dào — chỉ bị giới hạn bởi mô hình.",
+    "increaseContextTightStatus": "Vượt quá ~{{tokens}}, thiết bị này có thể thiếu bộ nhớ và chậm lại. Vẫn có thể thử.",
+    "increaseContextWontFitStatus": "~{{tokens}} có thể không vừa trong bộ nhớ của thiết bị này. Hãy chọn kích thước nhỏ hơn.",
+    "increaseContextModelMax": "{{tokens}} · tối đa của mô hình",
+    "increaseContextHedge": "Nạp lại mất vài giây. Không có gì trong cuộc trò chuyện bị mất.",
+    "increaseContextAdvanced": "Nâng cao",
+    "increaseContextAdvancedBody": "Kích thước ngữ cảnh cho cuộc trò chuyện này: {{from}} → {{to}} token (tối đa của mô hình {{max}}). Giới hạn thiết bị là ước tính và tăng lên khi các ngữ cảnh lớn hơn nạp thành công.",
+    "increaseContextSliderA11yLabel": "Kích thước ngữ cảnh",
+    "increaseContextSliderA11yValue": "{{tokens}} token",
+    "increaseContextConfirmSize": "Đặt thành {{size}}",
+    "increaseContextReloadingShort": "Đang nạp lại…",
+    "increaseContextNoFitBody": "Thiết bị này không thể chứa ngữ cảnh lớn hơn cho mô hình này. Bắt đầu cuộc trò chuyện mới để tiếp tục.",
+    "increaseContextCancel": "Để sau",
+    "increaseContextReloading": "Đang nạp lại mô hình với ngữ cảnh lớn hơn…",
+    "increaseContextSuccess": "Đã tăng ngữ cảnh lên {{target}} token.",
+    "increaseContextFailure": "Không thể tăng kích thước ngữ cảnh. Cài đặt trước đó đã được khôi phục.",
+    "palLoadHint": "Pal này thường cần nhiều chỗ hơn kích thước ngữ cảnh hiện tại cho phép.",
+    "generatingPreview": "Đang tạo bản xem trước… ({{tokens}} token)",
+    "generatingPreviewPending": "Đang tạo bản xem trước…",
+    "toolUsedChip": "đã dùng {{name}}",
+    "toolErrorBlock": "{{name}} thất bại",
+    "webSearch": {
+      "searched": "Đã tìm: {{query}}",
+      "noResults": "Không có kết quả",
+      "noResultsFor": "Không có kết quả cho {{query}}",
+      "resultsCount": "{{count}} kết quả",
+      "resultsCountOne": "1 kết quả",
+      "searchResultsTitle": "Kết quả tìm kiếm",
+      "showResultsAccessibilityLabel": "Hiển thị kết quả tìm kiếm web cho {{query}}",
+      "openLinkError": "Không thể mở liên kết này."
+    },
+    "routerLoading": "Đang nạp mô hình…",
+    "routerLoadingPercent": "Đang nạp mô hình · {{percent}}%"
+  },
+  "htmlPreview": {
+    "defaultTitle": "Xem trước",
+    "showPreview": "Hiện bản xem trước đã kết xuất",
+    "showCode": "Hiện mã HTML",
+    "copyHtml": "Sao chép HTML",
+    "closePreview": "Đóng xem trước",
+    "openFullscreen": "Mở toàn màn hình: {{title}}"
+  },
+  "benchmark": {
+    "title": "Đo hiệu năng",
+    "modelSelector": {
+      "prompt": "Chọn mô hình",
+      "noModels": "Chưa tải mô hình nào"
+    },
+    "buttons": {
+      "advancedSettings": "Cài đặt nâng cao",
+      "startTest": "Bắt đầu đo",
+      "runningTest": "Đang đo...",
+      "clearAll": "Xóa tất cả",
+      "done": "Xong",
+      "cancel": "Hủy",
+      "delete": "Xóa",
+      "share": "Chia sẻ",
+      "sharing": "Đang chia sẻ...",
+      "viewRawData": "Xem dữ liệu thô",
+      "hideRawData": "Ẩn dữ liệu thô"
+    },
+    "messages": {
+      "pleaseSelectModel": "Vui lòng chọn và khởi tạo mô hình trước",
+      "testWarning": "Lưu ý: Bài đo có thể chạy tới 2-5 phút với mô hình lớn hơn và không thể gián đoạn khi đã bắt đầu.",
+      "keepScreenOpen": "Vui lòng giữ màn hình này mở.",
+      "initializingModel": "Đang khởi tạo mô hình...",
+      "modelMaxValue": "(tối đa: {{maxValue}})",
+      "testFailed": "Không thể chạy bài đo. Hãy đợi phản hồi hiện tại kết thúc rồi thử lại."
+    },
+    "dialogs": {
+      "advancedSettings": {
+        "title": "Cài đặt nâng cao",
+        "testProfile": "Hồ sơ đo",
+        "customParameters": "Thông số tùy chỉnh",
+        "description": "Tinh chỉnh thông số đo hiệu năng cho các tình huống kiểm tra cụ thể."
+      },
+      "deleteResult": {
+        "title": "Xóa kết quả",
+        "message": "Bạn có chắc muốn xóa kết quả đo hiệu năng này không?"
+      },
+      "clearAllResults": {
+        "title": "Xóa tất cả kết quả",
+        "message": "Bạn có chắc muốn xóa tất cả kết quả đo hiệu năng không?"
+      },
+      "shareResults": {
+        "title": "Chia sẻ kết quả đo hiệu năng",
+        "sharedDataTitle": "Dữ liệu chia sẻ gồm:",
+        "deviceAndModelInfo": "• Thông số thiết bị & thông tin mô hình",
+        "performanceMetrics": "• Chỉ số hiệu năng",
+        "dontShowAgain": "Không hiển thị lại thông báo này"
+      }
+    },
+    "sections": {
+      "testResults": "Kết quả kiểm tra"
+    },
+    "benchmarkResultCard": {
+      "modelMeta": {
+        "params": "tham số"
+      },
+      "config": {
+        "title": "Cấu hình đo hiệu năng",
+        "format": "PP: {{pp}} • TG: {{tg}} • PL: {{pl}} • Rep: {{nr}}"
+      },
+      "modelSettings": {
+        "title": "Cài đặt mô hình",
+        "context": "Ngữ cảnh: {{context}}",
+        "batch": "Batch: {{batch}}",
+        "ubatch": "UBatch: {{ubatch}}",
+        "cpuThreads": "Luồng CPU: {{threads}}",
+        "gpuLayers": "Lớp GPU: {{layers}}",
+        "device": "Thiết bị: {{device}}",
+        "flashAttentionEnabled": "Đã bật Flash Attention",
+        "flashAttentionDisabled": "Đã tắt Flash Attention",
+        "cacheTypes": "Loại bộ nhớ đệm: {{cacheK}}/{{cacheV}}"
+      },
+      "results": {
+        "promptProcessing": "Xử lý prompt",
+        "tokenGeneration": "Tạo token",
+        "totalTime": "Tổng thời gian",
+        "peakMemory": "Bộ nhớ đỉnh",
+        "tokensPerSecond": "t/s"
+      },
+      "actions": {
+        "deleteButton": " ",
+        "submittedText": "✓ Đã chia sẻ lên",
+        "leaderboardLink": "Bảng xếp hạng AI Phone ↗",
+        "cannotShare": "Không thể chia sẻ",
+        "cannotShareTooltip": "Không thể chia sẻ kết quả của mô hình cục bộ",
+        "submitButton": "Gửi lên bảng xếp hạng",
+        "viewLeaderboard": "Xem bảng xếp hạng ↗"
+      },
+      "errors": {
+        "networkRetry": "Kiểm tra kết nối & thử lại",
+        "appCheckRetry": "Thử gửi lại",
+        "serverRetry": "Thử lại sau",
+        "genericRetry": "Thử lại",
+        "failedToSubmit": "Gửi kết quả đo hiệu năng thất bại"
+      }
+    },
+    "deviceInfoCard": {
+      "title": "Thông tin thiết bị",
+      "deviceSummary": "{{brand}} {{model}} • {{systemName}} {{systemVersion}}",
+      "coreSummary": "{{cores}} nhân • {{memory}}",
+      "sections": {
+        "basicInfo": "Thông tin cơ bản",
+        "cpuDetails": "Chi tiết CPU",
+        "gpuDetails": "Chi tiết GPU",
+        "hexagonDetails": "Hexagon DSP",
+        "appInfo": "Thông tin ứng dụng"
+      },
+      "fields": {
+        "architecture": "Kiến trúc",
+        "totalMemory": "Tổng bộ nhớ",
+        "deviceId": "ID thiết bị",
+        "cpuCores": "Số nhân CPU",
+        "cpuModel": "Mẫu CPU",
+        "chipset": "Chipset",
+        "instructions": "Tập lệnh",
+        "version": "Phiên bản",
+        "gpuType": "Loại GPU",
+        "gpuRenderer": "Bộ kết xuất",
+        "gpuVendor": "Nhà cung cấp",
+        "metalSupport": "Hỗ trợ Metal",
+        "openclSupport": "Hỗ trợ OpenCL",
+        "openclRequirement": "Yêu cầu i8mm & dotprod"
+      },
+      "instructions": {
+        "format": "FP16: {{fp16}}, DotProd: {{dotProd}}, SVE: {{sve}}, I8MM: {{i8mm}}",
+        "yes": "✓",
+        "no": "✗"
+      },
+      "versionFormat": "{{version}} ({{buildNumber}})"
+    }
+  },
+  "errors": {
+    "unexpectedError": "Đã xảy ra lỗi không mong muốn",
+    "hfAuthenticationError": "Lỗi xác thực Hugging Face: Token bị thiếu hoặc không hợp lệ",
+    "hfAuthenticationErrorSearch": "Lỗi xác thực Hugging Face: Token không hợp lệ",
+    "authenticationError": "Lỗi xác thực: Token bị thiếu hoặc không hợp lệ",
+    "hfAuthorizationError": "Lỗi ủy quyền Hugging Face: Không có quyền truy cập tài nguyên này",
+    "authorizationError": "Lỗi ủy quyền: Không có quyền truy cập tài nguyên này",
+    "hfServerError": "Lỗi máy chủ Hugging Face: Sự cố máy chủ API",
+    "serverError": "Lỗi máy chủ: Sự cố máy chủ API",
+    "hfNetworkTimeout": "Hết thời gian chờ mạng: Yêu cầu tới Hugging Face mất quá lâu để hoàn thành",
+    "networkTimeout": "Hết thời gian chờ mạng: Yêu cầu mất quá lâu để hoàn thành",
+    "hfNetworkError": "Lỗi mạng: Không thể kết nối tới API Hugging Face",
+    "networkError": "Lỗi mạng: Không thể kết nối tới API",
+    "downloadSetupFailedTitle": "Thiết lập tải xuống thất bại",
+    "downloadSetupFailedMessage": "Không thể chuẩn bị mô hình để tải xuống: {{message}}",
+    "downloadNotTheModel": "Tệp nhận được không phải mô hình. Kiểm tra kết nối và thử lại.",
+    "downloadStoppedBySystem": "Điện thoại đã dừng lượt tải xuống này. Nhấn Thử lại để tiếp tục từ chỗ đã dừng.",
+    "cameraErrorTitle": "Lỗi máy ảnh",
+    "cameraErrorMessage": "Không thể chụp ảnh",
+    "galleryErrorTitle": "Lỗi thư viện ảnh",
+    "galleryErrorMessage": "Không thể chọn hình ảnh"
+  },
+  "simulator": {
+    "cameraNotAvailable": "Camera không khả dụng trong trình mô phỏng. Hãy dùng thiết bị thật."
+  },
+  "voiceAndSpeech": {
+    "sectionTitle": "Giọng nói & Lời nói",
+    "voiceRowTitle": "Giọng nói",
+    "notSet": "Chưa đặt",
+    "previewButton": "Nghe thử",
+    "stopPreviewButton": "Dừng nghe thử",
+    "speakingNotificationTitle": "PocketPal đang nói",
+    "speakingNotificationStop": "Dừng",
+    "speakingNotificationChannel": "Lời nói",
+    "voicesTitle": "Giọng nói",
+    "voicesEmptyHint": "Chạm vào bất kỳ giọng nào để cài và dùng. Hoặc chọn giọng hệ thống — luôn khả dụng.",
+    "supertonicStepsLabel": "Chất lượng (bước khuếch tán)",
+    "supertonicLanguageLabel": "Ngôn ngữ",
+    "supertonicLanguageAuto": "Tự động",
+    "supertonicLanguageSheetTitle": "Ngôn ngữ",
+    "supertonicLanguageSearchPlaceholder": "Tìm ngôn ngữ",
+    "supertonicLanguageNames": {
+      "ar": "Tiếng Ả Rập",
+      "bg": "Tiếng Bulgaria",
+      "hr": "Tiếng Croatia",
+      "cs": "Tiếng Séc",
+      "da": "Tiếng Đan Mạch",
+      "nl": "Tiếng Hà Lan",
+      "en": "Tiếng Anh",
+      "et": "Tiếng Estonia",
+      "fi": "Tiếng Phần Lan",
+      "fr": "Tiếng Pháp",
+      "de": "Tiếng Đức",
+      "el": "Tiếng Hy Lạp",
+      "hi": "Tiếng Hindi",
+      "hu": "Tiếng Hungary",
+      "id": "Tiếng Indonesia",
+      "it": "Tiếng Ý",
+      "ja": "Tiếng Nhật",
+      "ko": "Tiếng Hàn",
+      "lv": "Tiếng Latvia",
+      "lt": "Tiếng Litva",
+      "pl": "Tiếng Ba Lan",
+      "pt": "Tiếng Bồ Đào Nha",
+      "ro": "Tiếng Romania",
+      "ru": "Tiếng Nga",
+      "sk": "Tiếng Slovakia",
+      "sl": "Tiếng Slovenia",
+      "es": "Tiếng Tây Ban Nha",
+      "sv": "Tiếng Thụy Điển",
+      "tr": "Tiếng Thổ Nhĩ Kỳ",
+      "uk": "Tiếng Ukraina",
+      "vi": "Tiếng Việt"
+    },
+    "toggleAutoSpeakLabel": "Bật/tắt tự động nói",
+    "openSettingsLabel": "Cài đặt TTS",
+    "playMessageLabel": "Phát tin nhắn",
+    "stopMessageLabel": "Dừng tin nhắn",
+    "autoSpeakLabel": "Tự động nói phản hồi",
+    "autoSpeakDescription": "Đọc to các phản hồi mới khi chúng đến.",
+    "engineChipKitten": "Kitten",
+    "engineChipKokoro": "Kokoro",
+    "engineChipSupertonic": "Supertonic",
+    "engineChipPhonon": "Phonon",
+    "engineChipSystem": "Hệ thống",
+    "stepsCount": "{{steps}} bước",
+    "engineKittenTagline": "Nhẹ nhất. Đáng tin cậy. Tốt nhất trên thiết bị cũ.",
+    "engineKokoroTagline": "Chất lượng cao nhất. Khởi động chậm hơn. Một số giọng có thể không hoạt động trên mọi thiết bị.",
+    "engineSupertonicTagline": "Khởi động nhanh nhất. Dùng nhiều RAM hơn. Đôi khi có thể bỏ sót từ.",
+    "enginePhononTagline": "Khởi động nhanh và nhẹ RAM. Chỉ tiếng Anh.",
+    "enginePhononCredit": "Mô hình và giọng nói của Gradium (Apache-2.0), dựa trên Mimi của Kyutai.",
+    "engineSystemTagline": "Giọng tích hợp của hệ điều hành. Luôn khả dụng, không cần cài.",
+    "engineSystemTitleIos": "Giọng iOS",
+    "engineSystemTitleAndroid": "Giọng Android",
+    "engineSystemTier": "luôn khả dụng",
+    "engineTierLightest": "nhẹ nhất",
+    "engineTierBestQuality": "chất lượng tốt nhất",
+    "engineTierFastestStart": "khởi động nhanh nhất",
+    "engineTierNatural": "tiếng Anh tự nhiên",
+    "engineSpecsLine": "{{voices}} giọng  ·  {{sizeMb}} MB  ·  ~{{ramMb}} MB RAM",
+    "engineSystemSpecsLine": "{{voices}} giọng",
+    "engineRemoveTitle": "Gỡ {{engineTitle}}?",
+    "engineRemoveBody": "Giải phóng ~{{sizeMb}} MB trên thiết bị này.",
+    "engineRemoveCancel": "Hủy",
+    "engineRemoveConfirm": "Gỡ",
+    "engineInstallCta": "Cài đặt · {{sizeMb}} MB",
+    "engineDownloadingLabel": "Đang tải xuống…  {{pct}}%  ·  {{mbDone}} / {{sizeMb}} MB",
+    "engineRetryCta": "Thử lại",
+    "voicesEmptyState": "Không tìm thấy giọng nào.",
+    "kokoroDeviceNote": "Một số giọng có thể không hoạt động trên mọi thiết bị.",
+    "systemNeedsInternet": "Cần internet",
+    "systemVoiceNumber": "Giọng {{number}}",
+    "systemQualityEnhanced": "Nâng cao",
+    "systemOnDeviceSection": "Trên điện thoại này",
+    "systemLanguagesLabel": "Ngôn ngữ",
+    "systemGetMoreVoices": "Thêm giọng",
+    "systemNoVoicesForLanguage": "Chưa có giọng {{language}} trên điện thoại này.",
+    "systemIosSettingsHint": "Thêm giọng trong Cài đặt > Trợ năng > Nội dung đọc > Giọng nói.",
+    "systemIosReadAndSpeakHint": "Thêm giọng trong Cài đặt > Trợ năng > Đọc & Nói > Giọng nói.",
+    "systemLanguageSheetTitle": "Ngôn ngữ giọng nói",
+    "systemLanguageSearchPlaceholder": "Tìm ngôn ngữ",
+    "insufficientStorage": "Không đủ dung lượng — giải phóng {{requiredMb}} MB để cài công cụ này (còn {{freeMb}} MB)."
+  },
+  "voiceInput": {
+    "micLabel": "Đọc chính tả",
+    "recordingLabel": "Đang ghi âm",
+    "stopLabel": "Dừng và chuyển thành văn bản",
+    "cancelLabel": "Hủy nhập bằng giọng nói",
+    "transcribingLabel": "Đang chuyển thành văn bản…",
+    "setupLabel": "Thiết lập nhập bằng giọng nói",
+    "setupSheetTitle": "Thiết lập nhập bằng giọng nói",
+    "setupSheetBody": "Chỉ một lượt tải xuống nhanh, sau đó có thể đọc chính tả ngoại tuyến.",
+    "settingTitle": "Nhập bằng giọng nói",
+    "settingDescription": "Nhấn mic trong trò chuyện để đọc chính tả; lời nói được chuyển thành văn bản trên thiết bị.",
+    "unsupportedDeviceHelper": "Thiết bị này dưới cấu hình khuyến nghị. Nhập bằng giọng nói có thể chậm hoặc thất bại.",
+    "spokenLanguageLabel": "Ngôn ngữ nói",
+    "spokenLanguageAuto": "Tự động phát hiện",
+    "spokenLanguageDetected": "Đã tự động phát hiện: {{language}}",
+    "resetLanguageCta": "Đặt lại",
+    "recordingLanguageAuto": "Ngôn ngữ: tự động",
+    "recordingLanguage": "Ngôn ngữ: {{code}} (nhấn để đặt lại)",
+    "waitingForChatLabel": "Đang chuyển thành văn bản sau khi câu trả lời kết thúc…",
+    "tierNameBase": "Cơ bản",
+    "tierNameSmall": "Nhỏ",
+    "tierNameLargeTurbo": "Large Turbo",
+    "tierHintBase": "Mặc định, nhanh",
+    "tierHintSmall": "Chính xác hơn, chậm hơn. Tốt hơn cho các ngôn ngữ khác",
+    "tierHintLargeTurbo": "Rất chậm trên hầu hết điện thoại",
+    "tierSizeLabel": "{{sizeMb}} MB",
+    "installCta": "Tải xuống",
+    "downloadingLabel": "Đang tải xuống…",
+    "retryCta": "Thử lại",
+    "removeCta": "Gỡ bỏ",
+    "useCta": "Dùng",
+    "inUseLabel": "Đang dùng",
+    "modelSectionHelper": "Được dùng bởi nhập bằng giọng nói và giọng nói rảnh tay.",
+    "errorPermissionDenied": "Cần quyền truy cập micrô để nhập bằng giọng nói.",
+    "errorPermissionBlocked": "Quyền truy cập micrô đã bị chặn. Hãy bật trong Cài đặt.",
+    "errorTranscribeFailed": "Không thể chuyển thành văn bản — vui lòng thử lại.",
+    "errorNotInstalled": "Tải xuống mô hình giọng nói để dùng nhập bằng giọng nói.",
+    "errorInsufficientMemory": "Mô hình trò chuyện này và nhập bằng giọng nói cần nhiều bộ nhớ hơn điện thoại có. Hãy thử mô hình nhỏ hơn.",
+    "memoryAlertTitle": "Bộ nhớ đang căng",
+    "memoryAlertBody": "Nhập bằng giọng nói cần thêm bộ nhớ bên cạnh mô hình trò chuyện này. Có thể rất chậm, hoặc ứng dụng có thể đóng.",
+    "memoryAlertTryAnyway": "Vẫn thử",
+    "errorMicUnavailable": "Micrô không phản hồi. Thử lại, hoặc chuyển sang mô hình trò chuyện nhỏ hơn.",
+    "errorTranscriptPartial": "Một phần nội dung đọc chính tả không thể chuyển thành văn bản.",
+    "openSettingsLabel": "Mở Cài đặt",
+    "insufficientStorage": "Không đủ dung lượng — giải phóng {{requiredMb}} MB để cài mô hình này (còn trống {{freeMb}} MB)."
+  },
+  "voiceMode": {
+    "settingTitle": "Giọng nói rảnh tay",
+    "settingDescription": "Trò chuyện bằng giọng nói với mô hình và nghe câu trả lời.",
+    "unsupportedDeviceHelper": "Có thể chậm trên điện thoại này.",
+    "startingTitle": "Đang khởi động",
+    "startingHint": "Đang nạp nhận dạng lời nói và giọng nói. Lần đầu có thể lâu hơn một chút.",
+    "startFailed": "Không thể khởi động chế độ giọng nói. Hãy thử lại.",
+    "micFailed": "Không thể dùng micro nên chế độ giọng nói đã kết thúc.",
+    "listeningTitle": "Đang nghe",
+    "listeningHint": "Ngừng nói khi đã xong, hoặc chạm vào đám mây để gửi",
+    "thinkingTitle": "Đang suy nghĩ",
+    "thinkingHint": "Chạm vào đám mây để hủy",
+    "speakingTitle": "Đang nói",
+    "speakingHint": "Chạm vào đám mây để ngắt lời",
+    "mutedTitle": "Micro đã tắt",
+    "mutedHint": "Chạm vào micro để nói tiếp",
+    "errorTranscribe": "Không nghe rõ. Hãy thử lại.",
+    "errorReply": "Không nhận được câu trả lời. Hãy thử lại.",
+    "errorSpeech": "Không thể đọc to câu trả lời.",
+    "pullDownHint": "Kéo xuống để xem trò chuyện",
+    "showChatLabel": "Xem trò chuyện",
+    "swipeUpHint": "Vuốt lên để xem giao diện giọng nói",
+    "cloudLabel": "Đám mây chế độ giọng nói",
+    "openViewLabel": "Mở giao diện giọng nói",
+    "micSwitchLabel": "Micro",
+    "endLabel": "Kết thúc chế độ giọng nói",
+    "setupTitle": "Thiết lập chế độ giọng nói",
+    "setupBody": "Hai mô hình nhỏ chạy trên điện thoại để trò chuyện ngoại tuyến.",
+    "sttRowTitle": "Nhận dạng lời nói",
+    "sttRowModel": "Whisper {{tier}} · {{size}}",
+    "sttProgress": "{{done}} trên {{total}}",
+    "sttDownloadFailed": "Tải xuống thất bại. Hãy thử lại.",
+    "installedLabel": "Đã cài đặt",
+    "voiceRowTitle": "Giọng nói",
+    "voiceRowReady": "{{voice}} · sẵn sàng",
+    "voiceRowChoose": "Chọn giọng cho câu trả lời đọc to.",
+    "voiceRowFileMissing": "Chưa tải {{voice}}. Tiếp tục để tải xuống.",
+    "voiceRowFileFailed": "Không thể tải {{voice}}. Hãy kết nối internet và thử lại.",
+    "chooseVoiceCta": "Chọn giọng nói",
+    "micNote": "Tiếp theo sẽ xin quyền truy cập micro.",
+    "micDenied": "Chế độ giọng nói cần quyền truy cập micro.",
+    "continueCta": "Tiếp tục",
+    "memoryTightTitle": "Bộ nhớ hạn chế",
+    "memoryTightBody": "Chế độ giọng nói giữ ba mô hình được nạp cùng lúc. Trên điện thoại này, việc đó có thể chậm hoặc ứng dụng có thể bị đóng.",
+    "memoryWontFitTitle": "Không đủ bộ nhớ",
+    "memoryWontFitBody": "Các mô hình này cần nhiều bộ nhớ hơn điện thoại có. Hãy chọn mô hình nhỏ hơn để dùng chế độ giọng nói.",
+    "memoryChatRow": "Mô hình trò chuyện · {{name}}",
+    "memorySttRowModel": "Nhận dạng lời nói · Whisper {{tier}}",
+    "memoryVoiceRow": "Giọng nói · {{name}}",
+    "memoryNeeded": "Cần",
+    "memoryNeededOfTotal": "{{needed}} trên {{total}} của điện thoại này",
+    "continueAnywayCta": "Vẫn tiếp tục",
+    "chooseSmallerModelCta": "Chọn mô hình nhỏ hơn",
+    "startLabel": "Bắt đầu chế độ giọng nói",
+    "startLockedLabel": "Giọng nói rảnh tay, PocketPal Plus",
+    "startLockedHint": "Mở bản xem trước ngắn. Gõ chữ và đọc chính tả vẫn miễn phí.",
+    "teaserTitle": "Trò chuyện bằng giọng nói là tính năng Plus",
+    "teaserBody": "Trò chuyện rảnh tay. Ứng dụng trả lời bằng giọng nói.",
+    "teaserGetPlus": "Nâng cấp Plus",
+    "teaserKeepTyping": "Tiếp tục gõ, miễn phí"
+  },
+  "onboarding": {
+    "back": "Quay lại",
+    "skip": "Bỏ qua",
+    "skipForNow": "Bỏ qua lúc này",
+    "splash": {
+      "brand": "PocketPal"
+    },
+    "screen1": {
+      "title": "Gặp các Pal của bạn.",
+      "titleAccent": "Pal",
+      "body": "Những người bạn nhỏ thông minh sống ngay trong điện thoại của bạn.\nCùng thiết lập nhé - chỉ mất một phút.",
+      "cta": "Dẫn tôi đi xem",
+      "eyebrow": "Chào mừng đến với PocketPal"
+    },
+    "screen2": {
+      "title": "Bất cứ lúc nào,\nBất cứ nơi đâu.",
+      "body": "Pal sống ngay trong điện thoại của bạn.\nKhông cần internet, không cần sóng - vẫn hoạt động trên máy bay, nơi không có điện lưới, ở vùng xa.",
+      "highlight": "Không cần internet, không cần sóng",
+      "cta": "Tiếp theo",
+      "eyebrow": "Ý tưởng",
+      "titleAccent": "Bất cứ lúc nào,"
+    },
+    "screen3": {
+      "title": "Nhỏ gọn hơn,\nnhưng là của bạn.",
+      "titleAccent": "Nhỏ gọn hơn,",
+      "body": "Pal trên điện thoại nhanh và riêng tư - nhưng nhẹ hơn AI đám mây. Hãy nghĩ như bạn đồng hành bỏ túi, không phải nhà tiên tri toàn năng.",
+      "highlight": "nhanh và riêng tư",
+      "cta": "Đã hiểu",
+      "eyebrow": "Lưu ý nhỏ"
+    },
+    "screen4": {
+      "title": "Không gì rời khỏi điện thoại của bạn.",
+      "titleAccent": "rời khỏi",
+      "body": "Không tài khoản. Không đám mây. Không theo dõi. Cuộc trò chuyện của bạn vẫn là của bạn.",
+      "highlight": "Không tài khoản. Không đám mây. Không theo dõi.",
+      "cta": "Bắt đầu",
+      "eyebrow": "Cam kết riêng tư"
+    },
+    "screen5": {
+      "title": "Pal của bạn dùng để làm gì?",
+      "body": "Chọn chủ đề bạn muốn trao đổi - chúng tôi sẽ ghép một Pal phù hợp với điện thoại của bạn.",
+      "topic": {
+        "smartchat": "Trò chuyện thông minh",
+        "coding": "Lập trình",
+        "education": "Học tập",
+        "roleplay": "Nhập vai",
+        "creative_writing": "Viết sáng tạo",
+        "else": "Tìm thứ khác?"
+      },
+      "topicDescription": {
+        "smartchat": "Bạn đồng hành thân thiện hằng ngày",
+        "coding": "Viết mã, gỡ lỗi, giải thích",
+        "education": "Học, giải thích, kiểm tra kiến thức",
+        "roleplay": "Nhân vật, bối cảnh",
+        "creative_writing": "Truyện, ý tưởng, bản nháp",
+        "else": "Xem tất cả Pal sau trong ứng dụng"
+      }
+    },
+    "screen6": {
+      "cta": "Tải xuống {{name}}",
+      "ctaTemplate": "Tải xuống {{name}} ({{size}})",
+      "useTemplate": "Dùng {{name}}",
+      "deviceRamSuffix": "GB RAM",
+      "deviceFreeSuffix": "GB trống",
+      "recommended": "Đề xuất",
+      "downloaded": "Đã tải xuống",
+      "modelTier": {
+        "quick": "Nhanh",
+        "balanced": "Cân bằng",
+        "best": "Tốt nhất"
+      },
+      "subtitleTemplate": "{{name}} suy nghĩ bằng một mô hình AI nhỏ trên điện thoại của bạn - hãy chọn mô hình phù hợp.",
+      "pal": {
+        "pip": {
+          "body": "Chúng tôi đã tìm được Pal hoàn hảo cho bạn - một bạn đồng hành thân thiện hằng ngày. Đủ thông minh cho hầu hết mọi việc, đủ nhẹ cho mọi điện thoại."
+        },
+        "codie": {
+          "body": "Gặp Codie — bạn đồng hành lập trình cục bộ của bạn. Đọc mã, viết mã, giải thích những phần khó mà không bao giờ rời khỏi điện thoại của bạn."
+        },
+        "sage": {
+          "body": "Sage kiên nhẫn, tò mò và dẫn bạn qua từng ý tưởng từng bước một. Một bạn học luôn nằm trong túi của bạn."
+        },
+        "echo": {
+          "body": "Echo là bạn đồng hành nhập vai linh hoạt — giữ đúng nhân vật, vẽ nên bối cảnh, theo sát mọi hướng câu chuyện của bạn dẫn tới."
+        },
+        "muse": {
+          "body": "Muse giúp bạn viết. Gợi ý cách diễn đạt, tìm nhịp điệu và giữ nguyên giọng văn của bạn."
+        }
+      }
+    }
+  },
+  "downloadBanner": {
+    "titleByPal": "{{name}} đang tải xuống",
+    "titleByModel": "{{name}} đang tải xuống",
+    "extraInProgress": "+{{count}} mục nữa đang tiến hành",
+    "failedTitle": "Tải xuống chưa hoàn tất",
+    "retry": "Thử lại"
+  },
+  "plus": {
+    "eyebrow": "PocketPal Plus",
+    "headline": "Đẩy AI cục bộ đi xa hơn.",
+    "subline": "Plus giúp PocketPal miễn phí và mã nguồn mở. Các tính năng bổ sung là lời cảm ơn của chúng tôi.",
+    "unsupportedSubline": "Tính năng Plus chưa chạy trên điện thoại này. Bạn vẫn có thể hỗ trợ PocketPal.",
+    "thanksHeadline": "Cảm ơn đã giúp PocketPal tiếp tục phát triển.",
+    "thanksSubline": "Plus đã được mở khóa trên thiết bị này.",
+    "features": {
+      "handsFreeVoice": "Giọng nói rảnh tay",
+      "localApiServer": "Máy chủ API cục bộ"
+    },
+    "ready": "Sẵn sàng",
+    "needsRam": "Cần {{gb}} GB RAM",
+    "comingSoon": "Sắp ra mắt",
+    "optIn": "Tắt",
+    "optInNote": "Đang tắt trên điện thoại này. Bật trong Cài đặt nếu bạn đủ can đảm.",
+    "offInSettingsNote": "Đã tắt trong Cài đặt.",
+    "speedLine": "Tốc độ phụ thuộc vào điện thoại và mô hình.",
+    "inDevelopment": "Tính năng đang phát triển có thể thay đổi hoặc không phát hành.",
+    "chatStaysFree": "Plus là tùy chọn. Trò chuyện vẫn miễn phí.",
+    "priceCaption": "Trả theo mức bạn thấy hợp lý. Mọi mức đều mở khóa cùng các tính năng.",
+    "buyError": "Giao dịch mua không thành công. Thử lại.",
+    "getPlus": "Nhận Plus · {{price}}",
+    "getPlusAnyway": "Vẫn nhận Plus · {{price}}",
+    "chooseAmount": "Chọn số tiền",
+    "loading": "Đang tải",
+    "pending": "Đang chờ",
+    "pendingTitle": "Đang chờ cửa hàng xác nhận thanh toán.",
+    "pendingBody": "Plus sẽ tự mở khóa khi thanh toán hoàn tất. Bạn có thể đóng màn hình này.",
+    "unavailableTitle": "Hiện không thể mua hàng.",
+    "unavailableBody": "Không thể kết nối tới cửa hàng. Thử lại sau, hoặc khôi phục giao dịch mua trước đây.",
+    "done": "Xong",
+    "oneTimePurchase": "Mua một lần",
+    "restore": "Khôi phục",
+    "openSource": "Mã nguồn mở ↗",
+    "licence": "Mua một lần giấy phép sử dụng Plus.",
+    "terms": "Điều khoản",
+    "appleMediaTerms": "Điều khoản Dịch vụ Truyền thông Apple",
+    "noPurchaseFound": "Không tìm thấy giao dịch mua Plus.",
+    "restoreFailed": "Không thể kết nối tới cửa hàng. Thử lại.",
+    "sidebar": {
+      "title": "PocketPal Plus",
+      "unlocked": "Đã mở khóa",
+      "subtitleOne": "{{first}}",
+      "subtitleTwo": "{{first}}, {{second}}",
+      "subtitleMore": "{{first}}, {{second}} và hơn nữa"
+    }
+  }
+}
