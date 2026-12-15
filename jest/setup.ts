@@ -193,6 +193,9 @@ jest.mock('../src/services/memory', () => {
     get memoryDeps() {
       return actual().memoryDeps;
     },
+    get confirm() {
+      return actual().confirm;
+    },
     get need() {
       return actual().need;
     },

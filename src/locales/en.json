@@ -294,10 +294,9 @@
     "alerts": {
       "memoryWarningTitle": "Memory Warning",
       "memoryWarningMessage": "This model may exceed available memory, which could cause instability. Continue loading?",
+      "refusalMessage": "This model needs more memory than this phone has. Choose a smaller model or a shorter context.",
       "multimodalWarningTitle": "Device Performance Warning",
       "multimodalWarningMessage": "This device may not have sufficient resources for multimodal models. Loading may cause instability. Continue anyway?",
-      "combinedWarningTitle": "Performance Warning",
-      "combinedWarningMessage": "This model may exceed available memory and this device may not have sufficient resources for multimodal models. Loading may cause instability. Continue anyway?",
       "cancel": "Cancel",
       "continue": "Continue"
     }

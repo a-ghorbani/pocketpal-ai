@@ -10,6 +10,7 @@ import {capacity} from '../../services/memory/budget';
 import {zone} from '../../services/memory/policy';
 import {ttsRuntime} from '../../services/tts/runtime';
 import type {Engine} from '../../services/tts/types';
+import NativeHardwareInfo from '../../specs/NativeHardwareInfo';
 import {isHighEndDevice} from '../../utils/deviceCapabilities';
 import * as estimator from '../../utils/memoryEstimator';
 import {Model, ModelOrigin} from '../../utils/types';
@@ -36,6 +37,9 @@ const GB = 1e9;
 const actualCheckNow = jest.requireActual('../../services/memory').checkNow;
 const checkNowMock = checkNow as jest.Mock;
 const alerts = () => uiStore.l10n.memory.alerts;
+const probeMemory = NativeHardwareInfo.probeMemory as jest.Mock;
+const stopOnPressure = (reachedBytes: number) =>
+  probeMemory.mockResolvedValueOnce({reachedBytes, stop: 'pressure'});
 
 const local = (overrides: Partial<Model> = {}): Model =>
   createModel({
@@ -77,7 +81,7 @@ describe('load memory check', () => {
 
   const answerAlert = (button: 0 | 1) =>
     alertSpy.mockImplementation((_title, _message, buttons) =>
-      buttons?.[button]?.onPress?.(),
+      (buttons?.[button] ?? buttons?.[0])?.onPress?.(),
     );
 
   const load = async (model: Model) => {
@@ -99,6 +103,7 @@ describe('load memory check', () => {
       release: jest.fn().mockResolvedValue(undefined),
       isMultimodalEnabled: jest.fn().mockResolvedValue(false),
     });
+    probeMemory.mockClear();
     runInAction(() => {
       memoryStore.probeLog = {buildId: osBuildId(), stops: [3 * GB]};
     });
@@ -120,17 +125,51 @@ describe('load memory check', () => {
     });
   });
 
-  it('loads without an alert when the set fits', async () => {
+  it('loads without an alert or a probe when the set fits', async () => {
     requirement.mockReturnValue(3 * GB);
 
     await load(local());
 
     expect(alertSpy).not.toHaveBeenCalled();
+    expect(probeMemory).not.toHaveBeenCalled();
     expect(initLlama).toHaveBeenCalledTimes(1);
   });
 
-  it('warns when the set is tight, and Cancel cancels the load', async () => {
+  it('refuses a set above physical RAM before releasing the loaded model', async () => {
+    requirement.mockReturnValue(GB);
+    await load(local());
+    const loaded = modelStore.context;
+    requirement.mockReturnValue(100 * GB);
+    answerAlert(0);
+
+    await expect(
+      load(local({id: 'author/repo/huge.gguf', name: 'huge'})),
+    ).rejects.toThrow('Model loading cancelled by user');
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      alerts().memoryWarningTitle,
+      alerts().refusalMessage,
+      [expect.objectContaining({text: uiStore.l10n.common.ok})],
+      expect.anything(),
+    );
+    expect(modelStore.context).toBe(loaded);
+    expect(probeMemory).not.toHaveBeenCalled();
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads with no alert when the probe reaches the bytes the set adds', async () => {
     requirement.mockReturnValue(3 * GB + 1);
+
+    await load(local());
+
+    expect(probeMemory).toHaveBeenCalledWith(3 * GB + 1);
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns when the probe stops on pressure, and Cancel cancels the load', async () => {
+    requirement.mockReturnValue(3 * GB + 1);
+    stopOnPressure(2 * GB);
     answerAlert(0);
 
     await expect(load(local())).rejects.toThrow(
@@ -143,20 +182,74 @@ describe('load memory check', () => {
       expect.any(Array),
     );
     expect(initLlama).not.toHaveBeenCalled();
+    expect(memoryStore.probeLog?.stops).toEqual([3 * GB, 2 * GB]);
   });
 
-  it('counts a loaded TTS engine beside the model', async () => {
-    requirement.mockReturnValue(3 * GB - 100_000_000);
-    await ttsRuntime.acquire(kokoro, async () => undefined);
+  it('loads after Continue on a pressure stop', async () => {
+    requirement.mockReturnValue(3 * GB + 1);
+    stopOnPressure(2 * GB);
     answerAlert(1);
 
     await load(local());
 
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the loaded model before probing and keeps a stop after release out of the log', async () => {
+    const release = jest.fn().mockResolvedValue(undefined);
+    (initLlama as jest.Mock).mockResolvedValueOnce({
+      release,
+      isMultimodalEnabled: jest.fn().mockResolvedValue(false),
+    });
+    requirement.mockReturnValue(GB);
+    await load(local());
+    requirement.mockReturnValue(3 * GB + 1);
+    let atProbe: {released: boolean; activeModelId?: string} | undefined;
+    probeMemory.mockImplementationOnce(async () => {
+      atProbe = {
+        released: release.mock.calls.length > 0,
+        activeModelId: modelStore.activeModelId,
+      };
+      return {reachedBytes: 2 * GB, stop: 'pressure'};
+    });
+    answerAlert(0);
+
+    await expect(
+      load(local({id: 'author/repo/next.gguf', name: 'next'})),
+    ).rejects.toThrow('Model loading cancelled by user');
+
+    expect(probeMemory).toHaveBeenCalledWith(3 * GB + 1);
+    expect(atProbe).toEqual({released: true, activeModelId: undefined});
+    expect(memoryStore.probeLog?.stops).toEqual([3 * GB]);
+  });
+
+  it('cancels the load with no alert when the app leaves during the probe', async () => {
+    requirement.mockReturnValue(3 * GB + 1);
+    probeMemory.mockResolvedValueOnce({reachedBytes: GB, stop: 'cancelled'});
+
+    await expect(load(local())).rejects.toThrow(
+      'Model loading cancelled by user',
+    );
+
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(initLlama).not.toHaveBeenCalled();
+  });
+
+  it('counts a loaded TTS engine beside the model and keeps its stop out of the log', async () => {
+    requirement.mockReturnValue(3 * GB - 100_000_000);
+    await ttsRuntime.acquire(kokoro, async () => undefined);
+    stopOnPressure(2 * GB);
+    answerAlert(1);
+
+    await load(local());
+
+    expect(probeMemory).toHaveBeenCalledWith(3 * GB - 100_000_000);
     expect(alertSpy).toHaveBeenCalledWith(
       alerts().memoryWarningTitle,
       alerts().memoryWarningMessage,
       expect.any(Array),
     );
+    expect(memoryStore.probeLog?.stops).toEqual([3 * GB]);
     expect(initLlama).toHaveBeenCalledTimes(1);
   });
 
@@ -208,6 +301,37 @@ describe('load memory check', () => {
 
     await modelStore.initContext(model);
 
+    expect(alertSpy).toHaveBeenCalledWith(
+      alerts().multimodalWarningTitle,
+      alerts().multimodalWarningMessage,
+      expect.any(Array),
+    );
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks about multimodal after a probe that fits', async () => {
+    requirement.mockReturnValue(3 * GB + 1);
+    (isHighEndDevice as jest.Mock).mockResolvedValue(false);
+    answerAlert(1);
+    const projector = createModel({
+      id: 'author/repo/mmproj.gguf',
+      isDownloaded: true,
+      isLocal: true,
+      origin: ModelOrigin.LOCAL,
+      fullPath: '/path/to/mmproj.gguf',
+    }) as Model;
+    const model = local({
+      supportsMultimodal: true,
+      defaultProjectionModel: projector.id,
+    });
+    runInAction(() => {
+      modelStore.models = [model, projector];
+    });
+
+    await modelStore.initContext(model);
+
+    expect(probeMemory).toHaveBeenCalledTimes(1);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
     expect(alertSpy).toHaveBeenCalledWith(
       alerts().multimodalWarningTitle,
       alerts().multimodalWarningMessage,
@@ -319,18 +443,20 @@ describe('load memory check', () => {
     });
   });
 
-  it('follows the budget alone', async () => {
+  it('follows the capacity alone', async () => {
     requirement.mockReturnValue(5 * GB);
     (capacity as jest.Mock).mockReturnValue(Infinity);
 
     await load(local());
 
     expect(alertSpy).not.toHaveBeenCalled();
+    expect(probeMemory).not.toHaveBeenCalled();
   });
 
   it('follows the policy alone', async () => {
     requirement.mockReturnValue(GB);
     (zone as jest.Mock).mockReturnValue('tight');
+    stopOnPressure(GB / 2);
     answerAlert(1);
 
     await load(local());

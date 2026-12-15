@@ -1,0 +1,78 @@
+import NativeHardwareInfo from '../../specs/NativeHardwareInfo';
+import {memoryStore} from '../../store/MemoryStore';
+
+import {need} from './need';
+import {residentNow} from './residentSet';
+import type {MemorySet} from './types';
+
+/** `reachedBytes` and `neededBytes` are bytes added to what was resident. */
+export type Confirmed =
+  | {status: 'fits'}
+  | {status: 'tight'; reachedBytes: number | null; neededBytes: number | null}
+  | {status: 'cancelled'};
+
+// The native probe's chunk: a stop before one whole chunk says more about the
+// moment than about the phone.
+const PROBE_CHUNK_BYTES = 64 * 1024 * 1024;
+
+const unmeasured: Confirmed = {
+  status: 'tight',
+  reachedBytes: null,
+  neededBytes: null,
+};
+
+/**
+ * Probes the bytes `set` adds to what is resident now. Only a pressure stop
+ * from an empty baseline trains capacity: a resident row is an estimate, and
+ * right after a release the phone may still be settling.
+ */
+export const confirm = async (
+  set: MemorySet,
+  {afterRelease}: {afterRelease: boolean},
+): Promise<Confirmed> => {
+  const resident = residentNow();
+  let residentBytes: number;
+  let target: number;
+  try {
+    residentBytes = need(resident).needBytes;
+    target = need(set).needBytes - residentBytes;
+  } catch (error) {
+    console.warn('[memory] probe target failed:', error);
+    return unmeasured;
+  }
+  if (!Number.isFinite(target)) {
+    return unmeasured;
+  }
+  if (target <= 0) {
+    return {status: 'fits'};
+  }
+
+  const started = Date.now();
+  const {reachedBytes, stop} = await NativeHardwareInfo.probeMemory(
+    target,
+  ).catch(() => ({reachedBytes: 0, stop: 'unavailable'}));
+  console.log(
+    `[memory] probe target ${target} reached ${reachedBytes} stop ${stop} ms ${Date.now() - started}`,
+  );
+
+  switch (stop) {
+    case 'target':
+      return {status: 'fits'};
+    case 'cancelled':
+      return {status: 'cancelled'};
+    case 'pressure':
+      if (
+        !afterRelease &&
+        residentBytes === 0 &&
+        !resident.tts &&
+        reachedBytes >= PROBE_CHUNK_BYTES
+      ) {
+        await memoryStore.recordStop(reachedBytes);
+      }
+      return {status: 'tight', reachedBytes, neededBytes: target};
+    case 'map_failed':
+      return {status: 'tight', reachedBytes, neededBytes: target};
+    default:
+      return unmeasured;
+  }
+};

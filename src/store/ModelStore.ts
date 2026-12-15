@@ -100,10 +100,12 @@ import {ErrorState, createErrorState} from '../utils/errors';
 import {chatSessionRepository} from '../repositories/ChatSessionRepository';
 import {
   checkNow,
+  confirm,
   proposeChat,
   residentNow,
   withAdded,
 } from '../services/memory';
+import type {Confirmed, MemoryFitStatus, MemorySet} from '../services/memory';
 import {
   isHighEndDevice,
   getCpuInfo,
@@ -2266,64 +2268,33 @@ class ModelStore {
     );
   }
 
-  /**
-   * Check memory/capability requirements and show warning alert if needed.
-   * Returns true if user confirms or no warning needed, false if cancelled.
-   */
-  private checkMemoryAndConfirm = async (
+  /** No result when the check failed: a failed check never cancels a load. */
+  private checkLoadMemory = async (
     model: Model,
-    isMultimodalInit: boolean,
     projectionModel?: Model,
     draftModel?: Model,
-  ): Promise<boolean> => {
-    let hasMemoryIssue = false;
+  ): Promise<{status: MemoryFitStatus; set: MemorySet} | undefined> => {
     try {
       const target = await this.prepareMetadataForCheck(model);
-      const memory = await checkNow(
-        withAdded(residentNow(), {
-          chat: proposeChat(target, {
-            projector: projectionModel,
-            draft: draftModel ?? null,
-          }),
+      const set = withAdded(residentNow(), {
+        chat: proposeChat(target, {
+          projector: projectionModel,
+          draft: draftModel ?? null,
         }),
-        'load',
-      );
+      });
+      const memory = await checkNow(set, 'load');
       if (memory.kind === 'checked') {
-        hasMemoryIssue = memory.status !== 'fits';
-      } else {
-        console.error('Memory check failed:', memory.error);
+        return {status: memory.status, set};
       }
+      console.error('Memory check failed:', memory.error);
     } catch (error) {
       console.error('Memory check failed:', error);
     }
+    return undefined;
+  };
 
-    const isCapable = isMultimodalInit ? await isHighEndDevice() : true;
-    const hasCapabilityIssue = isMultimodalInit && !isCapable;
-
-    if (!hasMemoryIssue && !hasCapabilityIssue) {
-      return true; // No warning needed
-    }
-
-    console.warn(
-      `Device performance warning for model: ${model.name} - Memory: ${hasMemoryIssue}, Capability: ${hasCapabilityIssue}`,
-    );
-
-    let title: string;
-    let message: string;
-
-    if (hasMemoryIssue && hasCapabilityIssue) {
-      title = uiStore.l10n.memory.alerts.combinedWarningTitle;
-      message = uiStore.l10n.memory.alerts.combinedWarningMessage;
-    } else if (hasMemoryIssue) {
-      title = uiStore.l10n.memory.alerts.memoryWarningTitle;
-      message = uiStore.l10n.memory.alerts.memoryWarningMessage;
-    } else {
-      title = uiStore.l10n.memory.alerts.multimodalWarningTitle;
-      message = uiStore.l10n.memory.alerts.multimodalWarningMessage;
-    }
-
-    // Show alert and wait for user decision - this happens OUTSIDE the mutex
-    return new Promise<boolean>(resolve => {
+  private confirmAlert = (title: string, message: string): Promise<boolean> =>
+    new Promise<boolean>(resolve => {
       Alert.alert(title, message, [
         {
           text: uiStore.l10n.memory.alerts.cancel,
@@ -2336,6 +2307,52 @@ class ModelStore {
         },
       ]);
     });
+
+  private confirmMultimodal = () =>
+    this.confirmAlert(
+      uiStore.l10n.memory.alerts.multimodalWarningTitle,
+      uiStore.l10n.memory.alerts.multimodalWarningMessage,
+    );
+
+  private confirmTight = () =>
+    this.confirmAlert(
+      uiStore.l10n.memory.alerts.memoryWarningTitle,
+      uiStore.l10n.memory.alerts.memoryWarningMessage,
+    );
+
+  private alertRefusal = (): Promise<void> =>
+    new Promise<void>(resolve => {
+      Alert.alert(
+        uiStore.l10n.memory.alerts.memoryWarningTitle,
+        uiStore.l10n.memory.alerts.refusalMessage,
+        [{text: uiStore.l10n.common.ok, onPress: () => resolve()}],
+        {onDismiss: () => resolve()},
+      );
+    });
+
+  private runInContextMutex = <T>(operation: () => Promise<T>): Promise<T> => {
+    const result = this.contextOperationMutex.then(operation);
+    this.contextOperationMutex = result.then(() => {}).catch(() => {});
+    return result;
+  };
+
+  private isLoaded = (model: Model): boolean =>
+    this.activeModelId === model.id && this.context !== undefined;
+
+  private loadStillWanted = (model: Model): boolean => {
+    if (this.benchmarkActive) {
+      console.log(
+        `[ModelStore] Skipping queued load for "${model.name}" - benchmark mode is active`,
+      );
+      return false;
+    }
+    if (this.pendingModelId !== model.id) {
+      console.log(
+        `[ModelStore] Skipping outdated load for "${model.name}" - user now wants model "${this.pendingModelId}"`,
+      );
+      return false;
+    }
+    return true;
   };
 
   /**
@@ -2377,13 +2394,14 @@ class ModelStore {
    * Initialize a model context, optionally with multimodal support.
    *
    * Architecture:
-   * - Phase 1 (outside mutex): Resolve config, check memory, show alert if needed
-   * - Phase 2 (inside mutex): Release old context, load new context
+   * - Phase 1 (outside mutex): resolve config and check memory; a refusal or
+   *   a fitting set is decided before anything is released
+   * - Phase 2 (inside mutex): release the old context, then load, or probe
+   *   when the set is in the check band
+   * - Phase 3 (inside mutex): load after the user answered a short probe
    *
-   * The "last-one-wins" pattern uses pendingModelId set at the START, then checked
-   * both after the Alert (to skip if superseded) and inside the mutex (final check).
-   * Note: "last-one-wins" not always loading the last tapped model, but it's ok, as
-   * long as it is not leading the deadlock or mem leak.
+   * The "last-one-wins" pattern uses pendingModelId set at the START, then
+   * checked around every prompt and inside the mutex.
    *
    * @param model The main LLM model to initialize
    * @param mmProjPath Optional path to a projection model for multimodal support
@@ -2405,14 +2423,8 @@ class ModelStore {
       return null;
     }
 
-    // === Phase 1: Pre-flight checks OUTSIDE mutex ===
-
-    // Mark intent immediately - this is the "last-one-wins" tracking
-    // If another model is requested while we're showing an Alert, their
-    // pendingModelId will overwrite ours and we'll detect it later
     this.pendingModelId = model.id;
 
-    // Set loading state immediately for UI feedback
     runInAction(() => {
       this.isContextLoading = true;
       this.loadingModel = model;
@@ -2430,26 +2442,32 @@ class ModelStore {
         }
       }
 
-      // Resolve multimodal configuration
       const {isMultimodalInit, resolvedMmProjPath, projectionModel} =
         await this.resolveMultimodalConfig(model, mmProjPath);
 
       const draftConfig = await this.resolveDraftConfig(model);
 
-      // Check memory and get user confirmation if needed (no mutex - UI interaction)
-      const shouldProceed = await this.checkMemoryAndConfirm(
+      if (this.isLoaded(model)) {
+        console.log(
+          `[ModelStore] Model "${model.name}" is already loaded, skipping`,
+        );
+        return this.context;
+      }
+
+      const memory = await this.checkLoadMemory(
         model,
-        isMultimodalInit,
         projectionModel,
         pairedDraftModel(draftConfig),
       );
-
-      if (!shouldProceed) {
+      if (memory?.status === 'wont_fit') {
+        await this.alertRefusal();
         throw new Error('Model loading cancelled by user');
       }
-
-      // After Alert (if shown), check if we're still the intended model
-      // Another model request might have come in while user was deciding
+      const probeSet = memory?.status === 'tight' ? memory.set : undefined;
+      const multimodalIssue = isMultimodalInit && !(await isHighEndDevice());
+      if (multimodalIssue && !probeSet && !(await this.confirmMultimodal())) {
+        throw new Error('Model loading cancelled by user');
+      }
       if (this.pendingModelId !== model.id) {
         console.log(
           `[ModelStore] Skipping "${model.name}" - user switched to "${this.pendingModelId}" during confirmation`,
@@ -2457,58 +2475,68 @@ class ModelStore {
         return null;
       }
 
-      // === Phase 2: Execute context operations WITH mutex ===
-
-      const operationPromise = this.contextOperationMutex.then(async () => {
-        // A benchmark may have started while this load sat in the mutex
-        // queue (cold-launch deep-link race). Bail before doing native work
-        // — enterBenchmarkMode will release any context we leave behind.
-        if (this.benchmarkActive) {
-          console.log(
-            `[ModelStore] Skipping queued load for "${model.name}" - benchmark mode is active`,
-          );
-          return null;
-        }
-
-        // Final check if this request is still current (last-one-wins)
-        // This catches race conditions where another request queued while we waited
-        if (this.pendingModelId !== model.id) {
-          console.log(
-            `[ModelStore] Skipping outdated load for "${model.name}" - user now wants model "${this.pendingModelId}"`,
-          );
-          return null;
-        }
-
-        // Skip if already loaded
-        if (this.activeModelId === model.id && this.context) {
-          console.log(
-            `[ModelStore] Model "${model.name}" is already loaded, skipping`,
-          );
-          return this.context;
-        }
-
-        // Release existing context
-        await this._releaseContextInternal();
-
-        // Small delay for native cleanup before loading next model
-        await new Promise(resolve => setTimeout(resolve, 100));
-
-        // Proceed with actual initialization
-        return this.proceedWithInitialization(
+      const initialize = () =>
+        this.proceedWithInitialization(
           model,
           resolvedMmProjPath,
           isMultimodalInit,
           projectionModel,
           draftConfig,
         );
+
+      let confirmed = {status: 'fits'} as Confirmed;
+      const loaded = await this.runInContextMutex(async () => {
+        if (!this.loadStillWanted(model)) {
+          return null;
+        }
+        if (this.isLoaded(model)) {
+          return this.context;
+        }
+        const released = this.context !== undefined;
+        // Releasing for a probe clears the active model, so leaving the app
+        // before the user answers reloads nothing.
+        await this._releaseContextInternal(probeSet !== undefined);
+        // Small delay for native cleanup before loading next model
+        await new Promise(resolve => setTimeout(resolve, 100));
+        if (probeSet) {
+          confirmed = await confirm(probeSet, {afterRelease: released});
+          if (confirmed.status !== 'fits' || multimodalIssue) {
+            return undefined;
+          }
+        }
+        return initialize();
       });
+      if (loaded !== undefined) {
+        return loaded;
+      }
 
-      // Keep mutex chain intact by swallowing errors
-      this.contextOperationMutex = operationPromise
-        .then(() => {})
-        .catch(() => {});
+      if (confirmed.status === 'cancelled') {
+        throw new Error('Model loading cancelled by user');
+      }
+      if (confirmed.status === 'tight') {
+        if (this.pendingModelId !== model.id) {
+          return null;
+        }
+        if (!(await this.confirmTight())) {
+          throw new Error('Model loading cancelled by user');
+        }
+      }
+      if (multimodalIssue && !(await this.confirmMultimodal())) {
+        throw new Error('Model loading cancelled by user');
+      }
+      if (this.pendingModelId !== model.id) {
+        return null;
+      }
 
-      return await operationPromise;
+      return await this.runInContextMutex(async () => {
+        if (!this.loadStillWanted(model)) {
+          return null;
+        }
+        if (this.isLoaded(model)) {
+          return this.context;
+        }
+        return initialize();
+      });
     } finally {
       runInAction(() => {
         this.isContextLoading = false;
