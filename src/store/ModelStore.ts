@@ -2343,10 +2343,22 @@ class ModelStore {
     this.pendingModelId = modelId;
   };
 
-  private releaseForLoad = async (clearActiveModel: boolean) => {
-    await this._releaseContextInternal(clearActiveModel);
+  private releaseForLoad = async () => {
+    await this._releaseContextInternal();
     // Small delay for native cleanup before loading next model
     await new Promise(resolve => setTimeout(resolve, 100));
+  };
+
+  /**
+   * Clears the active model, so leaving the app before the user answers
+   * reloads nothing. The allocator keeps a released model's pages for
+   * seconds on Android; a probe before the purge measures them as used.
+   */
+  private releaseForProbe = async () => {
+    await this._releaseContextInternal(true);
+    await NativeHardwareInfo.purgeNativeAllocator().catch(error =>
+      console.warn('[ModelStore] allocator purge failed:', error),
+    );
   };
 
   private isLoaded = (model: Model): boolean =>
@@ -2506,12 +2518,11 @@ class ModelStore {
             return {kind: 'done', context: this.context ?? null};
           }
           const released = this.context !== undefined;
-          // Releasing for a probe clears the active model, so leaving the app
-          // before the user answers reloads nothing.
-          await this.releaseForLoad(probeSet !== undefined);
           if (!probeSet) {
+            await this.releaseForLoad();
             return {kind: 'done', context: await initialize()};
           }
+          await this.releaseForProbe();
           const confirmed = await confirm(probeSet, {afterRelease: released});
           if (confirmed.status === 'fits' && !multimodalIssue) {
             return {kind: 'done', context: await initialize()};
@@ -2568,7 +2579,7 @@ class ModelStore {
           this.setNContext(shorterContext);
         }
         if (this.context !== undefined) {
-          await this.releaseForLoad(false);
+          await this.releaseForLoad();
         }
         return initialize();
       });

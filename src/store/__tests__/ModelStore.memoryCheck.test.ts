@@ -40,6 +40,8 @@ const actualCheckNow = jest.requireActual('../../services/memory').checkNow;
 const checkNowMock = checkNow as jest.Mock;
 const alerts = () => uiStore.l10n.memory.alerts;
 const probeMemory = NativeHardwareInfo.probeMemory as jest.Mock;
+const purgeNativeAllocator =
+  NativeHardwareInfo.purgeNativeAllocator as jest.Mock;
 const stopOnPressure = (reachedBytes: number) =>
   probeMemory.mockResolvedValueOnce({reachedBytes, stop: 'pressure'});
 
@@ -130,6 +132,7 @@ describe('load memory check', () => {
       isMultimodalEnabled: jest.fn().mockResolvedValue(false),
     });
     probeMemory.mockClear();
+    purgeNativeAllocator.mockClear();
     shown = [];
     runInAction(() => {
       memoryStore.probeLog = {buildId: osBuildId(), stops: [3 * GB]};
@@ -162,6 +165,7 @@ describe('load memory check', () => {
 
     expect(alertSpy).not.toHaveBeenCalled();
     expect(probeMemory).not.toHaveBeenCalled();
+    expect(purgeNativeAllocator).not.toHaveBeenCalled();
     expect(initLlama).toHaveBeenCalledTimes(1);
   });
 
@@ -351,7 +355,7 @@ describe('load memory check', () => {
     }
   });
 
-  it('releases the loaded model before probing and keeps a stop after release out of the log', async () => {
+  it('releases the loaded model and purges the allocator before probing, and keeps that stop out of the log', async () => {
     const release = jest.fn().mockResolvedValue(undefined);
     (initLlama as jest.Mock).mockResolvedValueOnce({
       release,
@@ -360,10 +364,18 @@ describe('load memory check', () => {
     requirement.mockReturnValue(GB);
     await load(local());
     requirement.mockReturnValue(3 * GB + 1);
-    let atProbe: {released: boolean; activeModelId?: string} | undefined;
+    let releasedAtPurge: boolean | undefined;
+    purgeNativeAllocator.mockImplementationOnce(async () => {
+      releasedAtPurge = release.mock.calls.length > 0;
+      return {purged: true, rss_kb_before: 0, rss_kb_after: 0};
+    });
+    let atProbe:
+      | {released: boolean; purged: boolean; activeModelId?: string}
+      | undefined;
     probeMemory.mockImplementationOnce(async () => {
       atProbe = {
         released: release.mock.calls.length > 0,
+        purged: purgeNativeAllocator.mock.calls.length > 0,
         activeModelId: modelStore.activeModelId,
       };
       return {reachedBytes: 2 * GB, stop: 'pressure'};
@@ -378,7 +390,12 @@ describe('load memory check', () => {
       3 * GB + 1,
       ANDROID_AVAILABLE_FLOOR_SHARE,
     );
-    expect(atProbe).toEqual({released: true, activeModelId: undefined});
+    expect(releasedAtPurge).toBe(true);
+    expect(atProbe).toEqual({
+      released: true,
+      purged: true,
+      activeModelId: undefined,
+    });
     expect(memoryStore.probeLog?.stops).toEqual([3 * GB]);
   });
 
@@ -399,6 +416,16 @@ describe('load memory check', () => {
 
     expect(releaseOther).toHaveBeenCalled();
     expect(modelStore.activeModelId).toBe(local().id);
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('still probes when the allocator purge fails', async () => {
+    requirement.mockReturnValue(3 * GB + 1);
+    purgeNativeAllocator.mockRejectedValueOnce(new Error('purge'));
+
+    await load(local());
+
+    expect(probeMemory).toHaveBeenCalledTimes(1);
     expect(initLlama).toHaveBeenCalledTimes(1);
   });
 
