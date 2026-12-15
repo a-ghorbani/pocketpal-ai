@@ -1,6 +1,8 @@
-import {budgetFor, readTotalMemory} from './budget';
+import {memoryStore} from '../../store/MemoryStore';
+
+import {budgetFor, capacity, readTotalMemory, refuseNeed} from './budget';
 import {need} from './need';
-import {classify} from './policy';
+import {classify, zone} from './policy';
 import type {MemoryCheck, MemoryOperation, MemorySet, TotalRead} from './types';
 
 /** `acceptedNeedBytes`: a tight need the user already accepted fits. */
@@ -15,17 +17,34 @@ export const check = (
   {acceptedNeedBytes}: CheckOptions = {},
 ): MemoryCheck => {
   try {
-    const budget = budgetFor(op, total);
-    if (budget.kind === 'unavailable') {
-      return {kind: 'unavailable', error: budget.error};
-    }
     const {rows, needBytes} = need(set);
+    if (op === 'speech') {
+      const budget = budgetFor('speech', total);
+      if (budget.kind === 'unavailable') {
+        return {kind: 'unavailable', error: budget.error};
+      }
+      return {
+        kind: 'checked',
+        status: classify(needBytes, budget, acceptedNeedBytes),
+        needBytes,
+        fitBytes: budget.fitBytes,
+        totalBytes: budget.totalBytes,
+        rows,
+      };
+    }
+    const totalBytes = total.state === 'read' ? total.bytes : undefined;
+    const capacityBytes = capacity(totalBytes);
     return {
       kind: 'checked',
-      status: classify(needBytes, budget, acceptedNeedBytes),
+      status: zone(
+        needBytes,
+        refuseNeed(set, needBytes),
+        {capacityBytes, totalBytes},
+        acceptedNeedBytes,
+      ),
       needBytes,
-      fitBytes: budget.fitBytes,
-      totalBytes: budget.totalBytes,
+      fitBytes: capacityBytes,
+      totalBytes: totalBytes ?? 0,
       rows,
     };
   } catch (error) {
@@ -33,8 +52,12 @@ export const check = (
   }
 };
 
+/** Waits for the stored probe log, so a cold-launch load decides on it. */
 export const checkNow = async (
   set: MemorySet,
   op: MemoryOperation,
   options?: CheckOptions,
-): Promise<MemoryCheck> => check(set, op, await readTotalMemory(), options);
+): Promise<MemoryCheck> => {
+  await memoryStore.hydrated;
+  return check(set, op, await readTotalMemory(), options);
+};

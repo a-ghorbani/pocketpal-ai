@@ -118,7 +118,7 @@ describe('ASRStore', () => {
 
   describe('memory check before recording', () => {
     const platform = Platform.OS;
-    const {availableMemoryCeiling, largestSuccessfulLoad} = modelStore;
+    const {availableMemoryCeiling} = modelStore;
     const kokoroBytes = TTS_ENGINE_RUNTIME_BYTES.kokoro;
 
     const loadEngine = (id: EngineId) =>
@@ -140,7 +140,6 @@ describe('ASRStore', () => {
     afterEach(() => {
       Platform.OS = platform;
       modelStore.availableMemoryCeiling = availableMemoryCeiling;
-      modelStore.largestSuccessfulLoad = largestSuccessfulLoad;
       TTS_ENGINE_RUNTIME_BYTES.kokoro = kokoroBytes;
       ttsRuntime._resetForTests();
     });
@@ -191,8 +190,6 @@ describe('ASRStore', () => {
         Platform.OS = 'ios';
         (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(6e9);
         modelStore.availableMemoryCeiling = 4.2e9;
-        // A past oversized load must not raise the budget.
-        modelStore.largestSuccessfulLoad = 5.3e9;
         modelStore.loadedModelBytes = chatBytes;
         forceSelected(tier);
         await expect(status()).resolves.toBe(expected);
@@ -224,7 +221,6 @@ describe('ASRStore', () => {
     it('iOS does not warn before any ceiling is known', async () => {
       Platform.OS = 'ios';
       modelStore.availableMemoryCeiling = undefined;
-      modelStore.largestSuccessfulLoad = undefined;
       modelStore.loadedModelBytes = 4.3e9;
       await expect(status()).resolves.toBe('fits');
     });
@@ -344,28 +340,16 @@ describe('ASRStore', () => {
       await expect(status()).resolves.toBe('fits');
     });
 
-    it('on Android, a failed total memory read fits with the summed need', async () => {
+    it('a failed total memory read decides on the last one read', async () => {
       Platform.OS = 'android';
-      (DeviceInfo.getTotalMemory as jest.Mock).mockRejectedValue(
-        new Error('unavailable'),
-      );
+      (DeviceInfo.getTotalMemory as jest.Mock)
+        .mockResolvedValueOnce(8e9)
+        .mockRejectedValue(new Error('unavailable'));
       forceSelected('base');
+      modelStore.loadedModelBytes = 1e9;
+      await expect(status()).resolves.toBe('fits');
       modelStore.loadedModelBytes = 20e9;
-      await expect(store.captureMemoryFit()).resolves.toEqual({
-        status: 'fits',
-        neededBytes: 20e9 + ASR_TIERS.base.runtimeBytes,
-      });
-    });
-
-    it('on iOS, a failed total memory read never refuses', async () => {
-      Platform.OS = 'ios';
-      (DeviceInfo.getTotalMemory as jest.Mock).mockRejectedValue(
-        new Error('unavailable'),
-      );
-      modelStore.availableMemoryCeiling = 4e9;
-      forceSelected('base');
-      modelStore.loadedModelBytes = 1e15;
-      await expect(status()).resolves.toBe('tight');
+      await expect(status()).resolves.toBe('wont_fit');
     });
 
     it.each([

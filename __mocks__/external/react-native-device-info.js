@@ -10,6 +10,7 @@ export default {
   getUsedMemory: jest.fn(() => deviceInfo.usedMemory),
   getVersion: jest.fn(() => deviceInfo.version),
   getBuildNumber: jest.fn(() => deviceInfo.buildNumber),
+  getBuildIdSync: jest.fn(() => 'test-os-build'),
   isEmulator: jest.fn(() => false),
   getBrand: jest.fn(() => 'Apple'),
   getDevice: jest.fn(() => 'iPhone 12'),

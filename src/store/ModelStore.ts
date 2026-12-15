@@ -337,11 +337,9 @@ class ModelStore {
   downloadError: ErrorState | null = null;
   modelLoadError: ErrorState | null = null;
 
-  // Memory calibration variables (persisted)
-  // Updated at app startup and after model release
+  // Dictation and voice entry on iOS read it; set at app startup and after
+  // each release.
   availableMemoryCeiling: number | undefined = undefined;
-  // Updated after successful model load using GGUF estimator
-  largestSuccessfulLoad: number | undefined = undefined;
   // Estimated memory of the loaded local context; undefined when none.
   loadedModelBytes: number | undefined = undefined;
   // Projection models orphaned by the vision heal, awaiting deletion; drained
@@ -379,7 +377,6 @@ class ModelStore {
         'wasAutoReleased',
         'lastAutoReleasedModelId',
         'availableMemoryCeiling',
-        'largestSuccessfulLoad',
         'pendingProjectionCleanupIds',
       ],
       storage: AsyncStorage,
@@ -2633,29 +2630,6 @@ class ModelStore {
         });
       } catch (error) {
         console.warn('[ModelStore] Failed to estimate loaded model:', error);
-      }
-
-      // Update largestSuccessfulLoad using GGUF estimator
-      try {
-        const estimated = getModelMemoryRequirement(
-          model,
-          projectionModel,
-          {...contextInitParams, state_cache_budget_mb: 0},
-          pairedDraftModel(draftConfig),
-        );
-        runInAction(() => {
-          if (
-            this.largestSuccessfulLoad === undefined ||
-            estimated > this.largestSuccessfulLoad
-          ) {
-            this.largestSuccessfulLoad = estimated;
-          }
-        });
-      } catch (error) {
-        console.warn(
-          '[ModelStore] Failed to update largestSuccessfulLoad:',
-          error,
-        );
       }
 
       return ctx;

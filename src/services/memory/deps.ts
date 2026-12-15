@@ -1,4 +1,5 @@
 import {modelStore} from '../../store';
+import {memoryStore} from '../../store/MemoryStore';
 import type {Model} from '../../utils/types';
 import {ttsRuntime} from '../tts/runtime';
 
@@ -11,7 +12,7 @@ import {pairedDraft} from './residentSet';
  */
 export const memoryDeps = (model?: Model) =>
   [
-    modelStore.largestSuccessfulLoad,
+    memoryStore.probeLog,
     modelStore.availableMemoryCeiling,
     modelStore.loadedModelBytes,
     ttsRuntime.getActiveEngineId(),

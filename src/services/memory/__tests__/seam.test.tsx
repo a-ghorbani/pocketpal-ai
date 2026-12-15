@@ -13,22 +13,27 @@ import {useMemoryCheck} from '../../../hooks/useMemoryCheck';
 import {L10nContext} from '../../../utils';
 import {l10n} from '../../../locales';
 import {modelStore} from '../../../store';
+import {memoryStore, osBuildId} from '../../../store/MemoryStore';
 import type {Pal} from '../../../types/pal';
 import type {Model} from '../../../utils/types';
 import * as estimator from '../../../utils/memoryEstimator';
 import {checkNow} from '..';
-import {budgetFor} from '../budget';
-import {classify} from '../policy';
+import {capacity, refuseNeed} from '../budget';
+import {zone} from '../policy';
 
 jest.unmock('../../../hooks/useMemoryCheck');
 
 jest.mock('../budget', () => {
   const actual = jest.requireActual('../budget');
-  return {...actual, budgetFor: jest.fn(actual.budgetFor)};
+  return {
+    ...actual,
+    capacity: jest.fn(actual.capacity),
+    refuseNeed: jest.fn(actual.refuseNeed),
+  };
 });
 jest.mock('../policy', () => {
   const actual = jest.requireActual('../policy');
-  return {...actual, classify: jest.fn(actual.classify)};
+  return {...actual, zone: jest.fn(actual.zone)};
 });
 
 jest.mock('../../../components/ChatView/BannerRow', () => {
@@ -53,12 +58,10 @@ type Verdict = 'fits' | 'wont_fit';
 
 const swap: Record<string, (verdict: Verdict) => void> = {
   budget: verdict =>
-    (budgetFor as jest.Mock).mockReturnValue({
-      kind: 'line',
-      fitBytes: verdict === 'fits' ? Infinity : -Infinity,
-      totalBytes: 0,
-    }),
-  policy: verdict => (classify as jest.Mock).mockReturnValue(verdict),
+    verdict === 'fits'
+      ? (capacity as jest.Mock).mockReturnValue(Infinity)
+      : (refuseNeed as jest.Mock).mockReturnValue(Infinity),
+  policy: verdict => (zone as jest.Mock).mockReturnValue(verdict),
 };
 
 const model = createModel({
@@ -130,8 +133,9 @@ describe('the fit decision lives behind budget and policy', () => {
   afterEach(() => {
     const budget = jest.requireActual('../budget');
     const policy = jest.requireActual('../policy');
-    (budgetFor as jest.Mock).mockImplementation(budget.budgetFor);
-    (classify as jest.Mock).mockImplementation(policy.classify);
+    (capacity as jest.Mock).mockImplementation(budget.capacity);
+    (refuseNeed as jest.Mock).mockImplementation(budget.refuseNeed);
+    (zone as jest.Mock).mockImplementation(policy.zone);
     runInAction(() => {
       modelStore.models = modelsList;
       modelStore.activeModelId = undefined;
@@ -157,18 +161,16 @@ describe('the fit decision lives behind budget and policy', () => {
     },
   );
 
-  it('re-checks every mounted surface when the calibration moves', async () => {
+  it('re-checks every mounted surface when the probe log moves', async () => {
     jest.spyOn(estimator, 'getModelMemoryRequirement').mockReturnValue(2e9);
-    const {largestSuccessfulLoad, availableMemoryCeiling} = modelStore;
-    const calibrate = (bytes: number | undefined) =>
+    const calibrate = (bytes: number) =>
       runInAction(() => {
-        modelStore.largestSuccessfulLoad = bytes;
-        modelStore.availableMemoryCeiling = bytes;
+        memoryStore.probeLog = {buildId: osBuildId(), stops: [bytes]};
       });
     const Badge = observer(() => (
       <Text testID="badge">{useMemoryCheck(model).fitStatus}</Text>
     ));
-    calibrate(5e9);
+    calibrate(3e9);
     runInAction(() => {
       modelStore.models = [model];
       modelStore.activeModelId = model.id;
@@ -209,8 +211,7 @@ describe('the fit decision lives behind budget and policy', () => {
       expect(chat.getByTestId('can-increase').props.children).toBe('false');
     } finally {
       runInAction(() => {
-        modelStore.largestSuccessfulLoad = largestSuccessfulLoad;
-        modelStore.availableMemoryCeiling = availableMemoryCeiling;
+        memoryStore.probeLog = undefined;
       });
     }
   });

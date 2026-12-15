@@ -16,6 +16,7 @@ import {ChatEmptyPlaceholder} from '../../ChatEmptyPlaceholder';
 import {ContentReportSheet} from '../../ContentReportSheet';
 import {Menu} from '../../Menu';
 import {NEW_CHAT_DRAFT_KEY, chatSessionStore, modelStore} from '../../../store';
+import {memoryStore, osBuildId} from '../../../store/MemoryStore';
 import {registerDefaultTalents} from '../../../services/talents';
 import DeviceInfo from 'react-native-device-info';
 import * as memoryEstimator from '../../../utils/memoryEstimator';
@@ -1008,7 +1009,9 @@ describe('chat', () => {
       const options = {withNavigation: true, withBottomSheetProvider: true};
 
       beforeEach(() => {
+        (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8e9);
         runInAction(() => {
+          memoryStore.probeLog = {buildId: osBuildId(), stops: [5e9]};
           modelStore.activeModelId = 'target';
           modelStore.models = [target, draft];
           (modelStore as any).activeContextSettings = {n_ctx: 2048};
@@ -1027,6 +1030,7 @@ describe('chat', () => {
 
       afterEach(() => {
         runInAction(() => {
+          memoryStore.probeLog = undefined;
           modelStore.contextInitParams = originalParams;
           chatSessionStore.lastCompletionResult = undefined;
         });

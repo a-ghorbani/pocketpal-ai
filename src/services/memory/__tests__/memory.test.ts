@@ -4,12 +4,14 @@ import {runInAction} from 'mobx';
 
 import {createModel} from '../../../../jest/fixtures/models';
 import {modelStore} from '../../../store';
+import {memoryStore, osBuildId} from '../../../store/MemoryStore';
 import * as estimator from '../../../utils/memoryEstimator';
 import {Model} from '../../../utils/types';
 import {ASR_TIERS} from '../../asr/constants';
 import {TTS_ENGINE_RUNTIME_BYTES} from '../../tts/constants';
 import {ttsRuntime} from '../../tts/runtime';
 import type {Engine, EngineId} from '../../tts/types';
+import {CAPACITY_PRIOR_SHARE, readTotalMemory} from '../budget';
 import {check, checkNow} from '../check';
 import {need} from '../need';
 import {proposeChat, residentNow, withAdded, withTtsSwap} from '../residentSet';
@@ -55,27 +57,28 @@ const draft = model({
   } as Model['ggufMetadata'],
 });
 
-const calibrate = (
-  largestSuccessfulLoad: number | undefined,
-  availableMemoryCeiling: number | undefined,
-) =>
+const calibrate = (availableMemoryCeiling: number | undefined) =>
   runInAction(() => {
-    modelStore.largestSuccessfulLoad = largestSuccessfulLoad;
     modelStore.availableMemoryCeiling = availableMemoryCeiling;
+  });
+
+const probed = (stops: number[] | undefined, buildId = osBuildId()) =>
+  runInAction(() => {
+    memoryStore.probeLog = stops && {buildId, stops};
   });
 
 describe('memory module', () => {
   const original = {
     models: modelStore.models,
     contextInitParams: modelStore.contextInitParams,
-    largestSuccessfulLoad: modelStore.largestSuccessfulLoad,
     availableMemoryCeiling: modelStore.availableMemoryCeiling,
   };
 
   beforeEach(() => {
     ttsRuntime._resetForTests();
     (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8 * GB);
-    calibrate(3 * GB, 2 * GB);
+    calibrate(2 * GB);
+    probed([3 * GB]);
   });
 
   afterEach(() => {
@@ -233,13 +236,23 @@ describe('memory module', () => {
     const fits = (bytes: number) =>
       jest.spyOn(estimator, 'getModelMemoryRequirement').mockReturnValue(bytes);
     const set = () => ({chat: proposeChat(model())});
+    const statusOf = (result: MemoryCheck) =>
+      result.kind === 'checked' ? result.status : result.kind;
+    const originalOS = Platform.OS;
+    const setOS = (os: 'ios' | 'android') =>
+      Object.defineProperty(Platform, 'OS', {
+        get: () => os,
+        configurable: true,
+      });
+    afterEach(() => setOS(originalOS as 'ios' | 'android'));
 
     it.each([
       [3 * GB, 'fits'],
       [3 * GB + 1, 'tight'],
-      [8 * GB, 'tight'],
-      [8 * GB + 1, 'wont_fit'],
-    ])('load: need %d against the calibrated line → %s', (bytes, status) => {
+      [8.8 * GB, 'tight'],
+      [8.8 * GB + 1, 'wont_fit'],
+    ])('need %d against a 3 GB capacity on 8 GB → %s', (bytes, status) => {
+      setOS('android');
       fits(bytes);
       expect(check(set(), 'load', read(8 * GB))).toEqual({
         kind: 'checked',
@@ -251,55 +264,127 @@ describe('memory module', () => {
       });
     });
 
-    it('load: cold start falls back to min(60% of RAM, RAM - 1.2 GB)', () => {
-      calibrate(undefined, undefined);
-      fits(4.8 * GB);
+    it('every model surface follows the same line', () => {
+      fits(4 * GB);
+      const results = (['load', 'badge', 'context'] as const).map(op =>
+        check(set(), op, read(8 * GB)),
+      );
+      expect(results[1]).toEqual(results[0]);
+      expect(results[2]).toEqual(results[0]);
+    });
+
+    it('capacity is the lowest of the stops logged on this OS build', () => {
+      probed([4 * GB, 3.5 * GB, 5 * GB]);
+      fits(3.5 * GB);
       expect(check(set(), 'load', read(8 * GB))).toMatchObject({
         status: 'fits',
-        fitBytes: 4.8 * GB,
-      });
-      expect(check(set(), 'load', read(2.5 * GB))).toMatchObject({
-        status: 'wont_fit',
-        fitBytes: 1.3 * GB,
+        fitBytes: 3.5 * GB,
       });
     });
 
-    it('load: an unread total is unavailable only when cold', () => {
-      fits(4 * GB);
+    it('without stops for this OS build, capacity is the prior share of RAM', () => {
+      const prior = Math.floor(CAPACITY_PRIOR_SHARE * 8 * GB);
+      fits(prior);
+      for (const log of [undefined, [], [GB]]) {
+        probed(log, log?.length ? 'previous-build' : osBuildId());
+        expect(check(set(), 'load', read(8 * GB))).toMatchObject({
+          status: 'fits',
+          fitBytes: prior,
+        });
+      }
+      fits(prior + 1);
+      expect(statusOf(check(set(), 'load', read(8 * GB)))).toBe('tight');
+    });
+
+    it('ignores stored stops outside [0, total RAM]', () => {
+      probed([-1, NaN, 9 * GB, '1' as unknown as number, 2 * GB]);
+      fits(GB);
+      expect(check(set(), 'load', read(8 * GB))).toMatchObject({
+        fitBytes: 2 * GB,
+      });
+      probed([-1, 9 * GB]);
+      expect(check(set(), 'load', read(8 * GB))).toMatchObject({
+        fitBytes: Math.floor(CAPACITY_PRIOR_SHARE * 8 * GB),
+      });
+    });
+
+    it('an unread total never refuses; with no stops nothing is known to fit', () => {
+      fits(100 * GB);
       expect(check(set(), 'load', {state: 'pending'})).toMatchObject({
         status: 'tight',
-        totalBytes: Infinity,
+        fitBytes: 3 * GB,
       });
-      calibrate(undefined, undefined);
-      expect(check(set(), 'load', {state: 'pending'}).kind).toBe('unavailable');
-    });
-
-    it('badge: unavailable until the total is read; 0 line when cold', () => {
+      probed(undefined);
       fits(GB);
-      expect(check(set(), 'badge', {state: 'failed', error: 'x'})).toEqual({
-        kind: 'unavailable',
-        error: 'x',
-      });
-      calibrate(undefined, undefined);
-      expect(check(set(), 'badge', read(8 * GB))).toMatchObject({
-        status: 'tight',
-        fitBytes: 0,
-      });
+      expect(check(set(), 'load', {state: 'failed', error: 'x'})).toMatchObject(
+        {status: 'tight', fitBytes: null},
+      );
     });
 
-    it('context: an unread or failed total leaves no tight zone', () => {
-      fits(4 * GB);
-      expect(check(set(), 'context', {state: 'pending'}).kind).toBe('checked');
-      expect(check(set(), 'context', {state: 'pending'})).toMatchObject({
-        status: 'wont_fit',
-        totalBytes: 0,
-      });
-      expect(
-        check(set(), 'context', {state: 'failed', error: 'x'}),
-      ).toMatchObject({status: 'wont_fit'});
-      expect(check(set(), 'context', read(8 * GB))).toMatchObject({
+    it('refuses only above 1.10 × total RAM; equality never refuses', () => {
+      setOS('android');
+      fits(8.8 * GB);
+      expect(statusOf(check(set(), 'load', read(8 * GB)))).toBe('tight');
+      fits(8.8 * GB + 1);
+      expect(statusOf(check(set(), 'load', read(8 * GB)))).toBe('wont_fit');
+    });
+
+    it('iOS leaves the mapped weights out of the refusal test only', () => {
+      const big = proposeChat(model({size: 6 * GB}));
+      fits(12 * GB);
+      setOS('ios');
+      expect(check({chat: big}, 'load', read(8 * GB))).toMatchObject({
         status: 'tight',
+        needBytes: 12 * GB,
       });
+      for (const use_mmap of ['true', 'smart', undefined]) {
+        const chat = {...big, settings: {...big.settings!, use_mmap}};
+        expect(statusOf(check({chat} as never, 'load', read(8 * GB)))).toBe(
+          'tight',
+        );
+      }
+      const unmapped = {
+        ...big,
+        settings: {...big.settings!, use_mmap: 'false'},
+      };
+      expect(
+        statusOf(check({chat: unmapped} as never, 'load', read(8 * GB))),
+      ).toBe('wont_fit');
+      setOS('android');
+      expect(statusOf(check({chat: big}, 'load', read(8 * GB)))).toBe(
+        'wont_fit',
+      );
+    });
+
+    it('iOS removes the weights row less its lazy tensor, not the file size', () => {
+      setOS('ios');
+      const lazy = model({
+        size: 6 * GB,
+        ggufMetadata: {
+          architecture: 'gemma4',
+          lazy_bytes: 2 * GB,
+        } as Model['ggufMetadata'],
+      });
+      jest.spyOn(estimator, 'resolvedWeightBytes').mockReturnValue(4 * GB);
+      fits(8.8 * GB + 4 * GB * 1.05 + 1);
+      expect(
+        statusOf(check({chat: proposeChat(lazy)}, 'load', read(8 * GB))),
+      ).toBe('wont_fit');
+      expect(estimator.resolvedWeightBytes).toHaveBeenCalledWith(lazy);
+    });
+
+    it('an accepted need fits in the check band, never above RAM', () => {
+      setOS('android');
+      fits(5 * GB);
+      expect(
+        check(set(), 'load', read(8 * GB), {acceptedNeedBytes: 5 * GB}),
+      ).toMatchObject({status: 'fits'});
+      fits(9 * GB);
+      expect(
+        statusOf(
+          check(set(), 'load', read(8 * GB), {acceptedNeedBytes: 20 * GB}),
+        ),
+      ).toBe('wont_fit');
     });
 
     it('counts the loaded TTS engine on top of the proposal', async () => {
@@ -365,7 +450,7 @@ describe('memory module', () => {
 
     it('iOS: 0.8 of the free memory before any load; total unread is unbounded', () => {
       setOS('ios');
-      calibrate(9 * GB, 4 * GB);
+      calibrate(4 * GB);
       const line = 4 * GB * 0.8;
       expect(check(resident(line), 'speech', read(6 * GB))).toMatchObject({
         status: 'fits',
@@ -383,7 +468,7 @@ describe('memory module', () => {
       'iOS: a free-memory reading of %s has no fit line and fits',
       ceiling => {
         setOS('ios');
-        calibrate(5 * GB, ceiling);
+        calibrate(ceiling);
         expect(check(resident(20 * GB), 'speech', read(6 * GB))).toMatchObject({
           status: 'fits',
           fitBytes: null,
@@ -430,15 +515,43 @@ describe('memory module', () => {
       expect(DeviceInfo.getTotalMemory).toHaveBeenCalled();
     });
 
-    it('never rejects: a cold load with a failed total read is unavailable', async () => {
-      calibrate(undefined, undefined);
-      const error = new Error('read failed');
-      (DeviceInfo.getTotalMemory as jest.Mock).mockRejectedValue(error);
-      const result: MemoryCheck = await checkNow(
-        {chat: proposeChat(model())},
-        'load',
+    it('decides on the stored probe log once it has hydrated', async () => {
+      jest
+        .spyOn(estimator, 'getModelMemoryRequirement')
+        .mockReturnValue(4 * GB);
+      probed(undefined);
+      const hydrated = memoryStore.hydrated;
+      let hydrate = () => {};
+      memoryStore.hydrated = new Promise(resolve => {
+        hydrate = resolve;
+      });
+      try {
+        const result = checkNow({chat: proposeChat(model())}, 'load');
+        probed([4 * GB]);
+        hydrate();
+        expect(await result).toMatchObject({status: 'fits', fitBytes: 4 * GB});
+      } finally {
+        memoryStore.hydrated = hydrated;
+      }
+    });
+
+    it('uses the last total RAM read when a read fails', async () => {
+      (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValueOnce(6 * GB);
+      await readTotalMemory();
+      (DeviceInfo.getTotalMemory as jest.Mock).mockRejectedValueOnce(
+        new Error('read'),
       );
-      expect(result).toEqual({kind: 'unavailable', error});
+      expect(await readTotalMemory()).toEqual({state: 'read', bytes: 6 * GB});
+    });
+
+    it('never rejects: a first total read that fails is reported', async () => {
+      const error = new Error('read failed');
+      await jest.isolateModulesAsync(async () => {
+        const freshDeviceInfo = require('react-native-device-info').default;
+        freshDeviceInfo.getTotalMemory.mockRejectedValue(error);
+        const fresh = require('../budget');
+        expect(await fresh.readTotalMemory()).toEqual({state: 'failed', error});
+      });
     });
   });
 
@@ -501,7 +614,10 @@ describe('memory module', () => {
 
     it('check never throws', () => {
       for (let i = 0; i < 500; i++) {
-        calibrate(pick(maybe), pick(maybe));
+        calibrate(pick(maybe));
+        probed(
+          pick([undefined, [], [pick(bytes)], [pick(bytes), pick(bytes)]]),
+        );
         runInAction(() => {
           modelStore.models = [pairedTarget, draft];
         });
@@ -518,7 +634,8 @@ describe('memory module', () => {
 
     it('checkNow never rejects', async () => {
       for (let i = 0; i < 200; i++) {
-        calibrate(pick(maybe), pick(maybe));
+        calibrate(pick(maybe));
+        probed(pick([undefined, [], [pick(bytes)]]));
         estimate();
         const total = DeviceInfo.getTotalMemory as jest.Mock;
         if (rand() < 0.3) {

@@ -32,7 +32,10 @@ import {downloadManager} from '../../../../services/downloads';
 import {checkNow} from '../../../../services/memory';
 import {ttsRuntime} from '../../../../services/tts/runtime';
 
+import DeviceInfo from 'react-native-device-info';
+
 import {modelStore, uiStore, serverStore} from '../../../../store';
+import {memoryStore, osBuildId} from '../../../../store/MemoryStore';
 import {ModelType} from '../../../../utils/types';
 
 import {l10n} from '../../../../locales';
@@ -125,6 +128,10 @@ describe('ModelCard', () => {
       playStreaming: jest.fn(),
       stop: jest.fn(),
     };
+    (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8e9);
+    runInAction(() => {
+      memoryStore.probeLog = {buildId: osBuildId(), stops: [5e9]};
+    });
     const {queryByText} = customRender(<ModelCard model={nearLine} />);
     const badge = () =>
       queryByText(l10n.en.memory.memoryTight) ??
@@ -137,6 +144,9 @@ describe('ModelCard', () => {
 
     await act(() => ttsRuntime.release());
     await waitFor(() => expect(badge()).toBeNull());
+    runInAction(() => {
+      memoryStore.probeLog = undefined;
+    });
   });
 
   it('handles download overlay and download button correctly', async () => {

@@ -321,6 +321,13 @@ function residentWeightBytes(model: Model, metadata: GGUFMetadata): number {
   return subtracts ? model.size - lazy : model.size;
 }
 
+/** The weights row a load holds resident; the file size without metadata. */
+export function resolvedWeightBytes(model: Model): number {
+  return model.ggufMetadata
+    ? residentWeightBytes(model, model.ggufMetadata)
+    : model.size;
+}
+
 // Guards against corrupted metadata persisted by older app versions.
 function isValidGGUFMetadata(metadata: GGUFMetadata): boolean {
   const requiredFields = [

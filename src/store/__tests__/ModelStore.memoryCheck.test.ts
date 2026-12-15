@@ -6,25 +6,26 @@ import DeviceInfo from 'react-native-device-info';
 
 import {createModel} from '../../../jest/fixtures/models';
 import {checkNow} from '../../services/memory';
-import {budgetFor} from '../../services/memory/budget';
-import {classify} from '../../services/memory/policy';
+import {capacity} from '../../services/memory/budget';
+import {zone} from '../../services/memory/policy';
 import {ttsRuntime} from '../../services/tts/runtime';
 import type {Engine} from '../../services/tts/types';
 import {isHighEndDevice} from '../../utils/deviceCapabilities';
 import * as estimator from '../../utils/memoryEstimator';
 import {Model, ModelOrigin} from '../../utils/types';
 import {modelStore, uiStore} from '..';
+import {memoryStore, osBuildId} from '../MemoryStore';
 
 jest.mock('../../services/deviceRules/rules', () => ({
   fetchRules: jest.fn().mockResolvedValue(null),
 }));
 jest.mock('../../services/memory/budget', () => {
   const actual = jest.requireActual('../../services/memory/budget');
-  return {...actual, budgetFor: jest.fn(actual.budgetFor)};
+  return {...actual, capacity: jest.fn(actual.capacity)};
 });
 jest.mock('../../services/memory/policy', () => {
   const actual = jest.requireActual('../../services/memory/policy');
-  return {...actual, classify: jest.fn(actual.classify)};
+  return {...actual, zone: jest.fn(actual.zone)};
 });
 jest.mock('../../utils/deviceCapabilities', () => ({
   ...jest.requireActual('../../utils/deviceCapabilities'),
@@ -99,19 +100,18 @@ describe('load memory check', () => {
       isMultimodalEnabled: jest.fn().mockResolvedValue(false),
     });
     runInAction(() => {
-      modelStore.largestSuccessfulLoad = 3 * GB;
-      modelStore.availableMemoryCeiling = 3 * GB;
+      memoryStore.probeLog = {buildId: osBuildId(), stops: [3 * GB]};
     });
   });
 
   afterEach(async () => {
     await modelStore.releaseContext().catch(() => undefined);
     jest.restoreAllMocks();
-    (budgetFor as jest.Mock).mockImplementation(
-      jest.requireActual('../../services/memory/budget').budgetFor,
+    (capacity as jest.Mock).mockImplementation(
+      jest.requireActual('../../services/memory/budget').capacity,
     );
-    (classify as jest.Mock).mockImplementation(
-      jest.requireActual('../../services/memory/policy').classify,
+    (zone as jest.Mock).mockImplementation(
+      jest.requireActual('../../services/memory/policy').zone,
     );
     (isHighEndDevice as jest.Mock).mockResolvedValue(true);
     runInAction(() => {
@@ -171,19 +171,6 @@ describe('load memory check', () => {
     [
       'the check rejects',
       () => checkNowMock.mockRejectedValue(new Error('check')),
-    ],
-    [
-      'total memory is unreadable on a cold start',
-      () => {
-        requirement.mockReturnValue(GB);
-        runInAction(() => {
-          modelStore.largestSuccessfulLoad = undefined;
-          modelStore.availableMemoryCeiling = undefined;
-        });
-        (DeviceInfo.getTotalMemory as jest.Mock).mockRejectedValue(
-          new Error('read'),
-        );
-      },
     ],
   ])('loads with no memory alert when %s', async (_case, fail) => {
     fail();
@@ -333,12 +320,8 @@ describe('load memory check', () => {
   });
 
   it('follows the budget alone', async () => {
-    requirement.mockReturnValue(100 * GB);
-    (budgetFor as jest.Mock).mockReturnValue({
-      kind: 'line',
-      fitBytes: Infinity,
-      totalBytes: 0,
-    });
+    requirement.mockReturnValue(5 * GB);
+    (capacity as jest.Mock).mockReturnValue(Infinity);
 
     await load(local());
 
@@ -347,7 +330,7 @@ describe('load memory check', () => {
 
   it('follows the policy alone', async () => {
     requirement.mockReturnValue(GB);
-    (classify as jest.Mock).mockReturnValue('tight');
+    (zone as jest.Mock).mockReturnValue('tight');
     answerAlert(1);
 
     await load(local());

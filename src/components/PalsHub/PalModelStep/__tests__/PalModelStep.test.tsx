@@ -6,7 +6,10 @@ import {createModel, modelsList} from '../../../../../jest/fixtures/models';
 
 import {PalModelStep} from '../PalModelStep';
 import {resolveModelOffer} from '../modelOffer';
+import DeviceInfo from 'react-native-device-info';
+
 import {modelStore} from '../../../../store';
+import {memoryStore, osBuildId} from '../../../../store/MemoryStore';
 import {checkNow} from '../../../../services/memory';
 import {ttsRuntime} from '../../../../services/tts/runtime';
 import type {ChatProposal, MemorySet} from '../../../../services/memory';
@@ -245,8 +248,10 @@ describe('PalModelStep', () => {
         (checkNow as jest.Mock).mockImplementation(
           jest.requireActual('../../../../services/memory').checkNow,
         );
+        (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8 * GB);
         runInAction(() => {
           modelStore.models = [vision, projector, draft, largePreset];
+          memoryStore.probeLog = {buildId: osBuildId(), stops: [5 * GB]};
         });
       });
 
@@ -256,6 +261,7 @@ describe('PalModelStep', () => {
         );
         runInAction(() => {
           modelStore.contextInitParams = originalParams;
+          memoryStore.probeLog = undefined;
         });
       });
 

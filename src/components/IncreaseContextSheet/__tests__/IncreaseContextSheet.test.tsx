@@ -6,6 +6,7 @@ import {act, fireEvent, render, waitFor} from '../../../../jest/test-utils';
 import {L10nContext} from '../../../utils';
 import {l10n} from '../../../locales';
 import {modelStore} from '../../../store';
+import {memoryStore, osBuildId} from '../../../store/MemoryStore';
 import {Model} from '../../../utils/types';
 import * as memoryEstimator from '../../../utils/memoryEstimator';
 import {ttsRuntime} from '../../../services/tts/runtime';
@@ -16,8 +17,6 @@ jest.mock('../../../store', () => ({
   modelStore: {
     contextInitParams: {n_ctx: 4096},
     memoryEstimateSettings: {n_ctx: 4096, state_cache_budget_mb: 160},
-    largestSuccessfulLoad: 8 * 1e9,
-    availableMemoryCeiling: 8 * 1e9,
     setNContext: jest.fn(),
     releaseContext: jest.fn().mockResolvedValue(undefined),
     initContext: jest.fn().mockResolvedValue(undefined),
@@ -26,6 +25,7 @@ jest.mock('../../../store', () => ({
 
 jest.mock('react-native-device-info', () => ({
   getTotalMemory: jest.fn().mockResolvedValue(12 * 1e9),
+  getBuildIdSync: jest.fn(() => 'test-os-build'),
 }));
 
 jest.mock('../../Sheet', () => {
@@ -57,8 +57,14 @@ jest.mock('@react-native-community/slider', () => {
 const model = {
   id: 'model-1',
   name: 'Model 1',
+  size: 1e8,
   ggufMetadata: {context_length: 32768},
 } as unknown as Model;
+
+const probed = (capacityBytes: number) =>
+  runInAction(() => {
+    memoryStore.probeLog = {buildId: osBuildId(), stops: [capacityBytes]};
+  });
 
 const renderSheet = (
   props: Partial<React.ComponentProps<typeof IncreaseContextSheet>> = {},
@@ -86,8 +92,7 @@ describe('IncreaseContextSheet', () => {
     (modelStore.setNContext as jest.Mock).mockReset();
     (modelStore.releaseContext as jest.Mock).mockResolvedValue(undefined);
     (modelStore.initContext as jest.Mock).mockResolvedValue(undefined);
-    (modelStore as any).largestSuccessfulLoad = 8 * 1e9;
-    (modelStore as any).availableMemoryCeiling = 8 * 1e9;
+    probed(8e9);
     // Linear estimate so fit zones are deterministic: 1 GB base + 0.5 GB/4K.
     memSpy = jest
       .spyOn(memoryEstimator, 'getModelMemoryRequirement')
@@ -188,8 +193,7 @@ describe('IncreaseContextSheet', () => {
     it("disables confirm on a won't-fit stop while the sheet stays open", async () => {
       // Ceiling fits the smaller stops (default pick is enabled), total is low
       // so the largest stop is won't-fit.
-      (modelStore as any).largestSuccessfulLoad = 0;
-      (modelStore as any).availableMemoryCeiling = 2e9;
+      probed(2e9);
       const DeviceInfo = require('react-native-device-info');
       DeviceInfo.getTotalMemory.mockResolvedValueOnce(2.2e9);
       const onReloadResult = jest.fn();
@@ -203,10 +207,12 @@ describe('IncreaseContextSheet', () => {
       );
       // Move to the top stop (32768 → 5e9 req) → won't-fit → confirm disabled.
       fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 11);
-      expect(
-        getByTestId('increase-context-confirm').props.accessibilityState
-          .disabled,
-      ).toBe(true);
+      await waitFor(() =>
+        expect(
+          getByTestId('increase-context-confirm').props.accessibilityState
+            .disabled,
+        ).toBe(true),
+      );
       fireEvent.press(getByTestId('increase-context-confirm'));
       expect(onReloadResult).not.toHaveBeenCalled();
     });
@@ -235,10 +241,7 @@ describe('IncreaseContextSheet', () => {
 
     it('counts a loaded TTS engine and recomputes when it is released', async () => {
       // 8192 needs 2 GB: fits a 2.4 GB line alone, tight with the engine.
-      runInAction(() => {
-        modelStore.largestSuccessfulLoad = 2.4e9;
-        modelStore.availableMemoryCeiling = 2.4e9;
-      });
+      probed(2.4e9);
       const {findByText, getByTestId} = renderSheet();
       fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 1);
       expect(
@@ -269,8 +272,7 @@ describe('IncreaseContextSheet', () => {
         ggufMetadata: {context_length: 32768, n_embd: 1024},
       } as unknown as Model;
       runInAction(() => {
-        modelStore.largestSuccessfulLoad = 2.8e9;
-        modelStore.availableMemoryCeiling = 2.8e9;
+        memoryStore.probeLog = {buildId: osBuildId(), stops: [2.8e9]};
         modelStore.models = [paired, draft];
         modelStore.contextInitParams = {
           ...originalParams,
@@ -302,12 +304,9 @@ describe('IncreaseContextSheet', () => {
       expect(queryByTestId('increase-context-confirm')).toBeNull();
     });
 
-    it("shows a stop above the line as won't fit until total memory is read", async () => {
-      // 6144 (1.75 GB) fits the 1.8 GB line; 8192 (2 GB) is above it.
-      runInAction(() => {
-        modelStore.largestSuccessfulLoad = 0;
-        modelStore.availableMemoryCeiling = 1.8e9;
-      });
+    it('refuses no stop until total memory is read', async () => {
+      // The top stop (5 GB) is above a 1.8 GB line, and above 1.10 × 2 GB.
+      probed(1.8e9);
       const DeviceInfo = require('react-native-device-info');
       let resolveTotal: (bytes: number) => void = () => {};
       DeviceInfo.getTotalMemory.mockReturnValueOnce(
@@ -316,12 +315,12 @@ describe('IncreaseContextSheet', () => {
         }),
       );
       const {getByText, findByText, getByTestId} = renderSheet();
-      fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 1);
-      expect(getByText(l10n.en.chat.increaseContextWontFitChip)).toBeTruthy();
+      fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 11);
+      expect(getByText(l10n.en.chat.increaseContextTightChip)).toBeTruthy();
 
-      await act(async () => resolveTotal(12e9));
+      await act(async () => resolveTotal(2e9));
       expect(
-        await findByText(l10n.en.chat.increaseContextTightChip),
+        await findByText(l10n.en.chat.increaseContextWontFitChip),
       ).toBeTruthy();
     });
 
@@ -348,8 +347,7 @@ describe('IncreaseContextSheet', () => {
 
   describe('no-fit state (OOM-safety relocated)', () => {
     it('hides confirm and offers New chat when nothing fits', async () => {
-      (modelStore as any).largestSuccessfulLoad = 1;
-      (modelStore as any).availableMemoryCeiling = 1;
+      probed(1);
       const DeviceInfo = require('react-native-device-info');
       DeviceInfo.getTotalMemory.mockResolvedValueOnce(1);
       const onNewChat = jest.fn();
