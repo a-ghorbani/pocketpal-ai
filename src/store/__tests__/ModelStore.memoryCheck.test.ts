@@ -315,6 +315,27 @@ describe('load memory check', () => {
     expect(initLlama).not.toHaveBeenCalled();
   });
 
+  it('closes an open sheet when a remote model is picked', async () => {
+    requirement.mockReturnValue(3 * GB + 1);
+    stopOnPressure(2 * GB);
+    const opened = sheetOpens();
+    const remote = {
+      id: 'srv-1/remote-model',
+      name: 'remote',
+      origin: ModelOrigin.REMOTE,
+      serverId: 'srv-1',
+      remoteModelId: 'remote-model',
+    } as Model;
+
+    const loading = load(local()).catch(error => error);
+    await opened;
+    await modelStore.setRemoteModel(remote).catch(() => {});
+
+    expect(await loading).toEqual(new Error('Model loading cancelled by user'));
+    expect(tightPrompt()).toBeNull();
+    expect(initLlama).not.toHaveBeenCalled();
+  });
+
   it('closes an open sheet when another model is picked, and loads that one', async () => {
     const other = local({id: 'author/repo/other.gguf', name: 'other'});
     requirement.mockImplementation(model =>
@@ -667,6 +688,398 @@ describe('load memory check', () => {
     await load(local());
 
     expect(shown).toHaveLength(1);
+  });
+
+  const holdProbe = () => {
+    let release!: (result: {reachedBytes: number; stop: string}) => void;
+    const started = new Promise<void>(resolve => {
+      probeMemory.mockImplementationOnce(() => {
+        resolve();
+        return new Promise(done => {
+          release = done;
+        });
+      });
+    });
+    return {
+      started,
+      release: (result: {reachedBytes: number; stop: string}) =>
+        release(result),
+    };
+  };
+
+  const other = () => local({id: 'author/repo/other.gguf', name: 'other'});
+
+  it('returns a loaded model before refusing it', async () => {
+    requirement.mockReturnValue(GB);
+    await load(local());
+    requirement.mockReturnValue(100 * GB);
+
+    await expect(modelStore.initContext(local())).resolves.toBe(
+      modelStore.context,
+    );
+
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a refused load when its alert is dismissed', async () => {
+    requirement.mockReturnValue(100 * GB);
+    alertSpy.mockImplementation((_title, _message, _buttons, options) =>
+      options?.onDismiss?.(),
+    );
+
+    await expect(load(local())).rejects.toThrow(
+      'Model loading cancelled by user',
+    );
+    expect(initLlama).not.toHaveBeenCalled();
+  });
+
+  it('decides on what is measured, not on a stored calibration', async () => {
+    requirement.mockReturnValue(3 * GB + 1);
+    runInAction(() => {
+      modelStore.availableMemoryCeiling = 100 * GB;
+      (modelStore as any).largestSuccessfulLoad = 100 * GB;
+    });
+    stopOnPressure(2 * GB);
+    answerSheet('cancel');
+
+    try {
+      await expect(load(local())).rejects.toThrow(
+        'Model loading cancelled by user',
+      );
+      expect(probeMemory).toHaveBeenCalledTimes(1);
+      expect(shown).toHaveLength(1);
+    } finally {
+      runInAction(() => {
+        modelStore.availableMemoryCeiling = undefined;
+        delete (modelStore as any).largestSuccessfulLoad;
+      });
+    }
+  });
+
+  it('loads one context when the same model is picked twice', async () => {
+    requirement.mockReturnValue(GB);
+    runInAction(() => {
+      modelStore.models = [local()];
+    });
+
+    await Promise.all([
+      modelStore.initContext(local()),
+      modelStore.initContext(local()),
+    ]);
+
+    expect(modelStore.activeModelId).toBe(local().id);
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns the model a pick found loaded while its load waited, without reloading it', async () => {
+    runInAction(() => {
+      modelStore.models = [local()];
+    });
+    let third: Promise<unknown> | undefined;
+    requirement.mockImplementation(() => {
+      if (modelStore.context !== undefined && !third) {
+        third = modelStore.initContext(local());
+      }
+      return GB;
+    });
+    const firstContext = await (
+      initLlama as jest.Mock
+    ).getMockImplementation()?.();
+    let loadFirst: (() => void) | undefined;
+    (initLlama as jest.Mock).mockImplementationOnce(
+      () => new Promise(resolve => (loadFirst = () => resolve(firstContext))),
+    );
+
+    const first = modelStore.initContext(local());
+    const second = modelStore.initContext(local());
+    while (!loadFirst) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    await new Promise(resolve => setTimeout(resolve, 0));
+    loadFirst();
+
+    await first;
+    await expect(second).resolves.toBe(modelStore.context);
+    expect(third).toBeDefined();
+    await third;
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a context the same model got while the user decided', async () => {
+    requirement.mockReturnValue(3 * GB + 1);
+    stopOnPressure(2 * GB);
+    const loadedMeanwhile = {release: jest.fn(), marker: 'meanwhile'} as any;
+    answerSheet('continue', () => {
+      (modelStore as any).runInContextMutex(async () =>
+        runInAction(() => {
+          modelStore.context = loadedMeanwhile;
+          modelStore.activeModelId = local().id;
+        }),
+      );
+    });
+
+    const result = await load(local());
+    expect(result).toBe(modelStore.context);
+    expect((result as any)?.marker).toBe('meanwhile');
+    expect(initLlama).not.toHaveBeenCalled();
+  });
+
+  it('reports a native init failure after Continue anyway', async () => {
+    requirement.mockReturnValue(3 * GB + 1);
+    stopOnPressure(2 * GB);
+    answerSheet('continue');
+    (initLlama as jest.Mock).mockRejectedValueOnce(new Error('init'));
+    runInAction(() => {
+      modelStore.modelLoadError = null;
+    });
+
+    await expect(load(local())).rejects.toThrow('init');
+
+    expect(shown).toHaveLength(1);
+    expect(modelStore.modelLoadError).not.toBeNull();
+  });
+
+  describe('a multimodal model on a low-end device', () => {
+    const multimodal = () => {
+      const projector = createModel({
+        id: 'author/repo/mmproj.gguf',
+        isDownloaded: true,
+        isLocal: true,
+        origin: ModelOrigin.LOCAL,
+        fullPath: '/path/to/mmproj.gguf',
+      }) as Model;
+      const model = local({
+        supportsMultimodal: true,
+        defaultProjectionModel: projector.id,
+      });
+      runInAction(() => {
+        modelStore.models = [model, projector];
+      });
+      return model;
+    };
+
+    beforeEach(() => {
+      (isHighEndDevice as jest.Mock).mockResolvedValue(false);
+    });
+
+    it('cancels a fitting load at the device alert', async () => {
+      requirement.mockReturnValue(GB);
+      answerAlert(0);
+
+      await expect(modelStore.initContext(multimodal())).rejects.toThrow(
+        'Model loading cancelled by user',
+      );
+      expect(probeMemory).not.toHaveBeenCalled();
+      expect(initLlama).not.toHaveBeenCalled();
+    });
+
+    it('asks on the sheet first, then the device alert, and Cancel there loads nothing', async () => {
+      requirement.mockReturnValue(3 * GB + 1);
+      stopOnPressure(2 * GB);
+      const order: string[] = [];
+      alertSpy.mockImplementation((title, _message, buttons) => {
+        order.push(title);
+        buttons?.[0]?.onPress?.();
+      });
+      answerSheet('continue', () => order.push('sheet'));
+
+      await expect(modelStore.initContext(multimodal())).rejects.toThrow(
+        'Model loading cancelled by user',
+      );
+      expect(order).toEqual(['sheet', alerts().multimodalWarningTitle]);
+      expect(initLlama).not.toHaveBeenCalled();
+    });
+
+    it('loads nothing when another model is picked at the device alert', async () => {
+      requirement.mockReturnValue(3 * GB + 1);
+      stopOnPressure(2 * GB);
+      alertSpy.mockImplementation((_title, _message, buttons) => {
+        (modelStore as any).pendingModelId = other().id;
+        buttons?.[1]?.onPress?.();
+      });
+      answerSheet('continue');
+
+      await expect(modelStore.initContext(multimodal())).resolves.toBeNull();
+      expect(initLlama).not.toHaveBeenCalled();
+    });
+  });
+
+  it('opens no sheet for a load another pick superseded during its probe, and loads that pick', async () => {
+    const next = other();
+    requirement.mockImplementation(model =>
+      model.id === next.id ? GB : 3 * GB + 1,
+    );
+    runInAction(() => {
+      modelStore.models = [local(), next];
+    });
+    const probe = holdProbe();
+    answerSheet('continue');
+
+    const first = modelStore.initContext(local());
+    await probe.started;
+    const second = modelStore.initContext(next);
+    probe.release({reachedBytes: 2 * GB, stop: 'pressure'});
+
+    await expect(first).resolves.toBeNull();
+    await second;
+    expect(shown).toEqual([]);
+    expect(modelStore.activeModelId).toBe(next.id);
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the context size when a benchmark starts before Use loads', async () => {
+    const originalParams = modelStore.contextInitParams;
+    modelStore.setNContext(8192);
+    requirement.mockImplementation((_model, _projector, settings) =>
+      settings.n_ctx > 2048 ? 3 * GB + 1 : 1.5 * GB,
+    );
+    stopOnPressure(2 * GB);
+    answerSheet('use', () => {
+      runInAction(() => {
+        modelStore.benchmarkActive = true;
+      });
+    });
+
+    try {
+      await expect(load(local())).resolves.toBeNull();
+      expect(shown[0].fittingContext).toBe(2048);
+      expect(modelStore.contextInitParams.n_ctx).toBe(8192);
+      expect(initLlama).not.toHaveBeenCalled();
+    } finally {
+      runInAction(() => {
+        modelStore.benchmarkActive = false;
+        modelStore.contextInitParams = originalParams;
+      });
+    }
+  });
+
+  describe('leaving the app around a load that probes', () => {
+    const background = () => modelStore.handleAppStateChange('background');
+    const foreground = () => modelStore.handleAppStateChange('active');
+
+    const loadFirst = async () => {
+      requirement.mockReturnValue(GB);
+      runInAction(() => {
+        modelStore.models = [local(), other()];
+      });
+      await modelStore.initContext(local());
+      requirement.mockImplementation(model =>
+        model.id === other().id ? 3 * GB + 1 : GB,
+      );
+    };
+
+    beforeEach(() => {
+      runInAction(() => {
+        modelStore.appState = 'active';
+        modelStore.wasAutoReleased = false;
+        modelStore.lastAutoReleasedModelId = undefined;
+      });
+    });
+
+    afterEach(() => {
+      runInAction(() => {
+        modelStore.appState = 'active';
+        modelStore.useAutoRelease = true;
+        modelStore.wasAutoReleased = false;
+        modelStore.lastAutoReleasedModelId = undefined;
+      });
+    });
+
+    describe.each([true, false])('with auto-release %s', autoRelease => {
+      beforeEach(() => {
+        runInAction(() => {
+          modelStore.useAutoRelease = autoRelease;
+        });
+      });
+
+      it('leaves no model to reload after a probe the background cancelled', async () => {
+        await loadFirst();
+        const probe = holdProbe();
+
+        const loading = modelStore.initContext(other()).catch(error => error);
+        await probe.started;
+        await background();
+        probe.release({reachedBytes: GB, stop: 'cancelled'});
+        expect(await loading).toEqual(
+          new Error('Model loading cancelled by user'),
+        );
+        await foreground();
+
+        expect(modelStore.wasAutoReleased).toBe(false);
+        expect(modelStore.activeModelId).toBeUndefined();
+        expect(tightPrompt()).toBeNull();
+        expect(initLlama).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps the sheet open across the background, and its answer still loads', async () => {
+        await loadFirst();
+        stopOnPressure(2 * GB);
+        const opened = sheetOpens();
+
+        const loading = modelStore.initContext(other());
+        await opened;
+        await background();
+        await foreground();
+
+        expect(modelStore.wasAutoReleased).toBe(false);
+        expect(tightPrompt()).not.toBeNull();
+        expect(initLlama).toHaveBeenCalledTimes(1);
+
+        answer('continue');
+        await loading;
+        expect(modelStore.activeModelId).toBe(other().id);
+        expect(initLlama).toHaveBeenCalledTimes(2);
+      });
+
+      it(`${autoRelease ? 'releases and reloads' : 'keeps'} a model loaded on the fits path`, async () => {
+        await loadFirst();
+
+        await background();
+        expect(modelStore.wasAutoReleased).toBe(autoRelease);
+        expect(modelStore.context === undefined).toBe(autoRelease);
+        await foreground();
+
+        expect(modelStore.activeModelId).toBe(local().id);
+        expect(modelStore.context).toBeDefined();
+        expect(initLlama).toHaveBeenCalledTimes(autoRelease ? 2 : 1);
+        expect(probeMemory).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  it('reloads an auto-released model on the stored probe log, not the prior', async () => {
+    requirement.mockReturnValue(GB);
+    runInAction(() => {
+      modelStore.models = [local()];
+      modelStore.wasAutoReleased = true;
+      modelStore.lastAutoReleasedModelId = local().id;
+      memoryStore.probeLog = undefined;
+    });
+    const hydrated = memoryStore.hydrated;
+    let hydrate = () => {};
+    memoryStore.hydrated = new Promise(resolve => {
+      hydrate = resolve;
+    });
+
+    try {
+      const reloading = modelStore.checkAndReloadAutoReleasedModel();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(initLlama).not.toHaveBeenCalled();
+      runInAction(() => {
+        memoryStore.probeLog = {buildId: osBuildId(), stops: [GB / 2]};
+      });
+      hydrate();
+      await reloading;
+
+      expect(probeMemory).toHaveBeenCalledWith(
+        GB,
+        ANDROID_AVAILABLE_FLOOR_SHARE,
+      );
+      expect(initLlama).toHaveBeenCalledTimes(1);
+    } finally {
+      memoryStore.hydrated = hydrated;
+    }
   });
 
   describe('prepareMetadataForCheck', () => {
