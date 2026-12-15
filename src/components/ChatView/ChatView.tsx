@@ -1354,6 +1354,7 @@ export const ChatView = observer(
                   indefinite: true,
                 });
               }}
+              onReloadOvertaken={() => setReloadSnackbar(null)}
               onReloadResult={(success, target, loaded = target) =>
                 setReloadSnackbar({
                   message: !success

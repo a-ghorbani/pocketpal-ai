@@ -30,6 +30,7 @@ interface IncreaseContextSheetProps {
   onClose: () => void;
   onReloadStart: () => void;
   onReloadResult: (success: boolean, target: number, loaded?: number) => void;
+  onReloadOvertaken: () => void;
   // Start a fresh chat — used by the no-fit state where no larger context fits.
   onNewChat: () => void;
 }
@@ -58,6 +59,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
       onClose,
       onReloadStart,
       onReloadResult,
+      onReloadOvertaken,
       onNewChat,
     }) => {
       const theme = useTheme();
@@ -198,7 +200,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
           modelStore.setNContext(chosen);
           await modelStore.releaseContext();
           if ((await modelStore.initContext(model)) === null) {
-            onReloadResult(false, chosen);
+            onReloadOvertaken();
             return;
           }
           onReloadResult(

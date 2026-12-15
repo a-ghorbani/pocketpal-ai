@@ -79,6 +79,7 @@ const renderSheet = (
         onClose={jest.fn()}
         onReloadStart={jest.fn()}
         onReloadResult={jest.fn()}
+        onReloadOvertaken={jest.fn()}
         onNewChat={jest.fn()}
         {...props}
       />
@@ -161,16 +162,16 @@ describe('IncreaseContextSheet', () => {
       expect(modelStore.initContext).toHaveBeenCalledTimes(2);
     });
 
-    it('reloads nothing and reports failure when another load overtook the reload', async () => {
+    it('reloads nothing and reports no result when another load overtook the reload', async () => {
       (modelStore.initContext as jest.Mock).mockResolvedValueOnce(null);
       const onReloadResult = jest.fn();
-      const {getByTestId} = renderSheet({onReloadResult});
+      const onReloadOvertaken = jest.fn();
+      const {getByTestId} = renderSheet({onReloadResult, onReloadOvertaken});
 
       fireEvent.press(getByTestId('increase-context-confirm'));
 
-      await waitFor(() =>
-        expect(onReloadResult).toHaveBeenCalledWith(false, 6144),
-      );
+      await waitFor(() => expect(onReloadOvertaken).toHaveBeenCalledTimes(1));
+      expect(onReloadResult).not.toHaveBeenCalled();
       expect(modelStore.initContext).toHaveBeenCalledTimes(1);
     });
 

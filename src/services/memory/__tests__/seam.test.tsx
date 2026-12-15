@@ -93,6 +93,7 @@ const sheetHasFittingStop = () => {
         onClose={jest.fn()}
         onReloadStart={jest.fn()}
         onReloadResult={jest.fn()}
+        onReloadOvertaken={jest.fn()}
         onNewChat={jest.fn()}
       />
     </L10nContext.Provider>,
@@ -188,6 +189,7 @@ describe('the fit decision lives behind budget and policy', () => {
             onClose={jest.fn()}
             onReloadStart={jest.fn()}
             onReloadResult={jest.fn()}
+            onReloadOvertaken={jest.fn()}
             onNewChat={jest.fn()}
           />
         </L10nContext.Provider>,
