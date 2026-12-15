@@ -3,7 +3,7 @@ import {Platform} from 'react-native';
 import Speech from '@pocketpalai/react-native-speech';
 
 import {getEngine, ttsRuntime} from '../services/tts';
-import type {NeuralEngineId} from '../services/tts';
+import type {EngineId, NeuralEngineId} from '../services/tts';
 import {ttsStore} from '../store/TTSStore';
 
 /**
@@ -183,7 +183,10 @@ async function timeEngine(engineId: NeuralEngineId): Promise<TimingDetail> {
 
 /**
  * Dispatch a `pocketpal://tts?cmd=...` command. Supported:
- *   download::<engine>   synthesize::<engine>   time::<engine>   release
+ *   download::<engine>   synthesize::<engine>   time::<engine>
+ *   acquire::<engine>    loads the engine without speaking, so captures can
+ *                        show an engine resident without playing audio
+ *   release
  * Writes a status file the spec polls for completion.
  */
 export async function runTtsCommand(cmd: string): Promise<void> {
@@ -199,6 +202,9 @@ export async function runTtsCommand(cmd: string): Promise<void> {
       );
       await writeStatus({cmd, state: 'done', detail});
       return;
+    } else if (cmd.startsWith('acquire::')) {
+      const engine = getEngine(cmd.slice('acquire::'.length) as EngineId);
+      await ttsRuntime.acquire(engine, async () => {});
     } else if (cmd === 'release') {
       await ttsRuntime.release();
     } else {

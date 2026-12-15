@@ -269,3 +269,24 @@ describe('ttsAutomation download::<engine>', () => {
     });
   });
 });
+
+describe('ttsAutomation acquire::<engine>', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    ttsRuntime._resetForTests();
+  });
+
+  it('loads the engine without speaking, and release unloads it', async () => {
+    await runTtsCommand('acquire::phonon');
+
+    expect(lastStatus()).toEqual({cmd: 'acquire::phonon', state: 'done'});
+    expect(ttsRuntime.getActiveEngineId()).toBe('phonon');
+    expect(mockEngine.loadInto).toHaveBeenCalledTimes(1);
+    expect(mockEngine.play).not.toHaveBeenCalled();
+    expect(Speech.speak).not.toHaveBeenCalled();
+
+    await runTtsCommand('release');
+
+    expect(ttsRuntime.getActiveEngineId()).toBeNull();
+  });
+});

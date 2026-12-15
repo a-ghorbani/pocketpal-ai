@@ -3,10 +3,16 @@ import {need} from './need';
 import {classify} from './policy';
 import type {MemoryCheck, MemoryOperation, MemorySet, TotalRead} from './types';
 
+/** `acceptedNeedBytes`: a tight need the user already accepted fits. */
+export interface CheckOptions {
+  acceptedNeedBytes?: number | null;
+}
+
 export const check = (
   set: MemorySet,
   op: MemoryOperation,
   total: TotalRead,
+  {acceptedNeedBytes}: CheckOptions = {},
 ): MemoryCheck => {
   try {
     const budget = budgetFor(op, total);
@@ -16,7 +22,7 @@ export const check = (
     const {rows, needBytes} = need(set);
     return {
       kind: 'checked',
-      status: classify(needBytes, budget),
+      status: classify(needBytes, budget, acceptedNeedBytes),
       needBytes,
       fitBytes: budget.fitBytes,
       totalBytes: budget.totalBytes,
@@ -30,4 +36,5 @@ export const check = (
 export const checkNow = async (
   set: MemorySet,
   op: MemoryOperation,
-): Promise<MemoryCheck> => check(set, op, await readTotalMemory());
+  options?: CheckOptions,
+): Promise<MemoryCheck> => check(set, op, await readTotalMemory(), options);

@@ -7,11 +7,13 @@ import {
   mockDefaultCompletionParams,
   mockLlamaContextParams,
   modelsList,
+  remoteModel,
 } from '../../../jest/fixtures/models';
 
 import {useChatSession} from '../useChatSession';
 
 import {chatSessionStore, modelStore, palStore, serverStore} from '../../store';
+import {REASONING_BUDGET_MESSAGE} from '../../utils/reasoningBudget';
 
 const mockAssistant = {id: 'assistant-1'};
 
@@ -205,5 +207,177 @@ describe('useChatSession learn-from-stream', () => {
     await send();
     expect(spy).toHaveBeenCalledWith(model.id);
     spy.mockRestore();
+  });
+});
+
+describe('useChatSession reasoning budget', () => {
+  const useLocalModel = (isReasoning: 'yes' | 'no' = 'yes') => {
+    const model = {
+      ...(modelsList as any)[0],
+      reasoning: {
+        isReasoning,
+        source: 'user' as const,
+        supportsEffort: false,
+        effortValues: [],
+        effortSource: 'none' as const,
+      },
+    };
+    modelStore.models = [model] as any;
+    modelStore.activeModelId = model.id;
+  };
+
+  const loadWindow = (nCtx: number | undefined) => {
+    modelStore.activeContextSettings =
+      nCtx === undefined ? undefined : ({n_ctx: nCtx} as any);
+  };
+
+  const expectNoBudget = (params: any) => {
+    expect(params).not.toHaveProperty('thinking_budget_tokens');
+    expect(params).not.toHaveProperty('thinking_budget_message');
+  };
+
+  afterEach(() => {
+    loadWindow(undefined);
+    serverStore.remoteCaps = {};
+  });
+
+  it('sends half the loaded window and the wrap-up message with thinking on', async () => {
+    setSettings({enable_thinking: true});
+    useLocalModel();
+    loadWindow(2048);
+    const captured = captureCompletionParams();
+    await send();
+    expect(captured.current.thinking_budget_tokens).toBe(1024);
+    expect(captured.current.thinking_budget_message).toBe(
+      REASONING_BUDGET_MESSAGE,
+    );
+    expect(
+      captured.current.chat_template_kwargs?.enable_thinking,
+    ).toBeUndefined();
+  });
+
+  it('reads the loaded window, not a context size waiting for the next load', async () => {
+    setSettings({enable_thinking: true});
+    useLocalModel();
+    loadWindow(4096);
+    const pendingNCtx = modelStore.contextInitParams.n_ctx;
+    modelStore.contextInitParams.n_ctx = 8192;
+    const captured = captureCompletionParams();
+    await send();
+    modelStore.contextInitParams.n_ctx = pendingNCtx;
+    expect(captured.current.thinking_budget_tokens).toBe(2048);
+  });
+
+  it('keeps the graded effort alongside the reasoning budget', async () => {
+    setSettings({
+      enable_thinking: true,
+      reasoning: {enabled: true, effort: 'high'},
+    });
+    const model = {
+      ...(modelsList as any)[0],
+      reasoning: {
+        isReasoning: 'yes' as const,
+        source: 'user' as const,
+        supportsEffort: true,
+        effortValues: ['low', 'medium', 'high'],
+        effortSource: 'user' as const,
+      },
+    };
+    modelStore.models = [model] as any;
+    modelStore.activeModelId = model.id;
+    loadWindow(2048);
+    const captured = captureCompletionParams();
+    await send();
+    expect(captured.current.thinking_budget_tokens).toBe(1024);
+    expect(captured.current.chat_template_kwargs?.reasoning_effort).toBe(
+      'high',
+    );
+  });
+
+  it('sends no reasoning budget with thinking off, and still the off hint', async () => {
+    setSettings({enable_thinking: false});
+    useLocalModel();
+    loadWindow(2048);
+    const captured = captureCompletionParams();
+    await send();
+    expectNoBudget(captured.current);
+    expect(captured.current.chat_template_kwargs?.enable_thinking).toBe(false);
+  });
+
+  it('sends no reasoning budget on a spoken send', async () => {
+    setSettings({enable_thinking: true});
+    useLocalModel();
+    loadWindow(2048);
+    const captured = captureCompletionParams();
+    const {result} = renderHook(() =>
+      useChatSession({current: null}, textMessage.author, mockAssistant),
+    );
+    await act(async () => {
+      await result.current.handleSendPress(textMessage, {spoken: true});
+    });
+    expectNoBudget(captured.current);
+    expect(captured.current.chat_template_kwargs?.enable_thinking).toBe(false);
+  });
+
+  it('sends no reasoning budget to a model that does not reason', async () => {
+    setSettings({enable_thinking: true});
+    useLocalModel('no');
+    loadWindow(2048);
+    const captured = captureCompletionParams();
+    await send();
+    expectNoBudget(captured.current);
+  });
+
+  it('sends no reasoning budget when no window is loaded', async () => {
+    setSettings({enable_thinking: true});
+    useLocalModel();
+    loadWindow(undefined);
+    const captured = captureCompletionParams();
+    await send();
+    expectNoBudget(captured.current);
+  });
+
+  it('sends no reasoning budget to a remote model, even with a known window', async () => {
+    setSettings({enable_thinking: true});
+    modelStore.models = [remoteModel] as any;
+    modelStore.activeModelId = remoteModel.id;
+    serverStore.remoteCaps = {[remoteModel.id]: {contextLength: 4096}};
+    expect(modelStore.activeModelCaps.effectiveContextLength).toBe(4096);
+    const captured = captureCompletionParams();
+    await send();
+    expectNoBudget(captured.current);
+  });
+
+  it.each([
+    ['thinking off', false, 2048],
+    ['no loaded window', true, undefined],
+  ])(
+    'drops a reasoning budget arriving from settings (%s)',
+    async (_case, enableThinking, nCtx) => {
+      setSettings({
+        enable_thinking: enableThinking,
+        thinking_budget_tokens: 99,
+        thinking_budget_message: 'stored',
+      });
+      useLocalModel();
+      loadWindow(nCtx);
+      const captured = captureCompletionParams();
+      await send();
+      expectNoBudget(captured.current);
+    },
+  );
+
+  it('leaves the stored settings without a reasoning budget', async () => {
+    const stored = {...mockDefaultCompletionParams, enable_thinking: true};
+    (
+      chatSessionStore.getCurrentCompletionSettings as jest.Mock
+    ).mockResolvedValue(stored);
+    useLocalModel();
+    loadWindow(2048);
+    const captured = captureCompletionParams();
+    await send();
+    expect(captured.current.thinking_budget_tokens).toBe(1024);
+    expect(stored).not.toHaveProperty('thinking_budget_tokens');
+    expect(stored).not.toHaveProperty('thinking_budget_message');
   });
 });

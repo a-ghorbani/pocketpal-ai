@@ -1,16 +1,5 @@
-import {ASR_TIERS} from '../asr/constants';
 import type {AsrTier} from '../asr/types';
-import {asrMemoryStatus, type DeviceMemory} from '../asr/whisperFits';
-import type {MemoryFitStatus} from '../memory';
-
-export interface VoiceMemoryInputs {
-  /** null when the device memory could not be read. */
-  memory: DeviceMemory | null;
-  chatBytes: number;
-  sttTier: AsrTier;
-  /** null when the voice runs outside PocketPal: no tts row. */
-  ttsBytes: number | null;
-}
+import type {MemoryCheck, MemoryFitStatus} from '../memory';
 
 /** One model's share of `neededBytes`, as the platform's rule counts it. */
 export interface VoiceMemoryRow {
@@ -30,29 +19,23 @@ export interface VoiceMemoryFit {
   };
 }
 
-export const voiceMemoryFit = ({
-  memory,
-  chatBytes,
-  sttTier,
-  ttsBytes,
-}: VoiceMemoryInputs): VoiceMemoryFit => {
-  if (!memory || (memory.os === 'ios' && memory.ceilingBytes === 0)) {
-    return {
-      status: 'fits',
-      sttTier,
-      breakdown: {rows: [], neededBytes: 0, totalBytes: 0},
-    };
-  }
-  const sttBytes = ASR_TIERS[sttTier].runtimeBytes;
-  const rows: VoiceMemoryRow[] = [
-    {kind: 'chat', bytes: chatBytes},
-    {kind: 'stt', bytes: sttBytes},
-    ...(ttsBytes === null ? [] : [{kind: 'tts' as const, bytes: ttsBytes}]),
-  ];
-  const neededBytes = rows.reduce((sum, row) => sum + row.bytes, 0);
-  return {
-    status: asrMemoryStatus(memory, neededBytes),
-    sttTier,
-    breakdown: {rows, neededBytes, totalBytes: memory.totalBytes},
-  };
-};
+/** With no fit line the sheet has nothing to compare, so it shows no rows. */
+export const toVoiceMemoryFit = (
+  memory: Extract<MemoryCheck, {kind: 'checked'}>,
+  sttTier: AsrTier,
+): VoiceMemoryFit =>
+  memory.fitBytes === null
+    ? {
+        status: 'fits',
+        sttTier,
+        breakdown: {rows: [], neededBytes: 0, totalBytes: 0},
+      }
+    : {
+        status: memory.status,
+        sttTier,
+        breakdown: {
+          rows: memory.rows,
+          neededBytes: memory.needBytes,
+          totalBytes: memory.totalBytes,
+        },
+      };

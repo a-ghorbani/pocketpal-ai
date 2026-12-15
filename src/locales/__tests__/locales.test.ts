@@ -58,6 +58,7 @@ const ALL_LANGUAGES: AvailableLanguage[] = [
   'pt_BR',
   'ru',
   'uk',
+  'vi',
   'zh',
   'zh_Hant',
 ];
@@ -219,6 +220,7 @@ describe('exports', () => {
     expect(languageDisplayNames.uk).toBe(
       '\u0423\u043A\u0440\u0430\u0457\u043D\u0441\u044C\u043A\u0430 (UK)',
     );
+    expect(languageDisplayNames.vi).toBe('Tiếng Việt (VI)');
     expect(languageDisplayNames.zh).toBe('\u4E2D\u6587 (ZH)');
     expect(languageDisplayNames.zh_Hant).toBe(
       '\u7E41\u9AD4\u4E2D\u6587 (ZH_HANT)',

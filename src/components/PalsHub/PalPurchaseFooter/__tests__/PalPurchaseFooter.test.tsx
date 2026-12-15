@@ -166,9 +166,36 @@ describe('PalPurchaseFooter', () => {
     runInAction(() => {
       purchaseStore.records['pal-1'] = record('pending_payment');
     });
-    const {getByText, queryByTestId} = setup();
+    const {getByText, getByTestId, queryByTestId} = setup();
     expect(getByText('Pending')).toBeTruthy();
+    expect(getByTestId('purchase-pending-note')).toHaveTextContent(
+      'Waiting for your payment to clear.',
+    );
     expect(queryByTestId('buy-button')).toBeNull();
+  });
+
+  it.each([
+    'unlocking',
+    'granted',
+    'active',
+    'unfulfillable',
+    'held_invalid',
+    'removed',
+  ] as const)('shows no pending note for a %s record', status => {
+    purchasable();
+    runInAction(() => {
+      purchaseStore.records['pal-1'] = record(status);
+    });
+    const {getByTestId, queryByTestId} = setup();
+    expect(getByTestId('pal-purchase-footer')).toBeTruthy();
+    expect(queryByTestId('purchase-pending-note')).toBeNull();
+  });
+
+  it('shows no pending note before a purchase', () => {
+    purchasable();
+    const {getByTestId, queryByTestId} = setup();
+    expect(getByTestId('buy-button')).toBeTruthy();
+    expect(queryByTestId('purchase-pending-note')).toBeNull();
   });
 
   it('shows unlocking with a Retry that retries at once', () => {

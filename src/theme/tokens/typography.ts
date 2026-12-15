@@ -66,6 +66,7 @@ export const NON_LATIN_LOCALES: ReadonlyArray<AvailableLanguage> = [
   'pl',
   'ru',
   'uk',
+  'vi',
   'zh',
   'zh_Hant',
 ];

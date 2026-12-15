@@ -13,7 +13,12 @@ import {
   ASR_IOS_CEILING_SHARE,
   ASR_TIERS,
 } from '../../services/asr/constants';
+import {checkNow} from '../../services/memory';
+import * as memoryBudget from '../../services/memory/budget';
+import * as memoryPolicy from '../../services/memory/policy';
 import {TTS_ENGINE_RUNTIME_BYTES} from '../../services/tts/constants';
+import {ttsRuntime} from '../../services/tts/runtime';
+import type {Engine, EngineId} from '../../services/tts/types';
 import {hasVoiceFile} from '../../services/tts/voiceFiles';
 import {
   asrStore,
@@ -180,6 +185,10 @@ describe('useVoiceMode', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    ttsRuntime._resetForTests();
+    (checkNow as jest.Mock).mockImplementation(
+      jest.requireActual('../../services/memory').checkNow,
+    );
     (voiceModeStore as any).reset();
     voiceEntitlement.register((voiceEntitlement as any).defaultSource);
     voiceModeStore.setUnlockOverride(true);
@@ -431,6 +440,138 @@ describe('useVoiceMode', () => {
         sheet?.kind === 'memory' && sheet.fit.breakdown.rows.map(r => r.kind),
       ).toEqual(['chat', 'stt']);
       expect(engine.prepare).not.toHaveBeenCalled();
+    });
+
+    describe('with a TTS engine left loaded', () => {
+      const line = 5e9 * ASR_IOS_CEILING_SHARE;
+      const kokoro = TTS_ENGINE_RUNTIME_BYTES.kokoro;
+      const leaveLoaded = (id: EngineId) =>
+        ttsRuntime.acquire(
+          {
+            id,
+            loadInto: jest.fn().mockResolvedValue(undefined),
+          } as unknown as Engine,
+          async () => undefined,
+        );
+      const memoryRows = async (engine: EngineId) => {
+        runInAction(() => {
+          tts.currentVoice = {id: 'v', name: 'v', engine};
+        });
+        const {enter, hook} = renderVoiceMode();
+        await enter();
+        const sheet = hook.result.current.sheet;
+        return sheet?.kind === 'memory' ? sheet.fit.breakdown.rows : null;
+      };
+
+      afterEach(() => ttsRuntime._resetForTests());
+
+      it.each([
+        ['the system voice', 'system'],
+        ['a Kitten voice', 'kitten'],
+      ] as const)(
+        'counts the loaded Kokoro in the one voice row for %s',
+        async (_name, engine) => {
+          runInAction(() => {
+            model.loadedModelBytes =
+              line - ASR_TIERS.base.runtimeBytes - kokoro + 1;
+          });
+          await leaveLoaded('kokoro');
+
+          expect(await memoryRows(engine)).toEqual([
+            {
+              kind: 'chat',
+              bytes: line - ASR_TIERS.base.runtimeBytes - kokoro + 1,
+            },
+            {kind: 'stt', bytes: ASR_TIERS.base.runtimeBytes},
+            {kind: 'tts', bytes: kokoro},
+          ]);
+        },
+      );
+
+      it('counts the chosen engine once when it is the one loaded', async () => {
+        const chat = line - ASR_TIERS.base.runtimeBytes - kokoro + 1;
+        runInAction(() => {
+          model.loadedModelBytes = chat;
+        });
+        await leaveLoaded('kokoro');
+
+        expect(await memoryRows('kokoro')).toEqual([
+          {kind: 'chat', bytes: chat},
+          {kind: 'stt', bytes: ASR_TIERS.base.runtimeBytes},
+          {kind: 'tts', bytes: kokoro},
+        ]);
+      });
+
+      it('counts the chosen engine when the loaded one is smaller', async () => {
+        const supertonic = TTS_ENGINE_RUNTIME_BYTES.supertonic;
+        const chat = line - ASR_TIERS.base.runtimeBytes - supertonic + 1;
+        runInAction(() => {
+          model.loadedModelBytes = chat;
+        });
+        await leaveLoaded('kitten');
+
+        expect(await memoryRows('supertonic')).toEqual([
+          {kind: 'chat', bytes: chat},
+          {kind: 'stt', bytes: ASR_TIERS.base.runtimeBytes},
+          {kind: 'tts', bytes: supertonic},
+        ]);
+      });
+    });
+
+    it.each([
+      ['budget', 'fits'],
+      ['budget', 'wont_fit'],
+      ['policy', 'fits'],
+      ['policy', 'wont_fit'],
+    ] as const)('follows the memory %s alone to %s', async (file, verdict) => {
+      runInAction(() => {
+        model.loadedModelBytes =
+          5e9 * ASR_IOS_CEILING_SHARE - ASR_TIERS.base.runtimeBytes;
+      });
+      const spy =
+        file === 'budget'
+          ? jest.spyOn(memoryBudget, 'budgetFor').mockReturnValue({
+              kind: 'line',
+              fitBytes: verdict === 'fits' ? Infinity : -Infinity,
+              totalBytes: 0,
+            })
+          : jest.spyOn(memoryPolicy, 'classify').mockReturnValue(verdict);
+      try {
+        const {enter, hook, engine} = renderVoiceMode();
+        await enter();
+        if (verdict === 'fits') {
+          expect(hook.result.current.sheet).toBeNull();
+          expect(engine.prepare).toHaveBeenCalledWith('base');
+        } else {
+          expect(hook.result.current.sheet).toMatchObject({
+            kind: 'memory',
+            fit: {status: 'wont_fit'},
+          });
+          expect(engine.prepare).not.toHaveBeenCalled();
+        }
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('enters, logged, when memory cannot be checked', async () => {
+      const error = new Error('check failed');
+      const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+      (checkNow as jest.Mock).mockResolvedValueOnce({
+        kind: 'unavailable',
+        error,
+      });
+      const {enter, hook, engine} = renderVoiceMode();
+
+      await enter();
+
+      expect(hook.result.current.sheet).toBeNull();
+      expect(engine.prepare).toHaveBeenCalledWith('base');
+      expect(logged).toHaveBeenCalledWith(
+        '[voiceMode] memory check failed:',
+        error,
+      );
+      logged.mockRestore();
     });
 
     it('enters with a Phonon voice on a device that supports it', async () => {

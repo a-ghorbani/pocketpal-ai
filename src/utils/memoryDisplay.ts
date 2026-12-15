@@ -1,16 +1,3 @@
-import type {MemoryFitStatus} from '../services/memory';
-
-export const memoryFitStatus = (
-  neededBytes: number,
-  fitBytes: number,
-  totalBytes: number,
-): MemoryFitStatus => {
-  if (neededBytes <= fitBytes) {
-    return 'fits';
-  }
-  return neededBytes <= totalBytes ? 'tight' : 'wont_fit';
-};
-
 const MARKETED_RAM_GIB = [1, 1.5, 2, 3, 4, 6, 8, 10, 12, 16, 18, 20, 24, 32];
 
 export const advertisedRamBytes = (totalBytes: number): number => {
