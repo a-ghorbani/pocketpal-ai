@@ -207,7 +207,6 @@ describe('useVoiceMode', () => {
       model.appState = 'active';
       model.loadedModelBytes = 1e9;
       model.availableMemoryCeiling = 5e9;
-      model.largestSuccessfulLoad = 4e9;
       asrStore.selectedTier = 'base';
       asrStore.downloadStates.base = 'ready';
       asrStore.downloadStates.small = 'not_installed';
