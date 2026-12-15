@@ -113,10 +113,35 @@ describe('IncreaseContextSheet', () => {
       // 8 GB ceiling).
       fireEvent.press(getByTestId('increase-context-confirm'));
       await waitFor(() =>
-        expect(onReloadResult).toHaveBeenCalledWith(true, 6144),
+        expect(onReloadResult).toHaveBeenCalledWith(true, 6144, 6144),
       );
       expect(modelStore.setNContext).toHaveBeenCalledWith(6144);
       expect(modelStore.initContext).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports the size that loaded when the memory sheet chose a shorter one', async () => {
+      (modelStore.initContext as jest.Mock).mockImplementationOnce(async () => {
+        runInAction(() => {
+          modelStore.activeContextSettings = {
+            ...modelStore.contextInitParams,
+            n_ctx: 2048,
+          };
+        });
+      });
+      const onReloadResult = jest.fn();
+      const {getByTestId} = renderSheet({onReloadResult});
+
+      try {
+        fireEvent.press(getByTestId('increase-context-confirm'));
+
+        await waitFor(() =>
+          expect(onReloadResult).toHaveBeenCalledWith(true, 6144, 2048),
+        );
+      } finally {
+        runInAction(() => {
+          modelStore.activeContextSettings = undefined;
+        });
+      }
     });
 
     it('re-inits at the prior n_ctx when the reload fails', async () => {

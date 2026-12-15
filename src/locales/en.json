@@ -1383,6 +1383,7 @@
     "increaseContextCancel": "Not now",
     "increaseContextReloading": "Reloading model with a larger context…",
     "increaseContextSuccess": "Context increased to {{target}} tokens.",
+    "increaseContextSet": "Context set to {{n}} tokens.",
     "increaseContextFailure": "Could not increase the context size. Your previous setting was restored.",
     "palLoadHint": "This pal tends to need more room than the current context size allows.",
     "generatingPreview": "Generating preview… ({{tokens}} tokens)",

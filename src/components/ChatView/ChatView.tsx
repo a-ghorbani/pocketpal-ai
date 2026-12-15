@@ -1364,11 +1364,13 @@ export const ChatView = observer(
                   indefinite: true,
                 });
               }}
-              onReloadResult={(success, target) =>
+              onReloadResult={(success, target, loaded = target) =>
                 setReloadSnackbar({
-                  message: success
-                    ? t(l10n.chat.increaseContextSuccess, {target})
-                    : l10n.chat.increaseContextFailure,
+                  message: !success
+                    ? l10n.chat.increaseContextFailure
+                    : loaded === target
+                      ? t(l10n.chat.increaseContextSuccess, {target})
+                      : t(l10n.chat.increaseContextSet, {n: loaded}),
                   indefinite: false,
                 })
               }

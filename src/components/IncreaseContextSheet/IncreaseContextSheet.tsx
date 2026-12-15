@@ -30,7 +30,7 @@ interface IncreaseContextSheetProps {
   currentNCtx: number;
   onClose: () => void;
   onReloadStart: () => void;
-  onReloadResult: (success: boolean, target: number) => void;
+  onReloadResult: (success: boolean, target: number, loaded?: number) => void;
   // Start a fresh chat — used by the no-fit state where no larger context fits.
   onNewChat: () => void;
 }
@@ -211,7 +211,11 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
           modelStore.setNContext(chosen);
           await modelStore.releaseContext();
           await modelStore.initContext(model);
-          onReloadResult(true, chosen);
+          onReloadResult(
+            true,
+            chosen,
+            modelStore.activeContextSettings?.n_ctx ?? chosen,
+          );
         } catch {
           // releaseContext already unloaded the model. Restore the prior n_ctx
           // and re-init so the model is actually loaded again, not just the
