@@ -59,8 +59,9 @@ async function run(req: any) {
       const before = await signals();
       const t0 = Date.now();
       memMark(`drv:load:start ${req.path} ctx=${req.n_ctx}`);
+      const model = req.path.startsWith('/') ? req.path : `${dir}/${req.path}`;
       ctx = await initLlama({
-        model: req.path,
+        model,
         n_ctx: req.n_ctx,
         n_batch: 512,
         n_ubatch: 512,
