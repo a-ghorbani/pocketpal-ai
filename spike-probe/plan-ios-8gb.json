@@ -1,0 +1,147 @@
+{
+"steps": [
+{
+"op": "signals"
+},
+{
+"op": "probe",
+"tag": "load-capacity",
+"targetKb": 7812500,
+"repeat": 2,
+"gap_s": 5
+},
+{
+"op": "load",
+"path": "Qwen_Qwen3-1.7B-Q4_K_M.gguf",
+"n_ctx": 4096,
+"fill_tokens": 200,
+"timeout_s": 600,
+"tag": "Qwen3-1.7B@4k"
+},
+{
+"op": "probe",
+"tag": "dict:Qwen3-1.7B@4k:base",
+"targetKb": 322266,
+"needs_chat": true,
+"repeat": 6,
+"gap_s": 3
+},
+{
+"op": "probe",
+"tag": "dict:Qwen3-1.7B@4k:small",
+"targetKb": 634766,
+"needs_chat": true,
+"repeat": 6,
+"gap_s": 3
+},
+{
+"op": "probe",
+"tag": "dict:Qwen3-1.7B@4k:large-turbo",
+"targetKb": 1171875,
+"needs_chat": true,
+"repeat": 6,
+"gap_s": 3
+},
+{
+"op": "release"
+},
+{
+"op": "load",
+"path": "Qwen_Qwen3-4B-Q4_K_M.gguf",
+"n_ctx": 2048,
+"fill_tokens": 200,
+"timeout_s": 600,
+"tag": "Qwen3-4B@2k"
+},
+{
+"op": "probe",
+"tag": "dict:Qwen3-4B@2k:base",
+"targetKb": 322266,
+"needs_chat": true,
+"repeat": 6,
+"gap_s": 3
+},
+{
+"op": "probe",
+"tag": "dict:Qwen3-4B@2k:small",
+"targetKb": 634766,
+"needs_chat": true,
+"repeat": 6,
+"gap_s": 3
+},
+{
+"op": "probe",
+"tag": "dict:Qwen3-4B@2k:large-turbo",
+"targetKb": 1171875,
+"needs_chat": true,
+"repeat": 6,
+"gap_s": 3
+},
+{
+"op": "release"
+},
+{
+"op": "load",
+"path": "Qwen_Qwen3-4B-Q4_K_M.gguf",
+"n_ctx": 4096,
+"fill_tokens": 200,
+"timeout_s": 600,
+"tag": "Qwen3-4B@4k"
+},
+{
+"op": "probe",
+"tag": "dict:Qwen3-4B@4k:base",
+"targetKb": 322266,
+"needs_chat": true,
+"repeat": 6,
+"gap_s": 3
+},
+{
+"op": "probe",
+"tag": "dict:Qwen3-4B@4k:small",
+"targetKb": 634766,
+"needs_chat": true,
+"repeat": 6,
+"gap_s": 3
+},
+{
+"op": "probe",
+"tag": "dict:Qwen3-4B@4k:large-turbo",
+"targetKb": 1171875,
+"needs_chat": true,
+"repeat": 6,
+"gap_s": 3
+},
+{
+"op": "release"
+},
+{
+"op": "probe",
+"tag": "load:2.5GB",
+"targetKb": 2441406,
+"repeat": 6,
+"gap_s": 3
+},
+{
+"op": "probe",
+"tag": "load:3.5GB",
+"targetKb": 3417969,
+"repeat": 6,
+"gap_s": 3
+},
+{
+"op": "probe",
+"tag": "load:4.5GB",
+"targetKb": 4394531,
+"repeat": 6,
+"gap_s": 3
+},
+{
+"op": "probe",
+"tag": "load-capacity-end",
+"targetKb": 7812500,
+"repeat": 2,
+"gap_s": 5
+}
+]
+}
