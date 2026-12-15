@@ -603,6 +603,12 @@ export const Selectors = {
   },
 
   // Context-limit banner + increase-context sheet
+  memorySheet: {
+    get continueButton(): string {
+      return byTestId('memory-tight-continue');
+    },
+  },
+
   contextBanner: {
     get warning(): string {
       return byTestId('context-warning-banner');
