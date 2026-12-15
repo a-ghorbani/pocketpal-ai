@@ -74,9 +74,6 @@ constexpr int64_t kProbeChunkBytes = 64LL << 20;
 // Own swap growth: incompressible pages pushed to zram are the pressure lmkd
 // acts on; it preceded every S23 kill.
 constexpr long kSwapGrowthStopKb = 150L << 10;
-// The OnePlus 6 never swaps app pages: lmkd killed it at 0.04-0.11 GB of
-// MemAvailable, and it survived every probe stopped at 0.25 GB.
-constexpr long kMemAvailableStopKb = 256L << 10;
 
 enum ProbeStop : jlong {
     kTarget = 0,
@@ -139,11 +136,13 @@ Java_com_pocketpal_HardwareInfoModule_nativeSetProbeCancelled(JNIEnv* /* env */,
 // Returns {reachedBytes, stop}.
 extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_pocketpal_HardwareInfoModule_nativeProbeMemory(JNIEnv* env, jobject /* this */,
-                                                        jlong targetBytes) {
+                                                        jlong targetBytes,
+                                                        jdouble availableFloorShare) {
     const auto t0 = std::chrono::steady_clock::now();
     const long swapStart = ownSwapKb();
     const long availStart = memAvailableKb();
     const long totalKb = readKb("/proc/meminfo", "MemTotal");
+    const long floorKb = static_cast<long>(availableFloorShare * static_cast<double>(totalKb));
     long swapLast = swapStart;
     long availLast = availStart;
     int64_t written = 0;
@@ -152,7 +151,7 @@ Java_com_pocketpal_HardwareInfoModule_nativeProbeMemory(JNIEnv* env, jobject /* 
 
     if (swapStart < 0 || availStart < 0 || totalKb <= 0) {
         stop = kUnavailable;
-    } else if (availStart < kMemAvailableStopKb) {
+    } else if (availStart < floorKb) {
         stop = kPressure;
     } else if (gProbeCancelled.load()) {
         stop = kCancelled;
@@ -179,7 +178,7 @@ Java_com_pocketpal_HardwareInfoModule_nativeProbeMemory(JNIEnv* env, jobject /* 
                 stop = kUnavailable;
                 break;
             }
-            if (swapLast - swapStart > kSwapGrowthStopKb || availLast < kMemAvailableStopKb) {
+            if (swapLast - swapStart > kSwapGrowthStopKb || availLast < floorKb) {
                 stop = kPressure;
                 break;
             }
@@ -196,9 +195,9 @@ Java_com_pocketpal_HardwareInfoModule_nativeProbeMemory(JNIEnv* env, jobject /* 
         std::chrono::steady_clock::now() - t0).count();
     HW_INFO_LOGI(
         "probe target=%lld reached=%lld stop=%s ms=%lld swap_start_kb=%ld swap_last_kb=%ld "
-        "avail_start_kb=%ld avail_last_kb=%ld",
+        "avail_start_kb=%ld avail_last_kb=%ld floor_kb=%ld",
         static_cast<long long>(targetBytes), static_cast<long long>(written), stopName(stop),
-        static_cast<long long>(ms), swapStart, swapLast, availStart, availLast);
+        static_cast<long long>(ms), swapStart, swapLast, availStart, availLast, floorKb);
 
     const jlong out[2] = {static_cast<jlong>(written), stop};
     jlongArray result = env->NewLongArray(2);

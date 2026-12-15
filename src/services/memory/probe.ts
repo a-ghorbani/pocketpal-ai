@@ -16,6 +16,12 @@ export type Confirmed =
 // moment than about the phone.
 const PROBE_CHUNK_BYTES = 64 * 1024 * 1024;
 
+// Android floor, a share of this phone's RAM: lmkd killed a Galaxy S23
+// (Android 17) at 0.60-0.72 GB available. At 0.12 x MemTotal the S23 stopped
+// at 0.87 GB or more and survived 20 of 20 probes; a fixed 0.25 GB floor was
+// killed in 3 of 16.
+export const ANDROID_AVAILABLE_FLOOR_SHARE = 0.12;
+
 const unmeasured: Confirmed = {
   status: 'tight',
   reachedBytes: null,
@@ -51,6 +57,7 @@ export const confirm = async (
   const started = Date.now();
   const {reachedBytes, stop} = await NativeHardwareInfo.probeMemory(
     target,
+    ANDROID_AVAILABLE_FLOOR_SHARE,
   ).catch(() => ({reachedBytes: 0, stop: 'unavailable'}));
   console.log(
     `[memory] probe target ${target} reached ${reachedBytes} stop ${stop} ms ${Date.now() - started}`,

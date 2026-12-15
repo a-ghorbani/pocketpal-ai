@@ -31,7 +31,7 @@ class HardwareInfoModule(reactContext: ReactApplicationContext) :
   // already mapped by the time this is called. No System.loadLibrary
   // needed.
   private external fun nativePurgeAll(): Boolean
-  private external fun nativeProbeMemory(targetBytes: Long): LongArray
+  private external fun nativeProbeMemory(targetBytes: Long, availableFloorShare: Double): LongArray
   private external fun nativeSetProbeCancelled(cancelled: Boolean)
 
   private val probeWorker = Executors.newSingleThreadExecutor()
@@ -261,14 +261,18 @@ class HardwareInfoModule(reactContext: ReactApplicationContext) :
     }
   }
 
-  override fun probeMemory(targetBytes: Double, promise: Promise) {
-    if (!targetBytes.isFinite() || targetBytes <= 0 || !probing.compareAndSet(false, true)) {
+  override fun probeMemory(targetBytes: Double, availableFloorShare: Double, promise: Promise) {
+    if (
+      !targetBytes.isFinite() || targetBytes <= 0 ||
+      !(availableFloorShare > 0 && availableFloorShare < 1) ||
+      !probing.compareAndSet(false, true)
+    ) {
       promise.resolve(probeResult(0, "unavailable"))
       return
     }
     probeWorker.execute {
       val result = try {
-        val (reached, stop) = nativeProbeMemory(targetBytes.toLong())
+        val (reached, stop) = nativeProbeMemory(targetBytes.toLong(), availableFloorShare)
         probeResult(reached, PROBE_STOPS.getOrElse(stop.toInt()) { "unavailable" })
       } catch (e: Throwable) {
         probeResult(0, "unavailable")

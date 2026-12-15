@@ -263,6 +263,7 @@ RCT_EXPORT_METHOD(writeMemorySnapshot:(NSString *)label
 }
 
 RCT_EXPORT_METHOD(probeMemory:(double)targetBytes
+                  availableFloorShare:(double)availableFloorShare
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 {

@@ -9,7 +9,11 @@ import {Model} from '../../../utils/types';
 import {TTS_ENGINE_RUNTIME_BYTES} from '../../tts/constants';
 import {ttsRuntime} from '../../tts/runtime';
 import type {Engine} from '../../tts/types';
-import {confirm, largestFittingContext} from '../probe';
+import {
+  ANDROID_AVAILABLE_FLOOR_SHARE,
+  confirm,
+  largestFittingContext,
+} from '../probe';
 import {proposeChat, residentNow, withAdded} from '../residentSet';
 
 const GB = 1e9;
@@ -58,7 +62,16 @@ describe('confirm', () => {
 
     await confirm(proposal(), {afterRelease: false});
 
-    expect(probeMemory).toHaveBeenCalledWith(3 * GB - GB);
+    expect(probeMemory).toHaveBeenCalledWith(
+      3 * GB - GB,
+      ANDROID_AVAILABLE_FLOOR_SHARE,
+    );
+  });
+
+  it('stops Android probes at 0.12 of total RAM available', async () => {
+    await confirm(proposal(), {afterRelease: false});
+
+    expect(probeMemory.mock.calls[0][1]).toBe(0.12);
   });
 
   it('fits without probing when the set adds nothing', async () => {
@@ -215,7 +228,10 @@ describe('confirm', () => {
 
     await confirm(proposal(), {afterRelease: false});
 
-    expect(probeMemory).toHaveBeenCalledWith(3 * GB);
+    expect(probeMemory).toHaveBeenCalledWith(
+      3 * GB,
+      ANDROID_AVAILABLE_FLOOR_SHARE,
+    );
     expect(TTS_ENGINE_RUNTIME_BYTES.kokoro).toBeGreaterThan(0);
   });
 });

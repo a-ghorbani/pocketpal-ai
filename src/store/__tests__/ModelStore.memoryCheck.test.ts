@@ -11,6 +11,7 @@ import {capacity} from '../../services/memory/budget';
 import {zone} from '../../services/memory/policy';
 import {ttsRuntime} from '../../services/tts/runtime';
 import type {Engine} from '../../services/tts/types';
+import {ANDROID_AVAILABLE_FLOOR_SHARE} from '../../services/memory/probe';
 import NativeHardwareInfo from '../../specs/NativeHardwareInfo';
 import {isHighEndDevice} from '../../utils/deviceCapabilities';
 import * as estimator from '../../utils/memoryEstimator';
@@ -191,7 +192,10 @@ describe('load memory check', () => {
 
     await load(local());
 
-    expect(probeMemory).toHaveBeenCalledWith(3 * GB + 1);
+    expect(probeMemory).toHaveBeenCalledWith(
+      3 * GB + 1,
+      ANDROID_AVAILABLE_FLOOR_SHARE,
+    );
     expect(alertSpy).not.toHaveBeenCalled();
     expect(initLlama).toHaveBeenCalledTimes(1);
   });
@@ -370,7 +374,10 @@ describe('load memory check', () => {
       load(local({id: 'author/repo/next.gguf', name: 'next'})),
     ).rejects.toThrow('Model loading cancelled by user');
 
-    expect(probeMemory).toHaveBeenCalledWith(3 * GB + 1);
+    expect(probeMemory).toHaveBeenCalledWith(
+      3 * GB + 1,
+      ANDROID_AVAILABLE_FLOOR_SHARE,
+    );
     expect(atProbe).toEqual({released: true, activeModelId: undefined});
     expect(memoryStore.probeLog?.stops).toEqual([3 * GB]);
   });
@@ -415,7 +422,10 @@ describe('load memory check', () => {
 
     await load(local());
 
-    expect(probeMemory).toHaveBeenCalledWith(3 * GB - 100_000_000);
+    expect(probeMemory).toHaveBeenCalledWith(
+      3 * GB - 100_000_000,
+      ANDROID_AVAILABLE_FLOOR_SHARE,
+    );
     expect(shown).toHaveLength(1);
     expect(memoryStore.probeLog?.stops).toEqual([3 * GB]);
     expect(initLlama).toHaveBeenCalledTimes(1);
