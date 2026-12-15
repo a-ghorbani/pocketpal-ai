@@ -2565,13 +2565,16 @@ class ModelStore {
           neededBytes,
           fittingContext,
         });
-        if (choice === 'cancel') {
-          throw new Error('Model loading cancelled by user');
-        }
         if (this.pendingModelId !== model.id) {
           return null;
         }
+        if (choice === 'cancel') {
+          throw new Error('Model loading cancelled by user');
+        }
         shorterContext = choice === 'use' ? fittingContext : null;
+      }
+      if (this.pendingModelId !== model.id) {
+        return null;
       }
       if (multimodalIssue && !(await this.confirmMultimodal())) {
         throw new Error('Model loading cancelled by user');

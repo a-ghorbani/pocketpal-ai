@@ -274,6 +274,10 @@ describe('load memory check', () => {
       expect(modelStore.contextInitParams.n_ctx).toBe(2048);
       expect(probeMemory).toHaveBeenCalledTimes(1);
       expect(initLlama).toHaveBeenCalledTimes(1);
+      expect(initLlama).toHaveBeenCalledWith(
+        expect.objectContaining({n_ctx: 2048}),
+        expect.any(Function),
+      );
     });
 
     it('is left alone when another model is picked as the user answers', async () => {
@@ -302,7 +306,7 @@ describe('load memory check', () => {
     expect(initLlama).not.toHaveBeenCalled();
   });
 
-  it('closes an open sheet when the model is ejected', async () => {
+  it('closes an open sheet when the model is ejected, as a superseded load', async () => {
     requirement.mockReturnValue(3 * GB + 1);
     stopOnPressure(2 * GB);
     const opened = sheetOpens();
@@ -311,12 +315,12 @@ describe('load memory check', () => {
     await opened;
     await modelStore.manualReleaseContext();
 
-    expect(await loading).toEqual(new Error('Model loading cancelled by user'));
+    expect(await loading).toBeNull();
     expect(tightPrompt()).toBeNull();
     expect(initLlama).not.toHaveBeenCalled();
   });
 
-  it('closes an open sheet when a remote model is picked', async () => {
+  it('closes an open sheet when a remote model is picked, as a superseded load', async () => {
     requirement.mockReturnValue(3 * GB + 1);
     stopOnPressure(2 * GB);
     const opened = sheetOpens();
@@ -332,12 +336,12 @@ describe('load memory check', () => {
     await opened;
     await modelStore.setRemoteModel(remote).catch(() => {});
 
-    expect(await loading).toEqual(new Error('Model loading cancelled by user'));
+    expect(await loading).toBeNull();
     expect(tightPrompt()).toBeNull();
     expect(initLlama).not.toHaveBeenCalled();
   });
 
-  it('closes an open sheet when another model is picked, and loads that one', async () => {
+  it('closes an open sheet when another model is picked, as a superseded load, and loads that one', async () => {
     const other = local({id: 'author/repo/other.gguf', name: 'other'});
     requirement.mockImplementation(model =>
       model.id === other.id ? GB : 3 * GB + 1,
@@ -352,7 +356,7 @@ describe('load memory check', () => {
     await opened;
     await modelStore.initContext(other);
 
-    expect(await loading).toEqual(new Error('Model loading cancelled by user'));
+    expect(await loading).toBeNull();
     expect(tightPrompt()).toBeNull();
     expect(modelStore.activeModelId).toBe(other.id);
     expect(initLlama).toHaveBeenCalledTimes(1);
@@ -963,6 +967,21 @@ describe('load memory check', () => {
         'Model loading cancelled by user',
       );
       expect(order).toEqual(['sheet', alerts().multimodalWarningTitle]);
+      expect(initLlama).not.toHaveBeenCalled();
+    });
+
+    it('shows no device alert for a load another pick superseded during a probe that fit', async () => {
+      requirement.mockReturnValue(3 * GB + 1);
+      answerAlert(1);
+      const probe = holdProbe();
+
+      const loading = modelStore.initContext(multimodal());
+      await probe.started;
+      (modelStore as any).pendingModelId = other().id;
+      probe.release({reachedBytes: 3 * GB + 1, stop: 'target'});
+
+      await expect(loading).resolves.toBeNull();
+      expect(alertSpy).not.toHaveBeenCalled();
       expect(initLlama).not.toHaveBeenCalled();
     });
 
