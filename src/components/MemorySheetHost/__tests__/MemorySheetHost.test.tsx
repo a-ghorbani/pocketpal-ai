@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet} from 'react-native';
+import {BackHandler, StyleSheet} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {act, fireEvent, render} from '../../../../jest/test-utils';
@@ -98,6 +98,47 @@ describe('MemorySheetHost', () => {
 
     await expect(answered).resolves.toBe('cancel');
     expect(queryByTestId('memory-tight-sheet')).toBeNull();
+  });
+
+  it('answers Android back as Cancel ahead of navigation, and leaves back alone once closed', async () => {
+    type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+    const handlers: Handler[] = [];
+    const addListener = jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation((_event, handler) => {
+        handlers.push(handler);
+        return {
+          remove: () => handlers.splice(handlers.indexOf(handler), 1),
+        };
+      });
+    const navigationBack = jest.fn(() => true);
+    BackHandler.addEventListener('hardwareBackPress', navigationBack);
+    const pressBack = () =>
+      [...handlers]
+        .reverse()
+        .some(handler => handler({type: 'hardwareBackPress', timeStamp: 0}));
+
+    try {
+      const {queryByTestId} = render(<MemorySheetHost />);
+      const answered = ask({
+        reachedBytes: null,
+        neededBytes: null,
+        fittingContext: null,
+      });
+
+      let handled = false;
+      act(() => {
+        handled = pressBack();
+      });
+
+      expect(handled).toBe(true);
+      await expect(answered).resolves.toBe('cancel');
+      expect(navigationBack).not.toHaveBeenCalled();
+      expect(queryByTestId('memory-tight-sheet')).toBeNull();
+      expect(handlers).toEqual([navigationBack]);
+    } finally {
+      addListener.mockRestore();
+    }
   });
 
   it('a new question cancels the open one', async () => {

@@ -1,5 +1,6 @@
-import React, {useContext} from 'react';
-import {StyleSheet} from 'react-native';
+import React, {useContext, useEffect, useMemo} from 'react';
+import {BackHandler, StyleSheet} from 'react-native';
+import {useSafeAreaFrame} from 'react-native-safe-area-context';
 
 import {observer} from 'mobx-react';
 import {Button, Text} from 'react-native-paper';
@@ -22,12 +23,33 @@ export const MemorySheetHost: React.FC = observer(() => {
       ? {reached: prompt.reachedBytes, needed: prompt.neededBytes}
       : null;
   const fittingContext = figures ? prompt?.fittingContext : null;
+  const open = prompt !== null;
+  const {width, height} = useSafeAreaFrame();
+  const snapPoints = useMemo(
+    () => [width > height ? '100%' : '50%'],
+    [width, height],
+  );
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        answer('cancel');
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [open]);
 
   return (
     <Sheet
-      isVisible={prompt !== null}
+      isVisible={open}
       onClose={() => answer('cancel')}
-      title={strings.title}>
+      title={strings.title}
+      snapPoints={snapPoints}>
       <Sheet.ScrollView
         contentContainerStyle={styles.content}
         testID="memory-tight-sheet">
