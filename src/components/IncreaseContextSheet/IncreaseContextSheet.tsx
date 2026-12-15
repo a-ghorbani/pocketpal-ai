@@ -210,7 +210,10 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
         try {
           modelStore.setNContext(chosen);
           await modelStore.releaseContext();
-          await modelStore.initContext(model);
+          if ((await modelStore.initContext(model)) === null) {
+            onReloadResult(false, chosen);
+            return;
+          }
           onReloadResult(
             true,
             chosen,
