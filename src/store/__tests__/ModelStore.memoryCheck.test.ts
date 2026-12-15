@@ -456,6 +456,45 @@ describe('load memory check', () => {
     expect(memoryStore.probeLog?.stops).toEqual([3 * GB, 2.5 * GB]);
   });
 
+  it('records the stop of a load after an eject, purging before it probes', async () => {
+    requirement.mockReturnValue(GB);
+    await load(local());
+    await modelStore.manualReleaseContext();
+    requirement.mockReturnValue(3 * GB + 1);
+    stopOnPressure(2 * GB);
+    answerSheet('cancel');
+
+    await expect(load(local())).rejects.toThrow(
+      'Model loading cancelled by user',
+    );
+
+    expect(purgeNativeAllocator).toHaveBeenCalledTimes(1);
+    expect(memoryStore.probeLog?.stops).toEqual([3 * GB, 2 * GB]);
+  });
+
+  it('records the stop of a local load after a remote pick released the model', async () => {
+    requirement.mockReturnValue(GB);
+    await load(local());
+    await modelStore
+      .setRemoteModel({
+        id: 'srv-1/remote-model',
+        name: 'remote',
+        origin: ModelOrigin.REMOTE,
+        serverId: 'srv-1',
+        remoteModelId: 'remote-model',
+      } as Model)
+      .catch(() => {});
+    requirement.mockReturnValue(3 * GB + 1);
+    stopOnPressure(2 * GB);
+    answerSheet('cancel');
+
+    await expect(load(local())).rejects.toThrow(
+      'Model loading cancelled by user',
+    );
+
+    expect(memoryStore.probeLog?.stops).toEqual([3 * GB, 2 * GB]);
+  });
+
   it('releases a model loaded between the answer and the load', async () => {
     requirement.mockReturnValue(3 * GB + 1);
     stopOnPressure(2 * GB);
@@ -1020,6 +1059,23 @@ describe('load memory check', () => {
         modelStore.wasAutoReleased = false;
         modelStore.lastAutoReleasedModelId = undefined;
       });
+    });
+
+    it('records the stop of a later load when the auto-released model is not reloaded', async () => {
+      await loadFirst();
+      await background();
+      runInAction(() => {
+        modelStore.models = [other()];
+      });
+      await foreground();
+      stopOnPressure(2 * GB);
+      answerSheet('cancel');
+
+      await expect(modelStore.initContext(other())).rejects.toThrow(
+        'Model loading cancelled by user',
+      );
+
+      expect(memoryStore.probeLog?.stops).toEqual([3 * GB, 2 * GB]);
     });
 
     describe.each([true, false])('with auto-release %s', autoRelease => {

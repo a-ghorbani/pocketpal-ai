@@ -329,8 +329,9 @@ class ModelStore {
   // Last requested model ID - enables "last one wins" during rapid switching
   private pendingModelId: string | null = null;
 
-  // A context released since the last load intent: a probe in the load that
-  // follows measures memory the allocator may still hold.
+  // A context released, with its model kept active, since the last load
+  // intent: the load that follows is the same operation, and its probe would
+  // measure memory the allocator may still hold.
   private releasedSinceIntent = false;
 
   // Recovered local-model paths awaiting persistence. resolveLocalModelPath
@@ -1346,6 +1347,7 @@ class ModelStore {
 
   private clearAutoReleaseFlags = () => {
     console.log('Clearing auto-release flags');
+    this.releasedSinceIntent = false;
     runInAction(() => {
       this.wasAutoReleased = false;
       this.lastAutoReleasedModelId = undefined;
@@ -2857,7 +2859,7 @@ class ModelStore {
   /** Acquires mutex before releasing context. */
   releaseContext = async (clearActiveModel: boolean = false) => {
     const operationPromise = this.contextOperationMutex.then(async () => {
-      if (this.context !== undefined) {
+      if (this.context !== undefined && !clearActiveModel) {
         this.releasedSinceIntent = true;
       }
       return this._releaseContextInternal(clearActiveModel);
@@ -2989,6 +2991,7 @@ class ModelStore {
 
     // Release any existing context (local or remote)
     await this.releaseContext();
+    this.releasedSinceIntent = false;
 
     const apiKey = await serverStore.getApiKey(model.serverId);
     const server = serverStore.servers.find(s => s.id === model.serverId);
