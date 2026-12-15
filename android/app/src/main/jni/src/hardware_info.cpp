@@ -72,7 +72,8 @@ namespace {
 // chunk of the kill line.
 constexpr int64_t kProbeChunkBytes = 64LL << 20;
 // Own swap growth: incompressible pages pushed to zram are the pressure lmkd
-// acts on; it preceded every S23 kill.
+// acts on. On phones whose swap lags, the MemAvailable floor is the stop that
+// fires, so never loosen the floor on this stop's account.
 constexpr long kSwapGrowthStopKb = 150L << 10;
 
 enum ProbeStop : jlong {
