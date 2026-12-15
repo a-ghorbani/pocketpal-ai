@@ -50,6 +50,12 @@ static void fillIncompressible(void *p, size_t bytes, uint64_t &x)
   }
 }
 
+// 0 means the process has no memory limit (Simulator, iPad app on a Mac).
+static bool belowProcAvailableStop(uint64_t available)
+{
+  return available != 0 && available < kProcAvailableStopBytes;
+}
+
 static NSDictionary *runMemoryProbe(uint64_t target)
 {
   CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
@@ -63,12 +69,13 @@ static NSDictionary *runMemoryProbe(uint64_t target)
 
   if (levelStart < 0) {
     stop = @"unavailable";
-  } else if (levelStart < kMemoryLevelStop || availableStart < kProcAvailableStopBytes) {
+  } else if (levelStart < kMemoryLevelStop || belowProcAvailableStop(availableStart)) {
     stop = @"pressure";
   } else if (gProbeCancelled.load()) {
     stop = @"cancelled";
   } else {
     const uint64_t limit = std::min<uint64_t>(target, [NSProcessInfo processInfo].physicalMemory);
+    chunks.reserve(limit / kProbeChunkBytes + 1);
     uint64_t x = 0x9E3779B97F4A7C15ULL;
     while (true) {
       const size_t size = (size_t)std::min(kProbeChunkBytes, limit - written);
@@ -89,7 +96,7 @@ static NSDictionary *runMemoryProbe(uint64_t target)
         stop = @"unavailable";
         break;
       }
-      if (levelLast < kMemoryLevelStop || availableLast < kProcAvailableStopBytes) {
+      if (levelLast < kMemoryLevelStop || belowProcAvailableStop(availableLast)) {
         stop = @"pressure";
         break;
       }

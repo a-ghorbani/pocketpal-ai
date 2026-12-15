@@ -158,6 +158,7 @@ Java_com_pocketpal_HardwareInfoModule_nativeProbeMemory(JNIEnv* env, jobject /* 
         stop = kCancelled;
     } else {
         const int64_t limit = std::min<int64_t>(targetBytes, static_cast<int64_t>(totalKb) * 1024);
+        chunks.reserve(static_cast<size_t>(limit / kProbeChunkBytes + 1));
         uint64_t x = 0x9E3779B97F4A7C15ULL;
         while (true) {
             const auto size = static_cast<size_t>(std::min(kProbeChunkBytes, limit - written));
