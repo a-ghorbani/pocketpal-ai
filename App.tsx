@@ -1,5 +1,6 @@
 import {AppState as MemRecAppState} from 'react-native';
 import {memMark, startMemRecorder} from './src/utils/memRecorder';
+import {startProbeDriver} from './src/utils/probeDriver';
 import * as React from 'react';
 import {
   Appearance,
@@ -65,6 +66,7 @@ import PalsScreen from './src/screens/PalsScreen';
 import {OnboardingStack} from './src/screens/OnboardingScreens';
 
 startMemRecorder();
+startProbeDriver();
 MemRecAppState.addEventListener('change', st => memMark(`app:${st}`));
 
 // Check if app is in debug mode
