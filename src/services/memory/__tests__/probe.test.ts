@@ -162,6 +162,12 @@ describe('confirm', () => {
       {afterRelease: false},
       () => ttsRuntime.acquire(kokoro, async () => undefined),
     ],
+    [
+      'beside a system voice',
+      {afterRelease: false},
+      () =>
+        ttsRuntime.acquire({...kokoro, id: 'system'}, async () => undefined),
+    ],
   ])(
     'keeps a pressure stop %s out of the log',
     async (_case, options, arrange) => {
