@@ -183,8 +183,8 @@ jest.mock('../src/services/memory', () => {
       kind: 'checked',
       status: 'fits',
       needBytes: 0,
-      capacityBytes: 0,
-      totalBytes: 0,
+      capacityBytes: null,
+      totalBytes: null,
       rows: [],
     }),
     get check() {
@@ -195,6 +195,21 @@ jest.mock('../src/services/memory', () => {
     },
     get confirm() {
       return actual().confirm;
+    },
+    get largestFittingContext() {
+      return actual().largestFittingContext;
+    },
+    get askTight() {
+      return actual().askTight;
+    },
+    get answer() {
+      return actual().answer;
+    },
+    get cancelOpen() {
+      return actual().cancelOpen;
+    },
+    get tightPrompt() {
+      return actual().tightPrompt;
     },
     get need() {
       return actual().need;

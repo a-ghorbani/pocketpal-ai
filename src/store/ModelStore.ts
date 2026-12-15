@@ -99,8 +99,11 @@ import type {Samplers} from '../utils/samplerParams';
 import {ErrorState, createErrorState} from '../utils/errors';
 import {chatSessionRepository} from '../repositories/ChatSessionRepository';
 import {
+  askTight,
+  cancelOpen,
   checkNow,
   confirm,
+  largestFittingContext,
   proposeChat,
   residentNow,
   withAdded,
@@ -144,7 +147,7 @@ import {loadLlamaModelInfo} from 'llama.rn';
 
 type LoadStep =
   | {kind: 'done'; context: LlamaContext | null}
-  | {kind: 'ask'; confirmed: Confirmed};
+  | {kind: 'ask'; confirmed: Confirmed; set: MemorySet};
 
 /**
  * Factory function to create a Model object for a remote model from an OpenAI-compatible server.
@@ -1358,7 +1361,7 @@ class ModelStore {
       );
       this.clearAutoReleaseFlags();
       if (model) {
-        this.pendingModelId = model.id;
+        this.setLoadIntent(model.id);
         await this.contextOperationMutex;
         if (this.pendingModelId !== model.id || this.wasAutoReleased) {
           return;
@@ -2318,12 +2321,6 @@ class ModelStore {
       uiStore.l10n.memory.alerts.multimodalWarningMessage,
     );
 
-  private confirmTight = () =>
-    this.confirmAlert(
-      uiStore.l10n.memory.alerts.memoryWarningTitle,
-      uiStore.l10n.memory.alerts.memoryWarningMessage,
-    );
-
   private alertRefusal = (): Promise<void> =>
     new Promise<void>(resolve => {
       Alert.alert(
@@ -2338,6 +2335,12 @@ class ModelStore {
     const result = this.contextOperationMutex.then(operation);
     this.contextOperationMutex = result.then(() => {}).catch(() => {});
     return result;
+  };
+
+  /** A new load intent ends any memory prompt the previous one left open. */
+  private setLoadIntent = (modelId: string | null) => {
+    cancelOpen();
+    this.pendingModelId = modelId;
   };
 
   private releaseForLoad = async (clearActiveModel: boolean) => {
@@ -2433,7 +2436,7 @@ class ModelStore {
       return null;
     }
 
-    this.pendingModelId = model.id;
+    this.setLoadIntent(model.id);
 
     runInAction(() => {
       this.isContextLoading = true;
@@ -2513,24 +2516,39 @@ class ModelStore {
           if (confirmed.status === 'fits' && !multimodalIssue) {
             return {kind: 'done', context: await initialize()};
           }
-          return {kind: 'ask', confirmed};
+          return {kind: 'ask', confirmed, set: probeSet};
         },
       );
       if (probed.kind === 'done') {
         return probed.context;
       }
 
-      const {confirmed} = probed;
+      const {confirmed, set} = probed;
       if (confirmed.status === 'cancelled') {
         throw new Error('Model loading cancelled by user');
       }
+      let shorterContext: number | null = null;
       if (confirmed.status === 'tight') {
         if (this.pendingModelId !== model.id) {
           return null;
         }
-        if (!(await this.confirmTight())) {
+        const {reachedBytes, neededBytes} = confirmed;
+        const fittingContext =
+          reachedBytes === null || neededBytes === null
+            ? null
+            : largestFittingContext(set, reachedBytes);
+        const choice = await askTight({
+          reachedBytes,
+          neededBytes,
+          fittingContext,
+        });
+        if (choice === 'cancel') {
           throw new Error('Model loading cancelled by user');
         }
+        if (this.pendingModelId !== model.id) {
+          return null;
+        }
+        shorterContext = choice === 'use' ? fittingContext : null;
       }
       if (multimodalIssue && !(await this.confirmMultimodal())) {
         throw new Error('Model loading cancelled by user');
@@ -2545,6 +2563,9 @@ class ModelStore {
         }
         if (this.isLoaded(model)) {
           return this.context;
+        }
+        if (shorterContext !== null) {
+          this.setNContext(shorterContext);
         }
         if (this.context !== undefined) {
           await this.releaseForLoad(false);
@@ -2827,7 +2848,7 @@ class ModelStore {
   };
 
   manualReleaseContext = async () => {
-    this.pendingModelId = null;
+    this.setLoadIntent(null);
     await this.releaseContext(true); // Clear active model for manual release
   };
 
@@ -2940,7 +2961,7 @@ class ModelStore {
       throw new Error('Model is missing remote configuration');
     }
 
-    this.pendingModelId = model.id;
+    this.setLoadIntent(model.id);
 
     // Release any existing context (local or remote)
     await this.releaseContext();

@@ -1,5 +1,6 @@
 import NativeHardwareInfo from '../../specs/NativeHardwareInfo';
 import {memoryStore} from '../../store/MemoryStore';
+import {CONTEXT_LADDER} from '../../utils/bannerVariantResolver';
 
 import {need} from './need';
 import {residentNow} from './residentSet';
@@ -74,5 +75,39 @@ export const confirm = async (
       return {status: 'tight', reachedBytes, neededBytes: target};
     default:
       return unmeasured;
+  }
+};
+
+/**
+ * The largest ladder stop below the set's context whose bytes, with the same
+ * model, projector, draft and resident set, fit in what the phone gave.
+ */
+export const largestFittingContext = (
+  set: MemorySet,
+  reachedBytes: number,
+): number | null => {
+  const chat = set.chat;
+  if (!chat || !('model' in chat) || chat.settings?.n_ctx === undefined) {
+    return null;
+  }
+  const {settings} = chat;
+  const requested = settings.n_ctx;
+  try {
+    const residentBytes = need(residentNow()).needBytes;
+    const fitting = [...CONTEXT_LADDER]
+      .reverse()
+      .filter(stop => stop < requested)
+      .find(
+        n_ctx =>
+          need({
+            ...set,
+            chat: {...chat, settings: {...settings, n_ctx}},
+          }).needBytes -
+            residentBytes <=
+          reachedBytes,
+      );
+    return fitting ?? null;
+  } catch {
+    return null;
   }
 };

@@ -299,6 +299,12 @@
       "multimodalWarningMessage": "This device may not have sufficient resources for multimodal models. Loading may cause instability. Continue anyway?",
       "cancel": "Cancel",
       "continue": "Continue"
+    },
+    "tightSheet": {
+      "title": "Memory is tight",
+      "figures": "This phone gave {{reached}} of the {{needed}} it needs right now. Continuing may close the app.",
+      "useContext": "Use {{size}} context",
+      "continueAnyway": "Continue anyway"
     }
   },
   "storage": {

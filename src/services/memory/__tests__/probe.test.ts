@@ -9,7 +9,7 @@ import {Model} from '../../../utils/types';
 import {TTS_ENGINE_RUNTIME_BYTES} from '../../tts/constants';
 import {ttsRuntime} from '../../tts/runtime';
 import type {Engine} from '../../tts/types';
-import {confirm} from '../probe';
+import {confirm, largestFittingContext} from '../probe';
 import {proposeChat, residentNow, withAdded} from '../residentSet';
 
 const GB = 1e9;
@@ -211,5 +211,53 @@ describe('confirm', () => {
 
     expect(probeMemory).toHaveBeenCalledWith(3 * GB);
     expect(TTS_ENGINE_RUNTIME_BYTES.kokoro).toBeGreaterThan(0);
+  });
+});
+
+describe('largestFittingContext', () => {
+  const at = (nCtx: number) =>
+    withAdded(residentNow(), {chat: proposeChat(model, {nCtx, draft: null})});
+
+  beforeEach(() => {
+    jest
+      .spyOn(estimator, 'getModelMemoryRequirement')
+      .mockImplementation(
+        (_model, _projector, settings) => (settings?.n_ctx ?? 0) * 100_000,
+      );
+    ttsRuntime._resetForTests();
+    runInAction(() => {
+      modelStore.loadedModelBytes = undefined;
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    ttsRuntime._resetForTests();
+  });
+
+  it('offers the largest shorter ladder stop within what the phone gave', () => {
+    expect(largestFittingContext(at(16384), 8192 * 100_000)).toBe(8192);
+    expect(largestFittingContext(at(16384), 8191 * 100_000)).toBe(6144);
+  });
+
+  it('offers nothing when no shorter stop fits or none is shorter', () => {
+    expect(largestFittingContext(at(16384), 2047 * 100_000)).toBeNull();
+    expect(largestFittingContext(at(2048), Infinity)).toBeNull();
+  });
+
+  it('counts only the bytes the stop adds to what is resident', async () => {
+    await ttsRuntime.acquire(kokoro, async () => undefined);
+
+    expect(largestFittingContext(at(16384), 4096 * 100_000)).toBe(4096);
+  });
+
+  it('offers nothing when the estimator throws', () => {
+    jest
+      .spyOn(estimator, 'getModelMemoryRequirement')
+      .mockImplementation(() => {
+        throw new Error('estimator');
+      });
+
+    expect(largestFittingContext(at(16384), Infinity)).toBeNull();
   });
 });

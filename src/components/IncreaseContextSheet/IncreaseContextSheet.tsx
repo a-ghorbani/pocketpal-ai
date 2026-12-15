@@ -11,7 +11,7 @@ import {modelStore} from '../../store';
 import {L10nContext, formatBytes} from '../../utils';
 import {t} from '../../locales';
 import {Model} from '../../utils/types';
-import {CONTEXT_LADDER} from '../../utils/bannerVariantResolver';
+import {CONTEXT_LADDER, contextLabel} from '../../utils/bannerVariantResolver';
 import {
   check,
   memoryDeps,
@@ -34,11 +34,6 @@ interface IncreaseContextSheetProps {
   // Start a fresh chat — used by the no-fit state where no larger context fits.
   onNewChat: () => void;
 }
-
-const kLabel = (tokens: number): string => {
-  const k = tokens / 1024;
-  return `${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}K`;
-};
 
 // ≈0.75 words per token, rounded to nearest hundred for readability.
 const approxWords = (tokens: number): number =>
@@ -187,11 +182,11 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
       let statusText: string;
       if (chosenFit === 'check' && deviceLimitIdx >= 0) {
         statusText = t(l10n.chat.increaseContextTightStatus, {
-          tokens: kLabel(ladder[deviceLimitIdx]),
+          tokens: contextLabel(ladder[deviceLimitIdx]),
         });
       } else if (chosenFit === 'wont_fit') {
         statusText = t(l10n.chat.increaseContextWontFitStatus, {
-          tokens: kLabel(chosen),
+          tokens: contextLabel(chosen),
         });
       } else {
         statusText = memConstrained
@@ -202,7 +197,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
       const confirmDisabled = chosenFit === 'wont_fit' || isReloading;
       const confirmLabel = isReloading
         ? l10n.chat.increaseContextReloadingShort
-        : t(l10n.chat.increaseContextConfirmSize, {size: kLabel(chosen)});
+        : t(l10n.chat.increaseContextConfirmSize, {size: contextLabel(chosen)});
 
       const handleConfirm = async () => {
         if (confirmDisabled) {
@@ -257,7 +252,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
                 <View style={styles.pickHead}>
                   <View>
                     <Text variant="displaySmall" style={styles.pickVal}>
-                      {kLabel(chosen)}
+                      {contextLabel(chosen)}
                       <Text variant="bodyMedium" style={styles.pickUnit}>
                         {`  ${l10n.chat.increaseContextTokensUnit}`}
                       </Text>
@@ -297,7 +292,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
                     }
                     accessibilityValue={{
                       text: t(l10n.chat.increaseContextSliderA11yValue, {
-                        tokens: kLabel(chosen),
+                        tokens: contextLabel(chosen),
                       }),
                     }}
                     minimumTrackTintColor={chipTint}
@@ -306,11 +301,11 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
                   />
                   <View style={styles.sliderEnds}>
                     <Text variant="labelSmall" style={styles.sliderEndsText}>
-                      {kLabel(ladder[0])}
+                      {contextLabel(ladder[0])}
                     </Text>
                     <Text variant="labelSmall" style={styles.sliderEndsText}>
                       {t(l10n.chat.increaseContextModelMax, {
-                        tokens: kLabel(modelMaxCtx),
+                        tokens: contextLabel(modelMaxCtx),
                       })}
                     </Text>
                   </View>
