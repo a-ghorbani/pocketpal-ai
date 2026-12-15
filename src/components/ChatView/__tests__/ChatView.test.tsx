@@ -1082,6 +1082,35 @@ describe('chat', () => {
         }
       });
 
+      it.each([
+        [4096, 'Context increased to 4096 tokens.'],
+        [2048, 'Context set to 2048 tokens.'],
+      ])(
+        'after the increase reload loads %i, the snackbar reads "%s"',
+        async (loaded, message) => {
+          jest
+            .spyOn(memoryEstimator, 'getModelMemoryRequirement')
+            .mockReturnValue(1e9);
+          (modelStore.initContext as jest.Mock).mockImplementationOnce(
+            async () => {
+              runInAction(() => {
+                (modelStore as any).activeContextSettings = {n_ctx: loaded};
+              });
+            },
+          );
+          const {getByTestId, findByText} = render(chat(), options);
+
+          fireEvent.press(getByTestId('context-full-increase'));
+          expect(getByTestId('increase-context-confirm')).toHaveTextContent(
+            'Set to 4K',
+          );
+          fireEvent.press(getByTestId('increase-context-confirm'));
+
+          expect(await findByText(message)).toBeTruthy();
+          expect(modelStore.setNContext).toHaveBeenCalledWith(4096);
+        },
+      );
+
       it('re-checks when the paired draft is switched on', () => {
         jest
           .spyOn(memoryEstimator, 'getModelMemoryRequirement')

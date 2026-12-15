@@ -87,6 +87,9 @@ describe('MemorySheetHost', () => {
       l10n.en.memory.alerts.memoryWarningMessage,
     );
     expect(queryByTestId('memory-tight-use-context')).toBeNull();
+    expect(getByTestId('memory-tight-continue')).toHaveTextContent(
+      l10n.en.voiceMode.continueAnywayCta,
+    );
     fireEvent.press(getByTestId('memory-tight-continue'));
 
     await expect(answered).resolves.toBe('continue');
