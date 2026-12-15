@@ -36,19 +36,26 @@ class HardwareInfoModule(reactContext: ReactApplicationContext) :
 
   private val probeWorker = Executors.newSingleThreadExecutor()
   private val probing = AtomicBoolean(false)
+  private val lifecycleListener = object : LifecycleEventListener {
+    override fun onHostResume() {
+      runCatching { nativeSetProbeCancelled(false) }
+    }
+
+    override fun onHostPause() {
+      runCatching { nativeSetProbeCancelled(true) }
+    }
+
+    override fun onHostDestroy() {}
+  }
 
   init {
-    reactContext.addLifecycleEventListener(object : LifecycleEventListener {
-      override fun onHostResume() {
-        runCatching { nativeSetProbeCancelled(false) }
-      }
+    reactContext.addLifecycleEventListener(lifecycleListener)
+  }
 
-      override fun onHostPause() {
-        runCatching { nativeSetProbeCancelled(true) }
-      }
-
-      override fun onHostDestroy() {}
-    })
+  override fun invalidate() {
+    reactApplicationContext.removeLifecycleEventListener(lifecycleListener)
+    probeWorker.shutdown()
+    super.invalidate()
   }
 
   override fun getName(): String = NativeHardwareInfoSpec.NAME
