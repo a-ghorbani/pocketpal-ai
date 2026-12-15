@@ -7,6 +7,18 @@ import {l10n} from '../../../locales';
 import {LayoutAnimation} from 'react-native';
 import {Animated} from 'react-native';
 
+const TOUCH_HANDLERS = ['onPress', 'onLongPress', 'onPressIn', 'onPressOut'];
+
+const touchHandlersAbove = (node: any) => {
+  const found: string[] = [];
+  for (let n = node.parent; n; n = n.parent) {
+    found.push(
+      ...TOUCH_HANDLERS.filter(h => typeof n.props?.[h] === 'function'),
+    );
+  }
+  return found;
+};
+
 describe('ThinkingBubble', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -99,6 +111,56 @@ describe('ThinkingBubble', () => {
     expect(
       require('react-native').LayoutAnimation.configureNext,
     ).toHaveBeenCalledTimes(3);
+  });
+
+  it('toggles the open card from a header button labelled Reasoning', () => {
+    const {getByRole, queryByTestId} = renderThinkingBubble();
+
+    const header = getByRole('button', {
+      name: l10n.en.components.thinkingBubble.reasoning,
+    });
+    fireEvent.press(header);
+    expect(LayoutAnimation.configureNext).toHaveBeenCalledTimes(1);
+    expect(queryByTestId('thinking-bubble-collapsed')).toBeNull();
+
+    fireEvent.press(
+      getByRole('button', {name: l10n.en.components.thinkingBubble.reasoning}),
+    );
+    expect(queryByTestId('thinking-bubble-collapsed')).not.toBeNull();
+  });
+
+  it('keeps reasoning content free of touch handlers so its text can be selected', () => {
+    const {getByTestId, getByRole, queryByTestId} = renderThinkingBubble();
+
+    // PARTIAL
+    expect(touchHandlersAbove(getByTestId('thinking-content'))).toEqual([]);
+    fireEvent.press(getByTestId('thinking-content'));
+    expect(LayoutAnimation.configureNext).not.toHaveBeenCalled();
+    expect(getByTestId('masked-view')).toBeTruthy();
+
+    // EXPANDED
+    fireEvent.press(
+      getByRole('button', {name: l10n.en.components.thinkingBubble.reasoning}),
+    );
+    expect(LayoutAnimation.configureNext).toHaveBeenCalledTimes(1);
+    expect(touchHandlersAbove(getByTestId('thinking-content'))).toEqual([]);
+    fireEvent.press(getByTestId('thinking-content'));
+    expect(LayoutAnimation.configureNext).toHaveBeenCalledTimes(1);
+    expect(queryByTestId('thinking-bubble-collapsed')).toBeNull();
+  });
+
+  it('opens the collapsed row on a press anywhere on it', () => {
+    const {getByTestId, queryByTestId, getByRole} = renderThinkingBubble();
+    const header = () =>
+      getByRole('button', {name: l10n.en.components.thinkingBubble.reasoning});
+
+    fireEvent.press(header());
+    fireEvent.press(header());
+    expect(queryByTestId('thinking-bubble-collapsed')).not.toBeNull();
+
+    fireEvent.press(getByTestId('thinking-bubble-collapsed'));
+    expect(queryByTestId('thinking-bubble-collapsed')).toBeNull();
+    expect(getByTestId('thinking-content')).toBeTruthy();
   });
 
   it('animates the chevron when state changes', () => {
