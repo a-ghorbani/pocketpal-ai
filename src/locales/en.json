@@ -1231,6 +1231,7 @@
       "open": "Open",
       "install": "Install",
       "pending": "Pending",
+      "pendingNote": "Waiting for your payment to clear.",
       "unlocking": "Unlocking",
       "retry": "Retry",
       "supportCode": "Support code: {{code}}",
