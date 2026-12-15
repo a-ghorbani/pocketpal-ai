@@ -16,6 +16,7 @@ import {IncreaseContextSheet} from '../IncreaseContextSheet';
 jest.mock('../../../store', () => ({
   modelStore: {
     contextInitParams: {n_ctx: 4096},
+    appState: 'active',
     memoryEstimateSettings: {n_ctx: 4096, state_cache_budget_mb: 160},
     setNContext: jest.fn(),
     releaseContext: jest.fn().mockResolvedValue(undefined),
@@ -158,6 +159,31 @@ describe('IncreaseContextSheet', () => {
       // Setting restored to the prior n_ctx and the model actually re-loaded.
       expect(modelStore.setNContext).toHaveBeenLastCalledWith(4096);
       expect(modelStore.initContext).toHaveBeenCalledTimes(2);
+    });
+
+    it('restores the size but loads nothing when the app left during the reload', async () => {
+      (modelStore.initContext as jest.Mock).mockImplementationOnce(async () => {
+        runInAction(() => {
+          modelStore.appState = 'background';
+        });
+        throw new Error('Model loading cancelled by user');
+      });
+      const onReloadResult = jest.fn();
+      const {getByTestId} = renderSheet({onReloadResult});
+
+      try {
+        fireEvent.press(getByTestId('increase-context-confirm'));
+
+        await waitFor(() =>
+          expect(onReloadResult).toHaveBeenCalledWith(false, 6144),
+        );
+        expect(modelStore.setNContext).toHaveBeenLastCalledWith(4096);
+        expect(modelStore.initContext).toHaveBeenCalledTimes(1);
+      } finally {
+        runInAction(() => {
+          modelStore.appState = 'active';
+        });
+      }
     });
 
     it('reports failure even when the restore re-init also fails', async () => {

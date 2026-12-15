@@ -219,12 +219,14 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
         } catch {
           // releaseContext already unloaded the model. Restore the prior n_ctx
           // and re-init so the model is actually loaded again, not just the
-          // setting restored.
+          // setting restored; a load the background cancelled stays unloaded.
           modelStore.setNContext(previousNCtx);
-          try {
-            await modelStore.initContext(model);
-          } catch {
-            // Re-init also failed; the banner's New-chat CTA stays reachable.
+          if (modelStore.appState === 'active') {
+            try {
+              await modelStore.initContext(model);
+            } catch {
+              // Re-init also failed; the banner's New-chat CTA stays reachable.
+            }
           }
           onReloadResult(false, chosen);
         } finally {
