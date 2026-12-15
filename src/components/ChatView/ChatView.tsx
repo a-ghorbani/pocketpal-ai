@@ -35,6 +35,7 @@ import {
   useMessageActions,
   usePrevious,
   usePalLoadHint,
+  useTotalMemory,
 } from '../../hooks';
 
 import ImageView from './ImageView';
@@ -49,11 +50,9 @@ import {
   check,
   memoryDeps,
   proposeChat,
-  readTotalMemory,
   residentNow,
   withAdded,
 } from '../../services/memory';
-import type {TotalRead} from '../../services/memory';
 import {CONTEXT_LADDER} from '../../utils/bannerVariantResolver';
 
 import {
@@ -330,16 +329,7 @@ export const ChatView = observer(
     );
     const currentNCtx = modelStore.activeContextSettings?.n_ctx;
     const memoryInputs = memoryDeps(activeModel);
-    const [totalMemory, setTotalMemory] = React.useState<TotalRead>({
-      state: 'pending',
-    });
-    React.useEffect(() => {
-      let cancelled = false;
-      readTotalMemory().then(total => !cancelled && setTotalMemory(total));
-      return () => {
-        cancelled = true;
-      };
-    }, []);
+    const totalMemory = useTotalMemory();
 
     // The increase CTA is shown only when at least one larger context tier
     // fits the device — same OOM-safe intent the sheet enforces per stop.

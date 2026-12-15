@@ -6,7 +6,7 @@ import {observer} from 'mobx-react';
 import {Button, Text} from 'react-native-paper';
 
 import {Sheet} from '..';
-import {useTheme} from '../../hooks';
+import {useTheme, useTotalMemory} from '../../hooks';
 import {modelStore} from '../../store';
 import {L10nContext, formatBytes} from '../../utils';
 import {t} from '../../locales';
@@ -16,11 +16,10 @@ import {
   check,
   memoryDeps,
   proposeChat,
-  readTotalMemory,
   residentNow,
   withAdded,
 } from '../../services/memory';
-import type {MemoryFitStatus, TotalRead} from '../../services/memory';
+import type {MemoryFitStatus} from '../../services/memory';
 import {createStyles} from './styles';
 
 interface IncreaseContextSheetProps {
@@ -66,19 +65,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
       const styles = createStyles(theme);
       const [isReloading, setIsReloading] = useState(false);
 
-      const [totalMemory, setTotalMemory] = useState<TotalRead>({
-        state: 'pending',
-      });
-      useEffect(() => {
-        if (!isVisible) {
-          return;
-        }
-        let cancelled = false;
-        readTotalMemory().then(total => !cancelled && setTotalMemory(total));
-        return () => {
-          cancelled = true;
-        };
-      }, [isVisible]);
+      const totalMemory = useTotalMemory(isVisible);
 
       // Cap the ladder at the model's trained context length (GGUF header),
       // falling back to the ladder top when the header is absent.
