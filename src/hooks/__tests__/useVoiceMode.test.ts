@@ -531,7 +531,6 @@ describe('useVoiceMode', () => {
       const spy =
         file === 'budget'
           ? jest.spyOn(memoryBudget, 'budgetFor').mockReturnValue({
-              kind: 'line',
               fitBytes: verdict === 'fits' ? Infinity : -Infinity,
               totalBytes: 0,
             })

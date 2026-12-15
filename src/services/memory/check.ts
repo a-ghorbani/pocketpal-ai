@@ -20,9 +20,6 @@ export const check = (
     const {rows, needBytes} = need(set);
     if (op === 'speech') {
       const budget = budgetFor('speech', total);
-      if (budget.kind === 'unavailable') {
-        return {kind: 'unavailable', error: budget.error};
-      }
       return {
         kind: 'checked',
         status: classify(needBytes, budget, acceptedNeedBytes),

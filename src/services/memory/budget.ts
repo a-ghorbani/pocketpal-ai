@@ -65,9 +65,10 @@ export const refuseNeed = ({chat}: MemorySet, needBytes: number): number =>
     ? needBytes - resolvedWeightBytes(chat.model) * PRE_PROBE_FIT_MARGIN
     : needBytes;
 
-export type Budget =
-  | {kind: 'line'; fitBytes: number | null; totalBytes: number}
-  | {kind: 'unavailable'; error: unknown};
+export interface Budget {
+  fitBytes: number | null;
+  totalBytes: number;
+}
 
 /** Dictation and voice entry keep their own shares until they probe. */
 export const budgetFor = (op: 'speech', total: TotalRead): Budget => {
@@ -75,15 +76,13 @@ export const budgetFor = (op: 'speech', total: TotalRead): Budget => {
   if (Platform.OS === 'ios') {
     const ceiling = modelStore.availableMemoryCeiling ?? 0;
     return {
-      kind: 'line',
       fitBytes: ceiling === 0 ? null : ceiling * ASR_IOS_CEILING_SHARE,
       totalBytes: totalBytes ?? Infinity,
     };
   }
   return totalBytes === undefined
-    ? {kind: 'line', fitBytes: null, totalBytes: 0}
+    ? {fitBytes: null, totalBytes: 0}
     : {
-        kind: 'line',
         fitBytes: totalBytes * ASR_ANDROID_RAM_SHARE,
         totalBytes,
       };
