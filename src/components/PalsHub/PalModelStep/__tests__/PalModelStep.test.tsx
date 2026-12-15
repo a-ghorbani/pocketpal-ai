@@ -66,11 +66,11 @@ const pal = (defaultModel = recommended): Pal =>
     defaultModel,
   }) as Pal;
 
-const checked = (status: 'fits' | 'tight') => ({
+const checked = (status: 'fits' | 'check') => ({
   kind: 'checked',
   status,
   needBytes: 0,
-  fitBytes: 0,
+  capacityBytes: 0,
   totalBytes: 0,
   rows: [],
 });
@@ -78,7 +78,7 @@ const checked = (status: 'fits' | 'tight') => ({
 const fits = (ids: string[]) =>
   (checkNow as jest.Mock).mockImplementation(async (set: MemorySet) =>
     checked(
-      ids.includes((set.chat as ChatProposal).model.id) ? 'fits' : 'tight',
+      ids.includes((set.chat as ChatProposal).model.id) ? 'fits' : 'check',
     ),
   );
 

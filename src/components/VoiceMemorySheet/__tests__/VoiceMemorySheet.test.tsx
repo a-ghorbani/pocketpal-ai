@@ -49,7 +49,7 @@ const renderSheet = (fit: VoiceMemoryFit | null) =>
 describe('VoiceMemorySheet', () => {
   it('when tight, shows the three models, needed vs total RAM and both actions', () => {
     const {getByText, getByTestId} = renderSheet({
-      status: 'tight',
+      status: 'check',
       sttTier: 'base',
       breakdown,
     });
@@ -99,7 +99,7 @@ describe('VoiceMemorySheet', () => {
 
   it('when tight but needing more than the shown total, shows only the needed figure', () => {
     const {getByTestId} = renderSheet({
-      status: 'tight',
+      status: 'check',
       sttTier: 'base',
       breakdown: {...breakdown, neededBytes: 12.05e9, totalBytes: 12.1e9},
     });
@@ -110,7 +110,7 @@ describe('VoiceMemorySheet', () => {
 
   it('shows only the rows the fit counts', () => {
     const {queryByText, getByTestId, getByText} = renderSheet({
-      status: 'tight',
+      status: 'check',
       sttTier: 'base',
       breakdown: {
         rows: [
@@ -132,7 +132,7 @@ describe('VoiceMemorySheet', () => {
 
   it('shows only the needed figure when total RAM is unknown', () => {
     const {getByTestId} = renderSheet({
-      status: 'tight',
+      status: 'check',
       sttTier: 'base',
       breakdown: {...breakdown, totalBytes: Infinity},
     });
@@ -143,7 +143,7 @@ describe('VoiceMemorySheet', () => {
 
   it('names the Whisper tier the fit counted', () => {
     const {getByText} = renderSheet({
-      status: 'tight',
+      status: 'check',
       sttTier: 'small',
       breakdown,
     });

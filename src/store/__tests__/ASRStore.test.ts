@@ -149,8 +149,8 @@ describe('ASRStore', () => {
     it.each([
       [undefined, 'fits'],
       [2.5e9, 'fits'],
-      [3.5e9, 'tight'],
-      [8e9 - ASR_TIERS.base.runtimeBytes, 'tight'],
+      [3.5e9, 'check'],
+      [8e9 - ASR_TIERS.base.runtimeBytes, 'check'],
       [8e9 - ASR_TIERS.base.runtimeBytes + 1, 'wont_fit'],
     ] as const)(
       'Android, 8 GB, chat model %s bytes → %s',
@@ -173,16 +173,16 @@ describe('ASRStore', () => {
       });
       forceSelected('large-turbo');
       await expect(store.captureMemoryFit()).resolves.toEqual({
-        status: 'tight',
+        status: 'check',
         neededBytes: 3e9 + ASR_TIERS['large-turbo'].runtimeBytes,
       });
     });
 
     it.each([
       ['1.7B', 1.9e9, 'small', 'fits'],
-      ['4B Q4', 3.2e9, 'base', 'tight'],
-      ['4B Q4', 3.2e9, 'small', 'tight'],
-      ['4B Q8', 4.3e9, 'base', 'tight'],
+      ['4B Q4', 3.2e9, 'base', 'check'],
+      ['4B Q4', 3.2e9, 'small', 'check'],
+      ['4B Q8', 4.3e9, 'base', 'check'],
       ['8B', 5.9e9, 'base', 'wont_fit'],
     ] as const)(
       'iOS, 4.2 GB free before any load, 6 GB RAM, chat model %s + %s → %s',
@@ -204,7 +204,7 @@ describe('ASRStore', () => {
       modelStore.loadedModelBytes = 3.2e9 - ASR_TIERS.base.runtimeBytes;
       await expect(status()).resolves.toBe('fits');
       modelStore.loadedModelBytes += 1;
-      await expect(status()).resolves.toBe('tight');
+      await expect(status()).resolves.toBe('check');
     });
 
     it('iOS budgets the selected whisper model', async () => {
@@ -215,7 +215,7 @@ describe('ASRStore', () => {
       forceSelected('small');
       await expect(status()).resolves.toBe('fits');
       forceSelected('large-turbo');
-      await expect(status()).resolves.toBe('tight');
+      await expect(status()).resolves.toBe('check');
     });
 
     it('iOS does not warn before any ceiling is known', async () => {
@@ -236,16 +236,16 @@ describe('ASRStore', () => {
       modelStore.loadedModelBytes = 4e9;
       await expect(status()).resolves.toBe('fits');
       modelStore.loadedModelBytes = 5e9 + 1;
-      await expect(status()).resolves.toBe('tight');
+      await expect(status()).resolves.toBe('check');
     });
 
     it('checking a tight need does not accept it', async () => {
       Platform.OS = 'android';
       (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8e9);
       modelStore.loadedModelBytes = 5e9;
-      await expect(status()).resolves.toBe('tight');
+      await expect(status()).resolves.toBe('check');
       expect(store.acceptedCaptureBytes).toBeNull();
-      await expect(status()).resolves.toBe('tight');
+      await expect(status()).resolves.toBe('check');
     });
 
     it('an accepted need never lets a need above total RAM through', async () => {
@@ -274,7 +274,7 @@ describe('ASRStore', () => {
 
         await loadEngine('kokoro');
         await expect(store.captureMemoryFit()).resolves.toEqual({
-          status: 'tight',
+          status: 'check',
           neededBytes: line + 1,
         });
 
@@ -295,7 +295,7 @@ describe('ASRStore', () => {
       await loadEngine('kokoro');
 
       await expect(store.captureMemoryFit()).resolves.toEqual({
-        status: 'tight',
+        status: 'check',
         neededBytes: neededBytes + TTS_ENGINE_RUNTIME_BYTES.kokoro,
       });
     });

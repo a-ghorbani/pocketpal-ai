@@ -490,7 +490,7 @@ describe('load memory check', () => {
 
   it('follows the policy alone', async () => {
     requirement.mockReturnValue(GB);
-    (zone as jest.Mock).mockReturnValue('tight');
+    (zone as jest.Mock).mockReturnValue('check');
     stopOnPressure(GB / 2);
     answerAlert(1);
 

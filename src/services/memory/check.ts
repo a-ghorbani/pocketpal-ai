@@ -5,7 +5,7 @@ import {need} from './need';
 import {classify, zone} from './policy';
 import type {MemoryCheck, MemoryOperation, MemorySet, TotalRead} from './types';
 
-/** `acceptedNeedBytes`: a tight need the user already accepted fits. */
+/** `acceptedNeedBytes`: a `check` need the user already accepted fits. */
 export interface CheckOptions {
   acceptedNeedBytes?: number | null;
 }
@@ -27,8 +27,8 @@ export const check = (
         kind: 'checked',
         status: classify(needBytes, budget, acceptedNeedBytes),
         needBytes,
-        fitBytes: budget.fitBytes,
-        totalBytes: budget.totalBytes,
+        capacityBytes: budget.fitBytes,
+        totalBytes: total.state === 'read' ? total.bytes : null,
         rows,
       };
     }
@@ -43,8 +43,8 @@ export const check = (
         acceptedNeedBytes,
       ),
       needBytes,
-      fitBytes: capacityBytes,
-      totalBytes: totalBytes ?? 0,
+      capacityBytes,
+      totalBytes: totalBytes ?? null,
       rows,
     };
   } catch (error) {

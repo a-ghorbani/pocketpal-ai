@@ -29,6 +29,7 @@ jest.unmock('../useMemoryCheck');
 
 import {useMemoryCheck} from '../useMemoryCheck';
 import {checkNow} from '../../services/memory';
+import * as memoryBudget from '../../services/memory/budget';
 import {ttsRuntime} from '../../services/tts/runtime';
 import type {Engine, EngineId} from '../../services/tts/types';
 
@@ -52,7 +53,7 @@ const loadFits = async (model: Model) =>
   (await memory.checkNow({chat: memory.proposeChat(model)}, 'load')).status ===
   'fits';
 
-import {l10n} from '../../locales';
+import {l10n, t} from '../../locales';
 
 describe('useMemoryCheck', () => {
   const originalParams = modelStore.contextInitParams;
@@ -131,7 +132,7 @@ describe('useMemoryCheck', () => {
       // Ignoring timeout
     }
 
-    expect(result.current.fitStatus).toBe('tight');
+    expect(result.current.fitStatus).toBe('check');
   });
 
   it('uses single estimation function for memory requirement', async () => {
@@ -175,7 +176,7 @@ describe('useMemoryCheck', () => {
     expect(result2.current.memoryWarning).toContain('needs');
   });
 
-  it('returns memoryTight for tight status', async () => {
+  it('returns "May not fit" with the capacity as usable for the check band', async () => {
     probed(2 * 1e9);
 
     // Mock total memory to be higher than requirement
@@ -191,9 +192,39 @@ describe('useMemoryCheck', () => {
       // Ignoring timeout
     }
 
-    // 2.4GB > 2GB available but < 8GB total → tight
-    expect(result.current.fitStatus).toBe('tight');
-    expect(result.current.shortMemoryWarning).toBe(l10n.en.memory.memoryTight);
+    // 2.4GB > 2GB capacity, not above 1.10 × 8GB → check
+    expect(result.current.fitStatus).toBe('check');
+    expect(result.current.shortMemoryWarning).toBe(l10n.en.memory.mayNotFit);
+    expect(result.current.memoryWarning).toBe(
+      t(l10n.en.memory.memoryUsableMessage, {
+        needed: '2.4 GB',
+        available: '2 GB',
+      }),
+    );
+  });
+
+  it('shows no usable figure when no capacity is known', async () => {
+    runInAction(() => {
+      memoryStore.probeLog = undefined;
+    });
+    const unread = jest
+      .spyOn(memoryBudget, 'readTotalMemory')
+      .mockResolvedValue({state: 'failed', error: new Error('unreadable')});
+
+    const {result, waitForNextUpdate} = renderHook(() =>
+      useMemoryCheck(localModel),
+    );
+    try {
+      await waitForNextUpdate();
+    } catch {
+      // Ignoring timeout
+    } finally {
+      unread.mockRestore();
+    }
+
+    expect(result.current.fitStatus).toBe('check');
+    expect(result.current.shortMemoryWarning).toBe(l10n.en.memory.mayNotFit);
+    expect(result.current.memoryWarning).toBe('');
   });
 
   it('counts the paired draft', async () => {
@@ -239,7 +270,7 @@ describe('useMemoryCheck', () => {
       // Ignoring timeout
     }
 
-    expect(withDraft.current.fitStatus).toBe('tight');
+    expect(withDraft.current.fitStatus).toBe('check');
     expect(withDraft.current.memoryWarning).toContain('3.6');
   });
 
@@ -285,7 +316,7 @@ describe('useMemoryCheck', () => {
       // Ignoring timeout
     }
 
-    expect(result.current.fitStatus).toBe('tight');
+    expect(result.current.fitStatus).toBe('check');
   });
 
   it('counts the loaded TTS engine and re-checks when it is released', async () => {
@@ -302,7 +333,7 @@ describe('useMemoryCheck', () => {
     } catch {
       // Ignoring timeout
     }
-    expect(result.current.fitStatus).toBe('tight');
+    expect(result.current.fitStatus).toBe('check');
 
     await ttsRuntime.release();
     rerender();
@@ -424,7 +455,7 @@ describe('useMemoryCheck', () => {
       } catch {
         // Ignoring timeout
       }
-      expect(result.current.fitStatus).toBe('tight');
+      expect(result.current.fitStatus).toBe('check');
     });
 
     it('counts the budget in the load check', async () => {

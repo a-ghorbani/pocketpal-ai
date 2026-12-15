@@ -111,7 +111,7 @@ const asrMemoryStatusOracle = (
   if (neededBytes <= memoryBudgetOracle(memory)) {
     return 'fits';
   }
-  return neededBytes <= memory.totalBytes ? 'tight' : 'wont_fit';
+  return neededBytes <= memory.totalBytes ? 'check' : 'wont_fit';
 };
 
 const dictationOracle = async (
@@ -125,7 +125,7 @@ const dictationOracle = async (
   const accepted =
     acceptedCaptureBytes !== null && neededBytes <= acceptedCaptureBytes;
   return {
-    status: status === 'tight' && accepted ? 'fits' : status,
+    status: status === 'check' && accepted ? 'fits' : status,
     neededBytes,
   };
 };

@@ -155,9 +155,9 @@ describe('runVoiceCommand', () => {
   });
 
   it.each([
-    ['android', 'memory::tight', 'tight'],
+    ['android', 'memory::tight', 'check'],
     ['android', 'memory::wont-fit', 'wont_fit'],
-    ['ios', 'memory::tight', 'tight'],
+    ['ios', 'memory::tight', 'check'],
     ['ios', 'memory::wont-fit', 'wont_fit'],
   ] as const)(
     'on %s, %s sizes the chat model for that band',
@@ -186,7 +186,7 @@ describe('runVoiceCommand', () => {
       await runVoiceCommand(cmd);
 
       const fit = await voiceEntryFit('system');
-      expect(fit.status).toBe(cmd === 'memory::tight' ? 'tight' : 'wont_fit');
+      expect(fit.status).toBe(cmd === 'memory::tight' ? 'check' : 'wont_fit');
       expect(fit.breakdown.rows.map(r => r.kind)).toEqual(['chat', 'stt']);
     },
   );
@@ -303,9 +303,9 @@ describe('runVoiceCommand', () => {
     });
 
     it.each([
-      ['ios', 'memory::tight', 'tight'],
+      ['ios', 'memory::tight', 'check'],
       ['ios', 'memory::wont-fit', 'wont_fit'],
-      ['android', 'memory::tight', 'tight'],
+      ['android', 'memory::tight', 'check'],
       ['android', 'memory::wont-fit', 'wont_fit'],
     ] as const)(
       'on %s with Kokoro left loaded and a Kitten voice, %s lands %s for voice entry',

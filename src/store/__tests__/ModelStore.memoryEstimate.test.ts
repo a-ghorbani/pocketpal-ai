@@ -811,7 +811,7 @@ describe('load check for a looped model on a Galaxy S23', () => {
 
   it.each([
     [2048, 'fits'],
-    [4096, 'tight'],
+    [4096, 'check'],
   ])('classes the n_ctx %i load as %s', async (n_ctx, status) => {
     const model = await downloadedModel('Nanbeige4.3-3B-Q4_K_M');
     const need = getModelMemoryRequirement(

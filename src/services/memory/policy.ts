@@ -22,7 +22,7 @@ export const zone = (
   }
   return acceptedNeedBytes != null && needBytes <= acceptedNeedBytes
     ? 'fits'
-    : 'tight';
+    : 'check';
 };
 
 /** Dictation and voice entry, on their own shares until they probe. */
@@ -37,7 +37,7 @@ export const classify = (
   if (totalBytes > 0 && needBytes <= totalBytes) {
     return acceptedNeedBytes != null && needBytes <= acceptedNeedBytes
       ? 'fits'
-      : 'tight';
+      : 'check';
   }
   return 'wont_fit';
 };

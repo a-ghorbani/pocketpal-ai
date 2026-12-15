@@ -248,8 +248,8 @@ describe('memory module', () => {
 
     it.each([
       [3 * GB, 'fits'],
-      [3 * GB + 1, 'tight'],
-      [8.8 * GB, 'tight'],
+      [3 * GB + 1, 'check'],
+      [8.8 * GB, 'check'],
       [8.8 * GB + 1, 'wont_fit'],
     ])('need %d against a 3 GB capacity on 8 GB → %s', (bytes, status) => {
       setOS('android');
@@ -258,7 +258,7 @@ describe('memory module', () => {
         kind: 'checked',
         status,
         needBytes: bytes,
-        fitBytes: 3 * GB,
+        capacityBytes: 3 * GB,
         totalBytes: 8 * GB,
         rows: [{kind: 'chat', bytes}],
       });
@@ -278,7 +278,7 @@ describe('memory module', () => {
       fits(3.5 * GB);
       expect(check(set(), 'load', read(8 * GB))).toMatchObject({
         status: 'fits',
-        fitBytes: 3.5 * GB,
+        capacityBytes: 3.5 * GB,
       });
     });
 
@@ -289,42 +289,42 @@ describe('memory module', () => {
         probed(log, log?.length ? 'previous-build' : osBuildId());
         expect(check(set(), 'load', read(8 * GB))).toMatchObject({
           status: 'fits',
-          fitBytes: prior,
+          capacityBytes: prior,
         });
       }
       fits(prior + 1);
-      expect(statusOf(check(set(), 'load', read(8 * GB)))).toBe('tight');
+      expect(statusOf(check(set(), 'load', read(8 * GB)))).toBe('check');
     });
 
     it('ignores stored stops outside [0, total RAM]', () => {
       probed([-1, NaN, 9 * GB, '1' as unknown as number, 2 * GB]);
       fits(GB);
       expect(check(set(), 'load', read(8 * GB))).toMatchObject({
-        fitBytes: 2 * GB,
+        capacityBytes: 2 * GB,
       });
       probed([-1, 9 * GB]);
       expect(check(set(), 'load', read(8 * GB))).toMatchObject({
-        fitBytes: Math.floor(CAPACITY_PRIOR_SHARE * 8 * GB),
+        capacityBytes: Math.floor(CAPACITY_PRIOR_SHARE * 8 * GB),
       });
     });
 
     it('an unread total never refuses; with no stops nothing is known to fit', () => {
       fits(100 * GB);
       expect(check(set(), 'load', {state: 'pending'})).toMatchObject({
-        status: 'tight',
-        fitBytes: 3 * GB,
+        status: 'check',
+        capacityBytes: 3 * GB,
       });
       probed(undefined);
       fits(GB);
       expect(check(set(), 'load', {state: 'failed', error: 'x'})).toMatchObject(
-        {status: 'tight', fitBytes: null},
+        {status: 'check', capacityBytes: null},
       );
     });
 
     it('refuses only above 1.10 × total RAM; equality never refuses', () => {
       setOS('android');
       fits(8.8 * GB);
-      expect(statusOf(check(set(), 'load', read(8 * GB)))).toBe('tight');
+      expect(statusOf(check(set(), 'load', read(8 * GB)))).toBe('check');
       fits(8.8 * GB + 1);
       expect(statusOf(check(set(), 'load', read(8 * GB)))).toBe('wont_fit');
     });
@@ -334,13 +334,13 @@ describe('memory module', () => {
       fits(12 * GB);
       setOS('ios');
       expect(check({chat: big}, 'load', read(8 * GB))).toMatchObject({
-        status: 'tight',
+        status: 'check',
         needBytes: 12 * GB,
       });
       for (const use_mmap of ['true', 'smart', undefined]) {
         const chat = {...big, settings: {...big.settings!, use_mmap}};
         expect(statusOf(check({chat} as never, 'load', read(8 * GB)))).toBe(
-          'tight',
+          'check',
         );
       }
       const unmapped = {
@@ -392,7 +392,7 @@ describe('memory module', () => {
       await loadEngine('kokoro');
       expect(
         check(withAdded(residentNow(), set()), 'badge', read(8 * GB)),
-      ).toMatchObject({status: 'tight', needBytes: 3 * GB + KOKORO});
+      ).toMatchObject({status: 'check', needBytes: 3 * GB + KOKORO});
     });
 
     it('returns unavailable when the estimator throws', () => {
@@ -430,11 +430,11 @@ describe('memory module', () => {
       const line = 8 * GB * 0.45;
       expect(check(resident(line), 'speech', read(8 * GB))).toMatchObject({
         status: 'fits',
-        fitBytes: line,
+        capacityBytes: line,
         totalBytes: 8 * GB,
       });
       expect(statusOf(check(resident(line + 1), 'speech', read(8 * GB)))).toBe(
-        'tight',
+        'check',
       );
       expect(
         statusOf(check(resident(8 * GB + 1), 'speech', read(8 * GB))),
@@ -445,7 +445,7 @@ describe('memory module', () => {
       setOS('android');
       expect(
         check(resident(20 * GB), 'speech', {state: 'failed', error: 'x'}),
-      ).toMatchObject({status: 'fits', fitBytes: null, totalBytes: 0});
+      ).toMatchObject({status: 'fits', capacityBytes: null, totalBytes: null});
     });
 
     it('iOS: 0.8 of the free memory before any load; total unread is unbounded', () => {
@@ -454,14 +454,14 @@ describe('memory module', () => {
       const line = 4 * GB * 0.8;
       expect(check(resident(line), 'speech', read(6 * GB))).toMatchObject({
         status: 'fits',
-        fitBytes: line,
+        capacityBytes: line,
       });
       expect(statusOf(check(resident(line + 1), 'speech', read(6 * GB)))).toBe(
-        'tight',
+        'check',
       );
       expect(
         check(resident(1e15), 'speech', {state: 'failed', error: 'x'}),
-      ).toMatchObject({status: 'tight', totalBytes: Infinity});
+      ).toMatchObject({status: 'check', totalBytes: null});
     });
 
     it.each([undefined, 0])(
@@ -471,7 +471,7 @@ describe('memory module', () => {
         calibrate(ceiling);
         expect(check(resident(20 * GB), 'speech', read(6 * GB))).toMatchObject({
           status: 'fits',
-          fitBytes: null,
+          capacityBytes: null,
         });
       },
     );
@@ -489,7 +489,7 @@ describe('memory module', () => {
             acceptedNeedBytes: tight,
           }),
         ),
-      ).toBe('tight');
+      ).toBe('check');
       expect(
         statusOf(
           check(resident(9 * GB), 'speech', total, {
@@ -501,7 +501,7 @@ describe('memory module', () => {
         statusOf(
           check(resident(tight), 'speech', total, {acceptedNeedBytes: null}),
         ),
-      ).toBe('tight');
+      ).toBe('check');
     });
   });
 
@@ -511,7 +511,7 @@ describe('memory module', () => {
         .spyOn(estimator, 'getModelMemoryRequirement')
         .mockReturnValue(4 * GB);
       const result = await checkNow({chat: proposeChat(model())}, 'badge');
-      expect(result).toMatchObject({status: 'tight', totalBytes: 8 * GB});
+      expect(result).toMatchObject({status: 'check', totalBytes: 8 * GB});
       expect(DeviceInfo.getTotalMemory).toHaveBeenCalled();
     });
 
@@ -529,7 +529,10 @@ describe('memory module', () => {
         const result = checkNow({chat: proposeChat(model())}, 'load');
         probed([4 * GB]);
         hydrate();
-        expect(await result).toMatchObject({status: 'fits', fitBytes: 4 * GB});
+        expect(await result).toMatchObject({
+          status: 'fits',
+          capacityBytes: 4 * GB,
+        });
       } finally {
         memoryStore.hydrated = hydrated;
       }

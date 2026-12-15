@@ -169,23 +169,23 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
       // Semantic fit-zone tints. Warm hues read as a memory warning; the brand
       // tokens skew neutral and don't carry that meaning.
       const fitsTint = '#5C8E73';
-      const tightTint = '#E08A5F';
+      const mayNotFitTint = '#E08A5F';
       const wontTint = theme.colors.error;
       const chipTint =
         chosenFit === 'fits'
           ? fitsTint
-          : chosenFit === 'tight'
-            ? tightTint
+          : chosenFit === 'check'
+            ? mayNotFitTint
             : wontTint;
       const chipLabel =
         chosenFit === 'fits'
           ? l10n.chat.increaseContextFitsChip
-          : chosenFit === 'tight'
-            ? l10n.chat.increaseContextTightChip
+          : chosenFit === 'check'
+            ? l10n.chat.increaseContextMayNotFitChip
             : l10n.chat.increaseContextWontFitChip;
 
       let statusText: string;
-      if (chosenFit === 'tight' && deviceLimitIdx >= 0) {
+      if (chosenFit === 'check' && deviceLimitIdx >= 0) {
         statusText = t(l10n.chat.increaseContextTightStatus, {
           tokens: kLabel(ladder[deviceLimitIdx]),
         });
@@ -319,8 +319,8 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
                 <View
                   style={[
                     styles.statusLine,
-                    chosenFit === 'tight' && {
-                      backgroundColor: tightTint + '14',
+                    chosenFit === 'check' && {
+                      backgroundColor: mayNotFitTint + '14',
                     },
                     chosenFit === 'wont_fit' && {
                       backgroundColor: wontTint + '14',

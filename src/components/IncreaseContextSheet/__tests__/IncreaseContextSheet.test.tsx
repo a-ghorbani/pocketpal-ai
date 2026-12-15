@@ -250,7 +250,7 @@ describe('IncreaseContextSheet', () => {
 
       await act(() => ttsRuntime.acquire(kokoro, async () => undefined));
       expect(
-        await findByText(l10n.en.chat.increaseContextTightChip),
+        await findByText(l10n.en.chat.increaseContextMayNotFitChip),
       ).toBeTruthy();
 
       await act(() => ttsRuntime.release());
@@ -289,7 +289,7 @@ describe('IncreaseContextSheet', () => {
       fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 1);
 
       expect(
-        await findByText(l10n.en.chat.increaseContextTightChip),
+        await findByText(l10n.en.chat.increaseContextMayNotFitChip),
       ).toBeTruthy();
       expect(getByText(/3 GB RAM/)).toBeTruthy();
     });
@@ -316,7 +316,7 @@ describe('IncreaseContextSheet', () => {
       );
       const {getByText, findByText, getByTestId} = renderSheet();
       fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 11);
-      expect(getByText(l10n.en.chat.increaseContextTightChip)).toBeTruthy();
+      expect(getByText(l10n.en.chat.increaseContextMayNotFitChip)).toBeTruthy();
 
       await act(async () => resolveTotal(2e9));
       expect(

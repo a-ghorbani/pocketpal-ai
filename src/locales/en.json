@@ -287,9 +287,9 @@
   "memory": {
     "shortWarning": "Memory Warning",
     "multimodalWarning": "This device may not have sufficient resources for multimodal models.",
-    "memoryTight": "Memory tight",
+    "mayNotFit": "May not fit",
     "lowMemory": "Low memory",
-    "memoryDetailMessage": "This model needs ~{{needed}} but only ~{{available}} is estimated as usable. Estimates improve as you use the app.",
+    "memoryUsableMessage": "This model needs ~{{needed}} but only ~{{available}} is estimated as usable.",
     "estimatedMemory": "Estimated memory: ~{{size}}",
     "alerts": {
       "memoryWarningTitle": "Memory Warning",
@@ -1359,7 +1359,7 @@
     "increaseContextTokensUnit": "tokens",
     "increaseContextWordsRam": "~{{words}} words · ≈{{ram}} RAM",
     "increaseContextFitsChip": "Fits",
-    "increaseContextTightChip": "Tight",
+    "increaseContextMayNotFitChip": "May not fit",
     "increaseContextWontFitChip": "Won't fit",
     "increaseContextFitsStatus": "Comfortable for this device.",
     "increaseContextFitsUnconstrainedStatus": "Plenty of RAM — limited only by the model.",

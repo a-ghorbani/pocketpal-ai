@@ -2473,7 +2473,7 @@ class ModelStore {
         await this.alertRefusal();
         throw new Error('Model loading cancelled by user');
       }
-      const probeSet = memory?.status === 'tight' ? memory.set : undefined;
+      const probeSet = memory?.status === 'check' ? memory.set : undefined;
       const multimodalIssue = isMultimodalInit && !(await isHighEndDevice());
       if (multimodalIssue && !probeSet && !(await this.confirmMultimodal())) {
         throw new Error('Model loading cancelled by user');
