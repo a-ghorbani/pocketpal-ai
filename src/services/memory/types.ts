@@ -1,10 +1,11 @@
 import type {MemoryEstimateSettings} from '../../utils/memoryEstimator';
 import type {Model} from '../../utils/types';
+import type {AsrTier} from '../asr/types';
 import type {EngineId} from '../tts/types';
 
 export type MemoryFitStatus = 'fits' | 'tight' | 'wont_fit';
 
-export type MemoryOperation = 'load' | 'badge' | 'context';
+export type MemoryOperation = 'load' | 'badge' | 'context' | 'speech';
 
 export type ChatProposal = {
   kind: 'chat';
@@ -20,11 +21,12 @@ export type ChatComponent = ChatProposal | ResidentChat;
 
 export interface MemorySet {
   chat?: ChatComponent;
+  stt?: AsrTier;
   tts?: EngineId;
 }
 
 export interface NeedRow {
-  kind: 'chat' | 'tts';
+  kind: 'chat' | 'stt' | 'tts';
   bytes: number;
 }
 
@@ -38,7 +40,8 @@ export type MemoryCheck =
       kind: 'checked';
       status: MemoryFitStatus;
       needBytes: number;
-      fitBytes: number;
+      /** null: no fit line is known, so the set fits. */
+      fitBytes: number | null;
       totalBytes: number;
       rows: NeedRow[];
     }
