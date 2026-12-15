@@ -144,6 +144,7 @@ describe('load memory check', () => {
     sheetAnswers = undefined;
     cancelOpen();
     await modelStore.releaseContext().catch(() => undefined);
+    (modelStore as any).setLoadIntent(null);
     jest.restoreAllMocks();
     (capacity as jest.Mock).mockImplementation(
       jest.requireActual('../../services/memory/budget').capacity,
@@ -418,6 +419,41 @@ describe('load memory check', () => {
       activeModelId: undefined,
     });
     expect(memoryStore.probeLog?.stops).toEqual([3 * GB]);
+  });
+
+  it('keeps a stop out of the log when the context was released before the load, as the increase-context sheet does', async () => {
+    requirement.mockReturnValue(GB);
+    await load(local());
+    await modelStore.releaseContext();
+    requirement.mockReturnValue(3 * GB + 1);
+    stopOnPressure(2 * GB);
+    answerSheet('cancel');
+
+    await expect(load(local())).rejects.toThrow(
+      'Model loading cancelled by user',
+    );
+
+    expect(probeMemory).toHaveBeenCalledTimes(1);
+    expect(memoryStore.probeLog?.stops).toEqual([3 * GB]);
+  });
+
+  it('records a stop again once a later load intent follows the release', async () => {
+    requirement.mockReturnValue(GB);
+    await load(local());
+    await modelStore.releaseContext();
+    requirement.mockReturnValue(3 * GB + 1);
+    stopOnPressure(2 * GB);
+    answerSheet('cancel');
+    await expect(load(local())).rejects.toThrow(
+      'Model loading cancelled by user',
+    );
+    stopOnPressure(2.5 * GB);
+
+    await expect(load(local())).rejects.toThrow(
+      'Model loading cancelled by user',
+    );
+
+    expect(memoryStore.probeLog?.stops).toEqual([3 * GB, 2.5 * GB]);
   });
 
   it('releases a model loaded between the answer and the load', async () => {

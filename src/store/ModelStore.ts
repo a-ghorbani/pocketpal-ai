@@ -329,6 +329,10 @@ class ModelStore {
   // Last requested model ID - enables "last one wins" during rapid switching
   private pendingModelId: string | null = null;
 
+  // A context released since the last load intent: a probe in the load that
+  // follows measures memory the allocator may still hold.
+  private releasedSinceIntent = false;
+
   // Recovered local-model paths awaiting persistence. resolveLocalModelPath
   // collects (model -> re-anchored path) here instead of writing each one in
   // its own runInAction; a container change invalidates every local path at
@@ -358,11 +362,15 @@ class ModelStore {
   constructor() {
     makeAutoObservable<
       ModelStore,
-      'postCompletionProbeFor' | 'generationSlot' | 'isReleasingContext'
+      | 'postCompletionProbeFor'
+      | 'generationSlot'
+      | 'isReleasingContext'
+      | 'releasedSinceIntent'
     >(this, {
       postCompletionProbeFor: false,
       generationSlot: false,
       isReleasingContext: false,
+      releasedSinceIntent: false,
       isGenerationBusy: false,
       activeModel: computed,
       activeModelCaps: computed({equals: comparer.structural}),
@@ -2341,6 +2349,7 @@ class ModelStore {
   private setLoadIntent = (modelId: string | null) => {
     cancelOpen();
     this.pendingModelId = modelId;
+    this.releasedSinceIntent = false;
   };
 
   private releaseForLoad = async () => {
@@ -2448,6 +2457,7 @@ class ModelStore {
       return null;
     }
 
+    const releasedBefore = this.releasedSinceIntent;
     this.setLoadIntent(model.id);
 
     runInAction(() => {
@@ -2517,7 +2527,7 @@ class ModelStore {
           if (this.isLoaded(model)) {
             return {kind: 'done', context: this.context ?? null};
           }
-          const released = this.context !== undefined;
+          const released = releasedBefore || this.context !== undefined;
           if (!probeSet) {
             await this.releaseForLoad();
             return {kind: 'done', context: await initialize()};
@@ -2847,6 +2857,9 @@ class ModelStore {
   /** Acquires mutex before releasing context. */
   releaseContext = async (clearActiveModel: boolean = false) => {
     const operationPromise = this.contextOperationMutex.then(async () => {
+      if (this.context !== undefined) {
+        this.releasedSinceIntent = true;
+      }
       return this._releaseContextInternal(clearActiveModel);
     });
 
