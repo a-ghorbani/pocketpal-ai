@@ -42,7 +42,7 @@ export const confirm = async (
   let target: number;
   try {
     residentBytes = need(resident).needBytes;
-    target = need(set).needBytes - residentBytes;
+    target = Math.ceil(need(set).needBytes - residentBytes);
   } catch (error) {
     console.warn('[memory] probe target failed:', error);
     return unmeasured;

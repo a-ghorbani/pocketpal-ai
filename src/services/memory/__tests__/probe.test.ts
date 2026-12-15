@@ -68,6 +68,16 @@ describe('confirm', () => {
     );
   });
 
+  it('probes a whole number of bytes, at least the need', async () => {
+    jest
+      .spyOn(estimator, 'getModelMemoryRequirement')
+      .mockReturnValue(3675452793.6);
+
+    await confirm(proposal(), {afterRelease: false});
+
+    expect(probeMemory.mock.calls[0][0]).toBe(3675452794);
+  });
+
   it('stops Android probes at 0.12 of total RAM available', async () => {
     await confirm(proposal(), {afterRelease: false});
 
