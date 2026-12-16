@@ -27,7 +27,11 @@ static const int kMemoryLevelStop = 15;
 static const uint64_t kProcAvailableStopBytes = 300ull << 20;
 
 static std::atomic<bool> gProbing{false};
-static std::atomic<bool> gProbeCancelled{false};
+// Each trip to the background bumps gCancels; a probe stops once it changes.
+// A return to the foreground only clears gInBackground, so it can never undo
+// a cancel a probe has yet to see.
+static std::atomic<bool> gInBackground{false};
+static std::atomic<uint64_t> gCancels{0};
 
 static int readMemoryLevel(void)
 {
@@ -56,7 +60,7 @@ static bool belowProcAvailableStop(uint64_t available)
   return available != 0 && available < kProcAvailableStopBytes;
 }
 
-static NSDictionary *runMemoryProbe(uint64_t target)
+static NSDictionary *runMemoryProbe(uint64_t target, uint64_t cancels)
 {
   CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
   const int levelStart = readMemoryLevel();
@@ -71,7 +75,7 @@ static NSDictionary *runMemoryProbe(uint64_t target)
     stop = @"unavailable";
   } else if (levelStart < kMemoryLevelStop || belowProcAvailableStop(availableStart)) {
     stop = @"pressure";
-  } else if (gProbeCancelled.load()) {
+  } else if (gInBackground.load() || gCancels.load() != cancels) {
     stop = @"cancelled";
   } else {
     const uint64_t limit = std::min<uint64_t>(target, [NSProcessInfo processInfo].physicalMemory);
@@ -86,7 +90,7 @@ static NSDictionary *runMemoryProbe(uint64_t target)
       }
       chunks.emplace_back(p, size);
       fillIncompressible(p, size, x);
-      if (gProbeCancelled.load()) {
+      if (gCancels.load() != cancels) {
         stop = @"cancelled";
         break;
       }
@@ -134,11 +138,14 @@ RCT_EXPORT_MODULE(HardwareInfo)
       [center addObserverForName:UIApplicationDidEnterBackgroundNotification
                           object:nil
                            queue:nil
-                      usingBlock:^(NSNotification *note) { gProbeCancelled.store(true); }];
+                      usingBlock:^(NSNotification *note) {
+                        gInBackground.store(true);
+                        gCancels.fetch_add(1);
+                      }];
       [center addObserverForName:UIApplicationWillEnterForegroundNotification
                           object:nil
                            queue:nil
-                      usingBlock:^(NSNotification *note) { gProbeCancelled.store(false); }];
+                      usingBlock:^(NSNotification *note) { gInBackground.store(false); }];
     });
   }
   return self;
@@ -279,8 +286,9 @@ RCT_EXPORT_METHOD(probeMemory:(double)targetBytes
         "ai.pocketpal.memory-probe",
         dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
   });
+  const uint64_t cancels = gCancels.load();
   dispatch_async(worker, ^{
-    NSDictionary *result = runMemoryProbe((uint64_t)targetBytes);
+    NSDictionary *result = runMemoryProbe((uint64_t)targetBytes, cancels);
     gProbing.store(false);
     resolve(result);
   });

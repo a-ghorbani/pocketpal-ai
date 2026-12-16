@@ -32,17 +32,17 @@ class HardwareInfoModule(reactContext: ReactApplicationContext) :
   // needed.
   private external fun nativePurgeAll(): Boolean
   private external fun nativeProbeMemory(targetBytes: Long, availableFloorShare: Double): LongArray
-  private external fun nativeSetProbeCancelled(cancelled: Boolean)
+  private external fun nativeSetInBackground(background: Boolean)
 
   private val probeWorker = Executors.newSingleThreadExecutor()
   private val probing = AtomicBoolean(false)
   private val lifecycleListener = object : LifecycleEventListener {
     override fun onHostResume() {
-      runCatching { nativeSetProbeCancelled(false) }
+      runCatching { nativeSetInBackground(false) }
     }
 
     override fun onHostPause() {
-      runCatching { nativeSetProbeCancelled(true) }
+      runCatching { nativeSetInBackground(true) }
     }
 
     override fun onHostDestroy() {}

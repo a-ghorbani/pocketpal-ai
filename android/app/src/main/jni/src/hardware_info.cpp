@@ -84,7 +84,10 @@ enum ProbeStop : jlong {
     kCancelled = 4,
 };
 
-std::atomic<bool> gProbeCancelled{false};
+// Each pause bumps gPauses; a probe stops once it changes. A resume only
+// clears gInBackground, so it can never undo a pause a probe has yet to see.
+std::atomic<bool> gInBackground{false};
+std::atomic<uint64_t> gPauses{0};
 
 long readKb(const char* path, const char* key) {
     FILE* f = fopen(path, "r");
@@ -129,9 +132,10 @@ const char* stopName(jlong stop) {
 }  // namespace
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_pocketpal_HardwareInfoModule_nativeSetProbeCancelled(JNIEnv* /* env */, jobject /* this */,
-                                                              jboolean cancelled) {
-    gProbeCancelled.store(cancelled == JNI_TRUE);
+Java_com_pocketpal_HardwareInfoModule_nativeSetInBackground(JNIEnv* /* env */, jobject /* this */,
+                                                            jboolean background) {
+    gInBackground.store(background == JNI_TRUE);
+    if (background == JNI_TRUE) gPauses.fetch_add(1);
 }
 
 // Returns {reachedBytes, stop}.
@@ -139,6 +143,7 @@ extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_pocketpal_HardwareInfoModule_nativeProbeMemory(JNIEnv* env, jobject /* this */,
                                                         jlong targetBytes,
                                                         jdouble availableFloorShare) {
+    const uint64_t pauses = gPauses.load();
     const auto t0 = std::chrono::steady_clock::now();
     const long swapStart = ownSwapKb();
     const long availStart = memAvailableKb();
@@ -154,7 +159,7 @@ Java_com_pocketpal_HardwareInfoModule_nativeProbeMemory(JNIEnv* env, jobject /* 
         stop = kUnavailable;
     } else if (availStart < floorKb) {
         stop = kPressure;
-    } else if (gProbeCancelled.load()) {
+    } else if (gInBackground.load() || gPauses.load() != pauses) {
         stop = kCancelled;
     } else {
         const int64_t limit = std::min<int64_t>(targetBytes, static_cast<int64_t>(totalKb) * 1024);
@@ -169,7 +174,7 @@ Java_com_pocketpal_HardwareInfoModule_nativeProbeMemory(JNIEnv* env, jobject /* 
             }
             chunks.emplace_back(p, size);
             fillIncompressible(p, size, x);
-            if (gProbeCancelled.load()) {
+            if (gPauses.load() != pauses) {
                 stop = kCancelled;
                 break;
             }
