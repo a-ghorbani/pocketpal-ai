@@ -1,9 +1,6 @@
 import React from 'react';
 import {BackHandler, StyleSheet} from 'react-native';
-import {
-  useSafeAreaFrame,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {act, fireEvent, render} from '../../../../jest/test-utils';
 import {l10n, t} from '../../../locales';
@@ -20,9 +17,13 @@ jest.mock('../../Sheet', () => {
     title,
     onClose,
     snapPoints,
+    displayFullHeight,
   }: any) =>
     isVisible ? (
-      <View testID="sheet" snapPoints={snapPoints}>
+      <View
+        testID="sheet"
+        snapPoints={snapPoints}
+        displayFullHeight={displayFullHeight}>
         <Text>{title}</Text>
         <TouchableOpacity testID="sheet-dismiss" onPress={onClose} />
         {children}
@@ -203,21 +204,12 @@ describe('MemorySheetHost', () => {
     }
   });
 
-  it.each([
-    ['portrait', {width: 390, height: 844}, '50%'],
-    ['landscape', {width: 844, height: 390}, '100%'],
-  ])(
-    'opens to a fixed height in %s, not to the measured scroll content',
-    (_orientation, frame, height) => {
-      (useSafeAreaFrame as jest.Mock).mockReturnValue({x: 0, y: 0, ...frame});
-      const {getByTestId} = render(<MemorySheetHost />);
-      ask({
-        reachedBytes: 3.6 * GB,
-        neededBytes: 6.8 * GB,
-        fittingContext: 2048,
-      });
+  it('opens at full height, sized like the sheets that rotate in place', () => {
+    const {getByTestId} = render(<MemorySheetHost />);
+    ask({reachedBytes: 3.6 * GB, neededBytes: 6.8 * GB, fittingContext: 2048});
 
-      expect(getByTestId('sheet').props.snapPoints).toEqual([height]);
-    },
-  );
+    const sheet = getByTestId('sheet').props;
+    expect(sheet.displayFullHeight).toBe(true);
+    expect(sheet.snapPoints).toBeUndefined();
+  });
 });

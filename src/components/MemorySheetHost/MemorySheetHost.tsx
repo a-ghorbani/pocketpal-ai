@@ -1,6 +1,5 @@
-import React, {useContext, useEffect, useMemo} from 'react';
+import React, {useContext, useEffect} from 'react';
 import {BackHandler} from 'react-native';
-import {useSafeAreaFrame} from 'react-native-safe-area-context';
 
 import {observer} from 'mobx-react';
 import {Button, Text} from 'react-native-paper';
@@ -27,11 +26,6 @@ export const MemorySheetHost: React.FC = observer(() => {
       : null;
   const fittingContext = figures ? prompt?.fittingContext : null;
   const open = prompt !== null;
-  const {width, height} = useSafeAreaFrame();
-  const snapPoints = useMemo(
-    () => [width > height ? '100%' : '50%'],
-    [width, height],
-  );
 
   useEffect(() => {
     if (!open) {
@@ -52,7 +46,7 @@ export const MemorySheetHost: React.FC = observer(() => {
       isVisible={open}
       onClose={() => answer('cancel')}
       title={strings.title}
-      snapPoints={snapPoints}>
+      displayFullHeight>
       <Sheet.ScrollView
         contentContainerStyle={styles.content}
         testID="memory-tight-sheet">
