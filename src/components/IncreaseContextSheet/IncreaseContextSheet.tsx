@@ -341,7 +341,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
                 </Pressable>
                 {advancedOpen ? (
                   <Text variant="bodySmall" style={styles.advancedBody}>
-                    {t(l10n.chat.increaseContextAdvancedBody, {
+                    {t(l10n.chat.increaseContextSizes, {
                       from: currentNCtx.toLocaleString(),
                       to: chosen.toLocaleString(),
                       max: modelMaxCtx.toLocaleString(),

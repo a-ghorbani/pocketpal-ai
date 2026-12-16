@@ -254,6 +254,19 @@ describe('IncreaseContextSheet', () => {
     });
   });
 
+  it('explains the sizes under Advanced without a device-limit claim', () => {
+    const {getByTestId, getByText, queryByText} = renderSheet();
+
+    fireEvent.press(getByTestId('increase-context-advanced-toggle'));
+
+    expect(
+      getByText(
+        `Context size for this chat: ${(4096).toLocaleString()} → ${(6144).toLocaleString()} tokens (model max ${(32768).toLocaleString()}).`,
+      ),
+    ).toBeTruthy();
+    expect(queryByText(/device limit/)).toBeNull();
+  });
+
   describe('three-zone fit', () => {
     it("disables confirm on a won't-fit stop while the sheet stays open", async () => {
       // Ceiling fits the smaller stops (default pick is enabled), total is low

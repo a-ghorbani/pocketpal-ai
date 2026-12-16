@@ -1373,7 +1373,7 @@
     "increaseContextModelMax": "{{tokens}} · model max",
     "increaseContextHedge": "Reloading takes a few seconds. Nothing in your chat is lost.",
     "increaseContextAdvanced": "Advanced",
-    "increaseContextAdvancedBody": "Context size for this chat: {{from}} → {{to}} tokens (model max {{max}}). The device limit is an estimate and rises as larger contexts load successfully.",
+    "increaseContextSizes": "Context size for this chat: {{from}} → {{to}} tokens (model max {{max}}).",
     "increaseContextSliderA11yLabel": "Context size",
     "increaseContextSliderA11yValue": "{{tokens}} tokens",
     "increaseContextConfirmSize": "Set to {{size}}",
