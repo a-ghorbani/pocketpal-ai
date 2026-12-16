@@ -27,9 +27,9 @@ static const int kMemoryLevelStop = 15;
 static const uint64_t kProcAvailableStopBytes = 300ull << 20;
 
 static std::atomic<bool> gProbing{false};
-// Each trip to the background bumps gCancels; a probe stops once it changes.
-// A return to the foreground only clears gInBackground, so it can never undo
-// a cancel a probe has yet to see.
+// Each trip to the background, and the end of a probe's background time,
+// bumps gCancels; a probe stops once it changes. A return to the foreground
+// only clears gInBackground, so it can never undo a cancel a probe has yet to see.
 static std::atomic<bool> gInBackground{false};
 static std::atomic<uint64_t> gCancels{0};
 
@@ -287,10 +287,27 @@ RCT_EXPORT_METHOD(probeMemory:(double)targetBytes
         dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
   });
   const uint64_t cancels = gCancels.load();
-  dispatch_async(worker, ^{
-    NSDictionary *result = runMemoryProbe((uint64_t)targetBytes, cancels);
-    gProbing.store(false);
-    resolve(result);
+  // Background time lets a probe that the app's suspension would freeze see
+  // its cancel and unmap; both ends of the task run on the main thread.
+  __block UIBackgroundTaskIdentifier task = UIBackgroundTaskInvalid;
+  void (^endTask)(void) = ^{
+    if (task != UIBackgroundTaskInvalid) {
+      [[UIApplication sharedApplication] endBackgroundTask:task];
+      task = UIBackgroundTaskInvalid;
+    }
+  };
+  dispatch_async(dispatch_get_main_queue(), ^{
+    task = [[UIApplication sharedApplication] beginBackgroundTaskWithName:@"memory-probe"
+                                                        expirationHandler:^{
+                                                          gCancels.fetch_add(1);
+                                                          endTask();
+                                                        }];
+    dispatch_async(worker, ^{
+      NSDictionary *result = runMemoryProbe((uint64_t)targetBytes, cancels);
+      gProbing.store(false);
+      resolve(result);
+      dispatch_async(dispatch_get_main_queue(), endTask);
+    });
   });
 }
 
