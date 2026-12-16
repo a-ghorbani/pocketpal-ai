@@ -11,7 +11,11 @@ import {ASR_TIERS} from '../../asr/constants';
 import {TTS_ENGINE_RUNTIME_BYTES} from '../../tts/constants';
 import {ttsRuntime} from '../../tts/runtime';
 import type {Engine, EngineId} from '../../tts/types';
-import {CAPACITY_PRIOR_SHARE, readTotalMemory} from '../budget';
+import {
+  CAPACITY_PRIOR_SHARE,
+  readTotalMemory,
+  readTotalMemorySync,
+} from '../budget';
 import {check, checkNow} from '../check';
 import {need} from '../need';
 import {proposeChat, residentNow, withAdded, withTtsSwap} from '../residentSet';
@@ -545,6 +549,17 @@ describe('memory module', () => {
         new Error('read'),
       );
       expect(await readTotalMemory()).toEqual({state: 'read', bytes: 6 * GB});
+    });
+
+    it('reads total RAM without waiting, falling back to the last read', () => {
+      (DeviceInfo.getTotalMemorySync as jest.Mock).mockReturnValueOnce(7 * GB);
+      expect(readTotalMemorySync()).toEqual({state: 'read', bytes: 7 * GB});
+      (DeviceInfo.getTotalMemorySync as jest.Mock).mockImplementationOnce(
+        () => {
+          throw new Error('read');
+        },
+      );
+      expect(readTotalMemorySync()).toEqual({state: 'read', bytes: 7 * GB});
     });
 
     it('never rejects: a first total read that fails is reported', async () => {

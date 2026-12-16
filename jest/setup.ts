@@ -220,6 +220,9 @@ jest.mock('../src/services/memory', () => {
     get readTotalMemory() {
       return actual().readTotalMemory;
     },
+    get readTotalMemorySync() {
+      return actual().readTotalMemorySync;
+    },
     get pairedDraft() {
       return actual().pairedDraft;
     },

@@ -21,15 +21,28 @@ export const REFUSE_MARGIN = 1.1;
 
 let lastTotalBytes: number | undefined;
 
+const lastRead = (error: unknown): TotalRead =>
+  lastTotalBytes === undefined
+    ? {state: 'failed', error}
+    : {state: 'read', bytes: lastTotalBytes};
+
 /** Total RAM; an unreadable read falls back to the last one this process made. */
 export const readTotalMemory = async (): Promise<TotalRead> => {
   try {
     lastTotalBytes = await DeviceInfo.getTotalMemory();
     return {state: 'read', bytes: lastTotalBytes};
   } catch (error) {
-    return lastTotalBytes === undefined
-      ? {state: 'failed', error}
-      : {state: 'read', bytes: lastTotalBytes};
+    return lastRead(error);
+  }
+};
+
+/** `readTotalMemory` for a first render, which must not wait for it. */
+export const readTotalMemorySync = (): TotalRead => {
+  try {
+    lastTotalBytes = DeviceInfo.getTotalMemorySync();
+    return {state: 'read', bytes: lastTotalBytes};
+  } catch (error) {
+    return lastRead(error);
   }
 };
 

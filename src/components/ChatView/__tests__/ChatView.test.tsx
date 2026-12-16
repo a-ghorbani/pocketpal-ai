@@ -298,9 +298,7 @@ describe('chat', () => {
         (sig: string) => chatSessionStore.palLoadHintSeen.add(sig),
       );
       (chatSessionStore.resetActiveSession as jest.Mock).mockClear();
-      // The sheet's mount effect awaits getTotalMemory(); the central mock
-      // returns a number, so make it Promise-returning for the sheet path.
-      (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(12 * 1e9);
+      (DeviceInfo.getTotalMemorySync as jest.Mock).mockReturnValue(12 * 1e9);
       runInAction(() => {
         modelStore.activeModelId = 'heavy-model';
         modelStore.models = [
@@ -323,7 +321,7 @@ describe('chat', () => {
         modelStore.models = [];
       });
       (chatSessionStore.markPalLoadHintSeen as jest.Mock).mockReset();
-      (DeviceInfo.getTotalMemory as jest.Mock).mockReset();
+      (DeviceInfo.getTotalMemorySync as jest.Mock).mockReset();
     });
 
     it('opens the increase-context sheet when the hint action is tapped, reaching the no-fit state when nothing larger fits', () => {
@@ -1009,7 +1007,7 @@ describe('chat', () => {
       const options = {withNavigation: true, withBottomSheetProvider: true};
 
       beforeEach(() => {
-        (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8e9);
+        (DeviceInfo.getTotalMemorySync as jest.Mock).mockReturnValue(8e9);
         runInAction(() => {
           memoryStore.probeLog = {buildId: osBuildId(), stops: [5e9]};
           modelStore.activeModelId = 'target';

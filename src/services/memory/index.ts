@@ -5,7 +5,7 @@ export {confirm, largestFittingContext} from './probe';
 export type {Confirmed} from './probe';
 export {answer, askTight, cancelOpen, tightPrompt} from './prompt';
 export type {TightAnswer, TightPrompt} from './prompt';
-export {budgetFor, readTotalMemory} from './budget';
+export {budgetFor, readTotalMemory, readTotalMemorySync} from './budget';
 export {
   pairedDraft,
   proposeChat,

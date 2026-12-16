@@ -67,7 +67,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
       const styles = createStyles(theme);
       const [isReloading, setIsReloading] = useState(false);
 
-      const totalMemory = useTotalMemory(isVisible);
+      const totalMemory = useTotalMemory();
 
       // Cap the ladder at the model's trained context length (GGUF header),
       // falling back to the ladder top when the header is absent.

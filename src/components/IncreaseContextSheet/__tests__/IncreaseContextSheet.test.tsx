@@ -25,7 +25,7 @@ jest.mock('../../../store', () => ({
 }));
 
 jest.mock('react-native-device-info', () => ({
-  getTotalMemory: jest.fn().mockResolvedValue(12 * 1e9),
+  getTotalMemorySync: jest.fn(() => 12 * 1e9),
   getBuildIdSync: jest.fn(() => 'test-os-build'),
 }));
 
@@ -260,7 +260,7 @@ describe('IncreaseContextSheet', () => {
       // so the largest stop is won't-fit.
       probed(2e9);
       const DeviceInfo = require('react-native-device-info');
-      DeviceInfo.getTotalMemory.mockResolvedValueOnce(2.2e9);
+      DeviceInfo.getTotalMemorySync.mockReturnValueOnce(2.2e9);
       const onReloadResult = jest.fn();
       const {getByTestId} = renderSheet({onReloadResult});
       // Default pick (6144) fits → confirm enabled.
@@ -369,26 +369,6 @@ describe('IncreaseContextSheet', () => {
       expect(queryByTestId('increase-context-confirm')).toBeNull();
     });
 
-    it('refuses no stop until total memory is read', async () => {
-      // The top stop (5 GB) is above a 1.8 GB line, and above 1.10 × 2 GB.
-      probed(1.8e9);
-      const DeviceInfo = require('react-native-device-info');
-      let resolveTotal: (bytes: number) => void = () => {};
-      DeviceInfo.getTotalMemory.mockReturnValueOnce(
-        new Promise(resolve => {
-          resolveTotal = resolve;
-        }),
-      );
-      const {getByText, findByText, getByTestId} = renderSheet();
-      fireEvent(getByTestId('increase-context-slider'), 'onValueChange', 11);
-      expect(getByText(l10n.en.chat.increaseContextMayNotFitChip)).toBeTruthy();
-
-      await act(async () => resolveTotal(2e9));
-      expect(
-        await findByText(l10n.en.chat.increaseContextWontFitChip),
-      ).toBeTruthy();
-    });
-
     it("shows a stop whose check fails as won't fit, with no figure", async () => {
       memSpy.mockImplementation((_m, _p, params: any) => {
         if (params.n_ctx > 6144) {
@@ -414,7 +394,7 @@ describe('IncreaseContextSheet', () => {
     it('hides confirm and offers New chat when nothing fits', async () => {
       probed(1);
       const DeviceInfo = require('react-native-device-info');
-      DeviceInfo.getTotalMemory.mockResolvedValueOnce(1);
+      DeviceInfo.getTotalMemorySync.mockReturnValueOnce(1);
       const onNewChat = jest.fn();
       const {getByTestId, queryByTestId} = renderSheet({onNewChat});
       await waitFor(() =>

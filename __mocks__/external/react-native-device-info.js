@@ -7,6 +7,7 @@ export default {
   getSystemVersion: jest.fn(() => '14.5'),
   getFreeDiskStorage: jest.fn(() => deviceInfo.freeDiskStorage),
   getTotalMemory: jest.fn(() => deviceInfo.totalMemory),
+  getTotalMemorySync: jest.fn(() => deviceInfo.totalMemory),
   getUsedMemory: jest.fn(() => deviceInfo.usedMemory),
   getVersion: jest.fn(() => deviceInfo.version),
   getBuildNumber: jest.fn(() => deviceInfo.buildNumber),
