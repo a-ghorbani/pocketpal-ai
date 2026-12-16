@@ -1,4 +1,5 @@
 import {Alert} from 'react-native';
+import {when} from 'mobx';
 
 import {chatSessionStore, modelStore} from '../store';
 import {ROUTES} from './navigationConstants';
@@ -16,8 +17,15 @@ const loadPalDefaultModel = async (localPal: Pal) => {
   if (!palDefaultModel) {
     return;
   }
+  const loadingDefault = () =>
+    modelStore.isContextLoading &&
+    modelStore.loadingModel?.id === palDefaultModel.id;
   if (!modelStore.activeModel) {
-    await modelStore.selectModel(palDefaultModel);
+    if (loadingDefault()) {
+      await when(() => !loadingDefault());
+    } else {
+      await modelStore.selectModel(palDefaultModel);
+    }
   } else if (palDefaultModel.id !== modelStore.activeModelId) {
     Alert.alert(
       'Switch Model?',

@@ -453,8 +453,10 @@ export const ChatView = observer(
             m => m.id === activePal.defaultModel?.id,
           );
 
-          if (palDefaultModel) {
-            // Initialize the model context
+          const loading =
+            modelStore.isContextLoading &&
+            modelStore.loadingModel?.id === palDefaultModel?.id;
+          if (palDefaultModel && !loading) {
             modelStore.selectModel(palDefaultModel);
           }
         }

@@ -259,6 +259,30 @@ describe('chat', () => {
       );
     });
 
+    it('does not start a second load of the pal default already loading', () => {
+      runInAction(() => {
+        modelStore.isContextLoading = true;
+        modelStore.loadingModel = modelStore.models[0];
+      });
+      try {
+        render(
+          <ChatView
+            messages={[]}
+            onSendPress={jest.fn()}
+            user={user}
+            activePal={mockPal}
+          />,
+          {withNavigation: true, withBottomSheetProvider: true},
+        );
+        expect(modelStore.selectModel).not.toHaveBeenCalled();
+      } finally {
+        runInAction(() => {
+          modelStore.isContextLoading = false;
+          modelStore.loadingModel = undefined;
+        });
+      }
+    });
+
     it('does NOT call modelStore.selectModel when benchmarkActive=true', () => {
       runInAction(() => {
         modelStore.benchmarkActive = true;
