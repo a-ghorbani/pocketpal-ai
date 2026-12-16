@@ -19,6 +19,7 @@ import {HFSearchSheet} from '../pages/HFSearchSheet';
 import {ModelDetailsSheet} from '../pages/ModelDetailsSheet';
 import {Selectors} from '../helpers/selectors';
 import {readReplyText, readTimingText} from '../helpers/element-text';
+import {dismissPerformanceWarningIfPresent} from '../helpers/model-actions';
 import {
   QUICK_TEST_MODEL,
   TIMEOUTS,
@@ -29,34 +30,6 @@ import {SCREENSHOT_DIR, OUTPUT_DIR} from '../wdio.shared.conf';
 
 declare const driver: WebdriverIO.Browser;
 declare const browser: WebdriverIO.Browser;
-
-/**
- * Dismiss memory/performance warning alert if it appears.
- * The app shows this alert when loading models that may exceed device memory
- * or for multimodal models on low-end devices.
- * Taps "Continue" to proceed with loading anyway.
- */
-async function dismissPerformanceWarningIfPresent(): Promise<void> {
-  try {
-    // Wait briefly for the alert to potentially appear
-    await browser.pause(1500);
-
-    const continueButton = browser.$(Selectors.alert.continueButton);
-    const exists = await continueButton.isExisting();
-
-    if (exists) {
-      const isDisplayed = await continueButton.isDisplayed();
-      if (isDisplayed) {
-        console.log('Performance warning alert detected, tapping Continue...');
-        await continueButton.click();
-        // Wait for alert to dismiss
-        await browser.pause(500);
-      }
-    }
-  } catch {
-    // No alert appeared or error - just continue
-  }
-}
 
 /**
  * Get the model to test.

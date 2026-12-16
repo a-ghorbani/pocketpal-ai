@@ -3,7 +3,8 @@ import type {Model} from '../../utils/types';
 import type {AsrTier} from '../asr/types';
 import type {EngineId} from '../tts/types';
 
-export type MemoryFitStatus = 'fits' | 'tight' | 'wont_fit';
+/** `check`: past capacity, so a load probes before it decides. */
+export type MemoryFitStatus = 'fits' | 'check' | 'wont_fit';
 
 export type MemoryOperation = 'load' | 'badge' | 'context' | 'speech';
 
@@ -40,9 +41,10 @@ export type MemoryCheck =
       kind: 'checked';
       status: MemoryFitStatus;
       needBytes: number;
-      /** null: no fit line is known, so the set fits. */
-      fitBytes: number | null;
-      totalBytes: number;
+      /** null: no capacity is known (total RAM unread and no probe log). */
+      capacityBytes: number | null;
+      /** null: total RAM is unread. */
+      totalBytes: number | null;
       rows: NeedRow[];
     }
   | {kind: 'unavailable'; error: unknown};

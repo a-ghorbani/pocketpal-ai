@@ -15,6 +15,11 @@ export const CONTEXT_LADDER = [
   131072,
 ] as const;
 
+export const contextLabel = (tokens: number): string => {
+  const k = tokens / 1024;
+  return `${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}K`;
+};
+
 export interface BannerResolverInput {
   effectiveNCtx: number | undefined;
   isRemote: boolean;

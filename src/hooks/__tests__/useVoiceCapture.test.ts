@@ -169,7 +169,7 @@ describe('useVoiceCapture', () => {
     const need = 5e9;
 
     beforeEach(() => {
-      mockMemoryFit.mockResolvedValueOnce({status: 'tight', neededBytes: need});
+      mockMemoryFit.mockResolvedValueOnce({status: 'check', neededBytes: need});
     });
 
     async function openAlert() {
@@ -236,7 +236,7 @@ describe('useVoiceCapture', () => {
     it('asks again when the need grew past the one accepted', async () => {
       const {buttons} = await openAlert();
       mockMemoryFit.mockResolvedValueOnce({
-        status: 'tight',
+        status: 'check',
         neededBytes: need + 1,
       });
 
@@ -253,7 +253,7 @@ describe('useVoiceCapture', () => {
 
     it('Try anyway on an alert a newer tap replaced does nothing', async () => {
       const {result, buttons: stale} = await openAlert();
-      mockMemoryFit.mockResolvedValueOnce({status: 'tight', neededBytes: need});
+      mockMemoryFit.mockResolvedValueOnce({status: 'check', neededBytes: need});
       await act(async () => {
         result.current.start();
       });
@@ -969,7 +969,7 @@ describe('useVoiceCapture', () => {
 
   it('unmount during the memory check starts nothing', async () => {
     let resolveFit:
-      | ((fit: {status: 'tight'; neededBytes: number}) => void)
+      | ((fit: {status: 'check'; neededBytes: number}) => void)
       | null = null;
     mockMemoryFit.mockImplementation(
       () =>
@@ -986,7 +986,7 @@ describe('useVoiceCapture', () => {
 
     unmount();
     await act(async () => {
-      resolveFit?.({status: 'tight', neededBytes: 5e9});
+      resolveFit?.({status: 'check', neededBytes: 5e9});
     });
 
     expect(mockAlert).not.toHaveBeenCalled();

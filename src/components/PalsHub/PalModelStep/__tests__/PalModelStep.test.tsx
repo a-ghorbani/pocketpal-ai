@@ -6,7 +6,10 @@ import {createModel, modelsList} from '../../../../../jest/fixtures/models';
 
 import {PalModelStep} from '../PalModelStep';
 import {resolveModelOffer} from '../modelOffer';
+import DeviceInfo from 'react-native-device-info';
+
 import {modelStore} from '../../../../store';
+import {memoryStore, osBuildId} from '../../../../store/MemoryStore';
 import {checkNow} from '../../../../services/memory';
 import {ttsRuntime} from '../../../../services/tts/runtime';
 import type {ChatProposal, MemorySet} from '../../../../services/memory';
@@ -63,11 +66,11 @@ const pal = (defaultModel = recommended): Pal =>
     defaultModel,
   }) as Pal;
 
-const checked = (status: 'fits' | 'tight') => ({
+const checked = (status: 'fits' | 'check') => ({
   kind: 'checked',
   status,
   needBytes: 0,
-  fitBytes: 0,
+  capacityBytes: 0,
   totalBytes: 0,
   rows: [],
 });
@@ -75,7 +78,7 @@ const checked = (status: 'fits' | 'tight') => ({
 const fits = (ids: string[]) =>
   (checkNow as jest.Mock).mockImplementation(async (set: MemorySet) =>
     checked(
-      ids.includes((set.chat as ChatProposal).model.id) ? 'fits' : 'tight',
+      ids.includes((set.chat as ChatProposal).model.id) ? 'fits' : 'check',
     ),
   );
 
@@ -245,8 +248,10 @@ describe('PalModelStep', () => {
         (checkNow as jest.Mock).mockImplementation(
           jest.requireActual('../../../../services/memory').checkNow,
         );
+        (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8 * GB);
         runInAction(() => {
           modelStore.models = [vision, projector, draft, largePreset];
+          memoryStore.probeLog = {buildId: osBuildId(), stops: [5 * GB]};
         });
       });
 
@@ -256,6 +261,7 @@ describe('PalModelStep', () => {
         );
         runInAction(() => {
           modelStore.contextInitParams = originalParams;
+          memoryStore.probeLog = undefined;
         });
       });
 

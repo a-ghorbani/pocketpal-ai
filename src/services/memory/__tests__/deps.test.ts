@@ -4,7 +4,7 @@ import type {IDependencyTree} from 'mobx';
 import {createModel} from '../../../../jest/fixtures/models';
 import {modelStore} from '../../../store';
 import {Model} from '../../../utils/types';
-import {budgetFor} from '../budget';
+import {capacity} from '../budget';
 import {memoryDeps} from '../deps';
 import {pairedDraft, residentNow} from '../residentSet';
 
@@ -61,20 +61,17 @@ describe('memoryDeps', () => {
     });
   });
 
-  it('observes every store value the budget and the resident set read', () => {
+  it('observes every store value capacity and the resident set read', () => {
     const model = modelStore.models[0];
     const read = observedBy(() => {
-      const total = {state: 'read', bytes: 8e9} as const;
-      budgetFor('load', total);
-      budgetFor('badge', total);
-      budgetFor('context', total);
+      capacity(8e9);
       residentNow();
       pairedDraft(model);
     });
 
     expect(read).toEqual(
       expect.arrayContaining([
-        expect.stringMatching(/largestSuccessfulLoad$/),
+        expect.stringMatching(/probeLog$/),
         expect.stringMatching(/activeEngineId$/),
       ]),
     );
