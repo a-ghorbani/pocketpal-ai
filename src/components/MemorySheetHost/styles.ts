@@ -9,6 +9,7 @@ export const createStyles = ({theme}: {theme: Theme}) =>
       paddingBottom: 12,
     },
     body: {
+      ...theme.fonts.bodyMedium,
       color: theme.colors.onSurfaceVariant,
     },
     actions: {

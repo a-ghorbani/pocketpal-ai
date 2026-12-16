@@ -1,8 +1,8 @@
-import React, {useContext, useEffect} from 'react';
-import {BackHandler} from 'react-native';
+import React, {useContext, useEffect, useRef} from 'react';
+import {BackHandler, type HostInstance, Text} from 'react-native';
 
 import {observer} from 'mobx-react';
-import {Button, Text} from 'react-native-paper';
+import {Button} from 'react-native-paper';
 
 import {Sheet} from '../Sheet';
 import {useTheme} from '../../hooks';
@@ -10,6 +10,7 @@ import {t} from '../../locales';
 import {answer, tightPrompt} from '../../services/memory';
 import {L10nContext, formatBytes} from '../../utils';
 import {contextLabel} from '../../utils/bannerVariantResolver';
+import {moveScreenReaderFocus} from '../../utils/screenReaderFocus';
 
 import {createStyles} from './styles';
 
@@ -26,6 +27,7 @@ export const MemorySheetHost: React.FC = observer(() => {
       : null;
   const fittingContext = figures ? prompt?.fittingContext : null;
   const open = prompt !== null;
+  const bodyRef = useRef<HostInstance>(null);
 
   useEffect(() => {
     if (!open) {
@@ -46,14 +48,16 @@ export const MemorySheetHost: React.FC = observer(() => {
       isVisible={open}
       onClose={() => answer('cancel')}
       title={strings.title}
-      displayFullHeight>
+      displayFullHeight
+      onChange={(index: number) => {
+        if (index >= 0 && bodyRef.current) {
+          moveScreenReaderFocus(bodyRef.current);
+        }
+      }}>
       <Sheet.ScrollView
         contentContainerStyle={styles.content}
         testID="memory-tight-sheet">
-        <Text
-          variant="bodyMedium"
-          style={styles.body}
-          testID="memory-tight-body">
+        <Text ref={bodyRef} style={styles.body} testID="memory-tight-body">
           {figures
             ? t(strings.figures, {
                 reached: formatBytes(figures.reached, 1),

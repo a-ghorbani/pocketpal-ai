@@ -7,7 +7,13 @@ import {l10n, t} from '../../../locales';
 import {askTight, cancelOpen} from '../../../services/memory';
 import type {TightAnswer, TightPrompt} from '../../../services/memory';
 
+import {moveScreenReaderFocus} from '../../../utils/screenReaderFocus';
+
 import {MemorySheetHost} from '../MemorySheetHost';
+
+jest.mock('../../../utils/screenReaderFocus', () => ({
+  moveScreenReaderFocus: jest.fn(),
+}));
 
 jest.mock('../../Sheet', () => {
   const {Text, TouchableOpacity, View} = require('react-native');
@@ -18,12 +24,14 @@ jest.mock('../../Sheet', () => {
     onClose,
     snapPoints,
     displayFullHeight,
+    onChange,
   }: any) =>
     isVisible ? (
       <View
         testID="sheet"
         snapPoints={snapPoints}
-        displayFullHeight={displayFullHeight}>
+        displayFullHeight={displayFullHeight}
+        onChange={onChange}>
         <Text>{title}</Text>
         <TouchableOpacity testID="sheet-dismiss" onPress={onClose} />
         {children}
@@ -202,6 +210,21 @@ describe('MemorySheetHost', () => {
     ]) {
       expect(bottomPadding(choice)).toBeGreaterThanOrEqual(navigationBar);
     }
+  });
+
+  it('moves screen reader focus to the figures once the sheet has opened', () => {
+    const {getByTestId} = render(<MemorySheetHost />);
+    ask({reachedBytes: 3.6 * GB, neededBytes: 6.8 * GB, fittingContext: null});
+    expect(moveScreenReaderFocus).not.toHaveBeenCalled();
+
+    act(() => getByTestId('sheet').props.onChange(0));
+
+    expect(moveScreenReaderFocus).toHaveBeenCalledTimes(1);
+    expect(moveScreenReaderFocus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        props: expect.objectContaining({testID: 'memory-tight-body'}),
+      }),
+    );
   });
 
   it('opens at full height, sized like the sheets that rotate in place', () => {
