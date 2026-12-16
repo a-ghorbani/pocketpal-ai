@@ -56,6 +56,7 @@ import {processHFSearchResults} from '../../utils/hf';
 import type {HuggingFaceModel, ModelFile} from '../../utils/types';
 import {l10n, t} from '../../locales';
 import {NetworkError} from '../../utils/errors';
+import {isHighEndDevice} from '../../utils/deviceCapabilities';
 // Mock deviceCapabilities
 jest.mock('../../utils/deviceCapabilities', () => ({
   ...jest.requireActual('../../utils/deviceCapabilities'),
@@ -342,6 +343,125 @@ describe('ModelStore', () => {
       expect(modelStore.modelLoadError).not.toBeNull();
       expect(modelStore.contextInitParams.devices).toEqual(['HTP*']);
     });
+  });
+
+  describe('projector device follows the load selection', () => {
+    const originalInitContext = modelStore.initContext;
+    const discover = getBackendDevicesInfo as jest.Mock;
+    const nativeInit = initializeLlama as jest.Mock;
+    const visionModel = createModel({
+      id: 'vision-model',
+      supportsMultimodal: true,
+    });
+    const mmprojPath = '/models/mmproj-F16.gguf';
+    const initMultimodal = jest.fn().mockResolvedValue(true);
+    let originalOS: typeof Platform.OS;
+    let originalSettings: typeof modelStore.contextInitParams;
+
+    const projectorUseGpu = async () => {
+      await modelStore.initContext(visionModel, mmprojPath);
+      expect(initMultimodal).toHaveBeenCalledTimes(1);
+      expect(initMultimodal.mock.calls[0][0].path).toBe(mmprojPath);
+      return initMultimodal.mock.calls[0][0].use_gpu;
+    };
+
+    beforeEach(() => {
+      originalOS = Platform.OS;
+      originalSettings = {...modelStore.contextInitParams};
+      modelStore.initContext = originalInitContext;
+      runInAction(() => {
+        modelStore.isContextLoading = false;
+        modelStore.benchmarkActive = false;
+        modelStore.contextInitParams = {
+          ...originalSettings,
+          n_gpu_layers: 99,
+          no_gpu_devices: undefined,
+          speculativeEnabled: false,
+        };
+      });
+      discover.mockReset().mockResolvedValue([]);
+      (isHighEndDevice as jest.Mock).mockResolvedValue(true);
+      initMultimodal.mockClear();
+      nativeInit.mockReset().mockResolvedValue({
+        release: jest.fn().mockResolvedValue(undefined),
+        initMultimodal,
+        isMultimodalEnabled: jest.fn().mockResolvedValue(true),
+      });
+    });
+
+    afterEach(() => {
+      Platform.OS = originalOS;
+      runInAction(() => {
+        modelStore.contextInitParams = originalSettings;
+        modelStore.context = undefined;
+        modelStore.activeModelId = undefined;
+      });
+      discover.mockReset().mockResolvedValue([]);
+      (isHighEndDevice as jest.Mock).mockResolvedValue(false);
+    });
+
+    it.each([
+      {
+        selection: 'CPU (fresh-install default)',
+        devices: undefined,
+        gpu: false,
+      },
+      {selection: 'CPU', devices: ['CPU'], gpu: false},
+      {selection: 'GPU (OpenCL)', devices: ['GPUOpenCL'], gpu: true},
+      {selection: 'Hexagon', devices: ['HTP*'], gpu: true},
+    ])('Android $selection: use_gpu $gpu', async ({devices, gpu}) => {
+      Platform.OS = 'android';
+      discover.mockResolvedValue([
+        {deviceName: 'HTP0', backend: 'HTP', type: 'accel'},
+      ]);
+      modelStore.setDevices(devices);
+      expect(await projectorUseGpu()).toBe(gpu);
+    });
+
+    it('Android Hexagon without a discovered session falls back to CPU for both', async () => {
+      Platform.OS = 'android';
+      modelStore.setDevices(['HTP*']);
+      expect(await projectorUseGpu()).toBe(false);
+      expect(nativeInit.mock.calls[0][0]).toMatchObject({
+        devices: ['CPU'],
+        n_gpu_layers: 0,
+      });
+    });
+
+    it.each([
+      {selection: 'Auto', devices: undefined, layers: 99, gpu: true},
+      {selection: 'Metal', devices: ['Metal'], layers: 99, gpu: true},
+      {selection: 'CPU', devices: ['CPU'], layers: 99, gpu: false},
+      {
+        selection: 'CPU (zero layers)',
+        devices: undefined,
+        layers: 0,
+        gpu: false,
+      },
+    ])('iOS $selection: use_gpu $gpu', async ({devices, layers, gpu}) => {
+      Platform.OS = 'ios';
+      modelStore.setDevices(devices);
+      modelStore.setNGPULayers(layers);
+      expect(await projectorUseGpu()).toBe(gpu);
+    });
+
+    it.each([
+      {selection: 'CPU', devices: ['CPU'], noGpu: false, gpu: false},
+      {
+        selection: 'GPU (OpenCL)',
+        devices: ['GPUOpenCL'],
+        noGpu: true,
+        gpu: true,
+      },
+    ])(
+      'Android $selection ignores a legacy no_gpu_devices=$noGpu',
+      async ({devices, noGpu, gpu}) => {
+        Platform.OS = 'android';
+        modelStore.setNoGpuDevices(noGpu);
+        modelStore.setDevices(devices);
+        expect(await projectorUseGpu()).toBe(gpu);
+      },
+    );
   });
 
   describe('mergeModelLists', () => {
