@@ -29,6 +29,9 @@ jest.mock('../../../hooks', () => ({
     },
     dark: false,
   }),
+  // Sheet's Android back wiring is a no-op here; back behaviour is covered
+  // by the Sheet tests.
+  usePopupBackHandler: () => {},
 }));
 
 describe('EnhancedSearchBar', () => {

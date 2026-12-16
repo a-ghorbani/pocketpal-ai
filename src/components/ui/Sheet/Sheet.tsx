@@ -7,7 +7,7 @@ import {
 import {View} from 'react-native';
 import type {BottomSheetModalMethods} from '@gorhom/bottom-sheet/lib/typescript/types';
 
-import {useTheme} from '../../../hooks';
+import {usePopupBackHandler, useTheme} from '../../../hooks';
 import {Header} from '../Header';
 
 import type {CommonDSProps} from '../types';
@@ -66,6 +66,11 @@ const SheetBase: React.FC<SheetProps> = ({
       ref.current?.dismiss();
     }
   }, [isVisible]);
+
+  // Android back dismisses the sheet through the consumer's onDismiss —
+  // the same callback the gorhom sheet fires on swipe-to-close — so the
+  // close path is uniform across gestures, back, and the consumer.
+  usePopupBackHandler(isVisible === true, onDismiss);
 
   return (
     <BottomSheetModal
