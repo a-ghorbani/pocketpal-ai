@@ -89,7 +89,13 @@
     "openCL": "OpenCL (expérimental)",
     "openCLDescription": "Acceleration GPU pour Adreno GPUs. prompt plus rapide, generation ne sera pas toujours plus rapide.",
     "openCLNotAvailable": "OpenCL n'es pas disponible sur cet appareil. Nécessite un GPU adreno avec i8mm et dotprod CPU.",
-    "deviceSelection": "Choix de l'appareil"
+    "deviceSelection": "Choix de l'appareil",
+    "deviceSelectionIOS": "Appareil (Metal)",
+    "deviceSelectionIOSDescription": "Choisir le GPU Metal ou le mode CPU uniquement",
+    "deviceSelectionAndroidDescription": "Sélectionner l'appareil de calcul (CPU, GPU ou NPU Hexagon)",
+    "cpuOnlyNoAccelerators": "CPU uniquement - aucun accélérateur matériel détecté",
+    "imageMaxTokens": "Tokens max. pour les images",
+    "flashAttentionAuto": "Auto"
   },
   "memory": {
     "shortWarning": "Alerte mémoire"
