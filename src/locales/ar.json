@@ -1271,7 +1271,8 @@
         "needsMemory": "يحتاج هذا الرفيق إلى جهاز بذاكرة لا تقل عن {{size}} لأصغر نموذج لديه.",
         "noModelFits": "لا يمتلك هذا الجهاز ذاكرة كافية لهذا الرفيق."
       },
-      "storeOnly": "متاح فقط في إصدار التطبيق من Google Play / App Store"
+      "storeOnly": "متاح فقط في إصدار التطبيق من Google Play / App Store",
+      "pendingNote": "في انتظار تأكيد عملية الدفع."
     }
   },
   "validation": {
