@@ -1271,7 +1271,8 @@
         "needsMemory": "Este Pal precisa de um dispositivo com pelo menos {{size}} de memória para o menor modelo dele.",
         "noModelFits": "Este dispositivo não tem memória suficiente para este Pal."
       },
-      "storeOnly": "Disponível na versão do app para Google Play / App Store"
+      "storeOnly": "Disponível na versão do app para Google Play / App Store",
+      "pendingNote": "Aguardando a confirmação do seu pagamento."
     }
   },
   "validation": {
