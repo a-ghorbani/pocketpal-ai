@@ -11,7 +11,7 @@ import type {GGUFEmbeddingTensors, GGUFTensorSpan} from './ggufHeader';
 import {LOAD_LAZY_MODE, lazyTensorNames} from './lazyTensors';
 import type {Tier} from '../services/deviceRules/types';
 
-export const GGUF_METADATA_VERSION = 4;
+export const GGUF_METADATA_VERSION = 5;
 
 // llama.cpp refuses a GGUF with more layers than this at load.
 const MAX_LAYERS = 512;

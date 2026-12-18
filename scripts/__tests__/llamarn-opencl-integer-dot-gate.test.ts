@@ -153,6 +153,8 @@ interface Opener {
   bodyStart: number;
 }
 
+const LEADING_DIRECTIVES = /^(?:[ \t]*#.*(?:\n|$)|\s+)*/;
+
 function openersAt(code: string, offset: number): Opener[] {
   const stack: Opener[] = [];
   let headStart = 0;
@@ -160,7 +162,11 @@ function openersAt(code: string, offset: number): Opener[] {
     const c = code[i];
     if (c === '{') {
       stack.push({
-        head: code.slice(headStart, i).replace(/\s+/g, ' ').trim(),
+        head: code
+          .slice(headStart, i)
+          .replace(LEADING_DIRECTIVES, '')
+          .replace(/\s+/g, ' ')
+          .trim(),
         bodyStart: i + 1,
       });
       headStart = i + 1;
@@ -208,13 +214,28 @@ function predicateRequiresGate(code: string, name: string): boolean {
   return refused !== -1 && (firstTrue === -1 || refused < firstTrue);
 }
 
+function firstIfReturnCondition(body: string): string | null {
+  const open = body.match(/^\s*if\s*\(/);
+  if (!open) {
+    return null;
+  }
+  let depth = 1;
+  let i = open[0].length;
+  for (; i < body.length && depth > 0; i++) {
+    depth += body[i] === '(' ? 1 : body[i] === ')' ? -1 : 0;
+  }
+  if (depth !== 0 || !/^\s*\{?\s*return\s*;/.test(body.slice(i))) {
+    return null;
+  }
+  return body.slice(open[0].length, i - 1);
+}
+
 function returnsUnlessIntegerDot(code: string, fn: Opener): boolean {
-  const body = bodyOf(code, fn.bodyStart);
-  const first = body.match(/^\s*if\s*\(([\s\S]*?)\)\s*\{?\s*return\s*;/);
-  if (!first) {
+  const condition = firstIfReturnCondition(bodyOf(code, fn.bodyStart));
+  if (condition === null) {
     return false;
   }
-  return topLevelSplit(unwrap(first[1]), '||').some(part => {
+  return topLevelSplit(unwrap(condition), '||').some(part => {
     const p = unwrap(part);
     if (p === `!${INTEGER_DOT_GATE}` || p === `! ${INTEGER_DOT_GATE}`) {
       return true;
@@ -224,35 +245,118 @@ function returnsUnlessIntegerDot(code: string, fn: Opener): boolean {
   });
 }
 
-/**
- * Programs whose load site in ggml-opencl.cpp can run on a device without
- * cl_khr_integer_dot_product. A failed build there is fatal (`exit(1)`).
- */
-function ungatedIntegerDotLoads(
-  cppSource: string,
-  programs: string[],
-): string[] {
-  const code = stripComments(cppSource);
-  return programs.filter(program => {
-    const sites = [
-      ...cppSource.matchAll(
-        new RegExp(`#include\\s+"${program.replace('.', '\\.')}\\.h"`, 'g'),
-      ),
-    ].map(match => match.index ?? 0);
-    return sites.some(site => {
-      const openers = openersAt(code, site);
-      const gatedBlock = openers.some(o => {
-        const m = o.head.match(/^(?:else\s+)?if\s*\(([\s\S]*)\)$/);
-        return !!m && isGateCondition(m[1]);
-      });
-      const fn = openers.find(o => FUNCTION_HEAD.test(o.head));
-      return !gatedBlock && !(fn && returnsUnlessIntegerDot(code, fn));
-    });
-  });
+type Sources = Record<string, string>;
+
+function includeSites(src: string, program: string): number[] {
+  return [
+    ...src.matchAll(
+      new RegExp(`#include\\s+"${program.replace('.', '\\.')}\\.h"`, 'g'),
+    ),
+  ].map(match => match.index ?? 0);
 }
 
-function loadSiteCount(cppSource: string, program: string): number {
-  return cppSource.split(`#include "${program}.h"`).length - 1;
+function isOwnDeclaration(code: string, offset: number): boolean {
+  const start =
+    Math.max(
+      code.lastIndexOf(';', offset),
+      code.lastIndexOf('{', offset),
+      code.lastIndexOf('}', offset),
+    ) + 1;
+  const prefix = code.slice(start, offset).replace(LEADING_DIRECTIVES, '');
+  return (
+    /^static\b[\w:<>*&\s]*$/.test(prefix) &&
+    /^\w+\s*\(/.test(code.slice(offset))
+  );
+}
+
+/**
+ * Whether the code at `offset` runs only when the device has integer dot: it
+ * sits in a block gated on it, in a function that returns early without it,
+ * or in a static function whose every use, in any source, is such a site.
+ */
+function siteIsGated(
+  codes: Sources,
+  file: string,
+  offset: number,
+  visiting: Set<string>,
+): boolean {
+  const code = codes[file];
+  const openers = openersAt(code, offset);
+  const gatedBlock = openers.some(o => {
+    const m = o.head.match(/^(?:else\s+)?if\s*\(([\s\S]*)\)$/);
+    return !!m && isGateCondition(m[1]);
+  });
+  if (gatedBlock) {
+    return true;
+  }
+  const fn = openers.find(o => FUNCTION_HEAD.test(o.head));
+  if (!fn) {
+    return false;
+  }
+  if (returnsUnlessIntegerDot(code, fn)) {
+    return true;
+  }
+  const name = fn.head.match(/^static\b[\s\S]*?\b(\w+)\s*\([^()]*\)/)?.[1];
+  if (!name || visiting.has(name)) {
+    return false;
+  }
+  const uses = Object.entries(codes).flatMap(([useFile, useCode]) =>
+    [...useCode.matchAll(new RegExp(`\\b${name}\\b`, 'g'))]
+      .map(m => ({file: useFile, offset: m.index ?? 0}))
+      .filter(
+        u =>
+          openersAt(useCode, u.offset).length > 0 ||
+          !isOwnDeclaration(useCode, u.offset),
+      ),
+  );
+  const nextVisiting = new Set(visiting).add(name);
+  return (
+    uses.length > 0 &&
+    uses.every(
+      u =>
+        /^\w+\s*\(/.test(codes[u.file].slice(u.offset)) &&
+        siteIsGated(codes, u.file, u.offset, nextVisiting),
+    )
+  );
+}
+
+/**
+ * Programs with a load site, in any OpenCL host source, that can run on a
+ * device without cl_khr_integer_dot_product. A failed build there is fatal
+ * (`exit(1)`).
+ */
+function ungatedIntegerDotLoads(
+  sources: Sources,
+  programs: string[],
+): string[] {
+  const codes = Object.fromEntries(
+    Object.entries(sources).map(([file, src]) => [file, stripComments(src)]),
+  );
+  return programs.filter(program =>
+    Object.entries(sources).some(([file, src]) =>
+      includeSites(src, program).some(
+        site => !siteIsGated(codes, file, site, new Set()),
+      ),
+    ),
+  );
+}
+
+function loadSiteCount(sources: Sources, program: string): number {
+  return Object.values(sources).reduce(
+    (n, src) => n + src.split(`#include "${program}.h"`).length - 1,
+    0,
+  );
+}
+
+function hostSources(dir: string): Sources {
+  return Object.fromEntries(
+    fs
+      .readdirSync(dir, {recursive: true, encoding: 'utf-8'})
+      .filter(rel => /\.(?:cpp|h)$/.test(rel))
+      .filter(rel => rel.split(path.sep)[0] !== 'kernels')
+      .sort()
+      .map(rel => [rel, fs.readFileSync(path.join(dir, rel), 'utf-8')]),
+  );
 }
 
 const kernelsDir = path.join(OPENCL_DIR, 'kernels');
@@ -265,25 +369,37 @@ const installedPrograms = fs
     ),
   )
   .sort();
-const installedCpp = fs.readFileSync(
-  path.join(OPENCL_DIR, 'ggml-opencl.cpp'),
-  'utf-8',
-);
+const installedSources = hostSources(OPENCL_DIR);
 
 describe('the parse itself', () => {
   it('finds integer-dot programs in the installed llama.rn', () => {
     expect(installedPrograms).toContain('gemm_noshuffle_q2_k_q8_1_dp4a.cl');
   });
 
+  it('reads the split host sources, not only ggml-opencl.cpp', () => {
+    expect(Object.keys(installedSources)).toEqual(
+      expect.arrayContaining([
+        'ggml-opencl.cpp',
+        path.join('ops', 'mul_mat_adreno.cpp'),
+      ]),
+    );
+  });
+
   it('finds a load site for every integer-dot program', () => {
     expect(
-      installedPrograms.filter(p => loadSiteCount(installedCpp, p) === 0),
+      installedPrograms.filter(p => loadSiteCount(installedSources, p) === 0),
     ).toEqual([]);
   });
 
-  it('balances the braces of ggml-opencl.cpp', () => {
-    const code = stripComments(installedCpp);
-    expect(openersAt(code, code.length)).toEqual([]);
+  it('balances the braces of every host source', () => {
+    expect(
+      Object.entries(installedSources)
+        .filter(([, src]) => {
+          const code = stripComments(src);
+          return openersAt(code, code.length).length > 0;
+        })
+        .map(([file]) => file),
+    ).toEqual([]);
   });
 
   it('treats an #ifdef-guarded builtin call as guarded', () => {
@@ -294,7 +410,9 @@ describe('the parse itself', () => {
 
 describe('installed llama.rn ggml-opencl', () => {
   it('loads every integer-dot program only when the device has integer dot', () => {
-    expect(ungatedIntegerDotLoads(installedCpp, installedPrograms)).toEqual([]);
+    expect(ungatedIntegerDotLoads(installedSources, installedPrograms)).toEqual(
+      [],
+    );
   });
 });
 
@@ -378,6 +496,26 @@ describe('ungatedIntegerDotLoads', () => {
       load(P, 'if (backend_ctx->has_integer_dot && fast || force) {'),
     ],
     [
+      'a block whose gate exists only under a preprocessor conditional',
+      load(
+        P,
+        '#ifdef GGML_OPENCL_REQUIRE_DOT\n    if (backend_ctx->has_integer_dot)\n#endif\n    {',
+      ),
+    ],
+    [
+      'a function whose first statement is a load, before a gated early return',
+      `static void load_x(ggml_backend_opencl_context * backend_ctx) {
+    if (backend_ctx->gpu_family == GPU_FAMILY::ADRENO) {
+        const std::string kernel_src {
+            #include "${P}.h"
+        };
+    }
+    if (backend_ctx->x || !backend_ctx->has_integer_dot) {
+        return;
+    }
+}`,
+    ],
+    [
       'a block gated on the negation',
       load(P, 'if (!backend_ctx->has_integer_dot) {'),
     ],
@@ -417,7 +555,7 @@ static void load_x(ggml_backend_opencl_context * backend_ctx) {
 }`,
     ],
   ])('flags %s', (_name, cpp) => {
-    expect(ungatedIntegerDotLoads(cpp, [P])).toEqual([P]);
+    expect(ungatedIntegerDotLoads({'a.cpp': cpp}, [P])).toEqual([P]);
   });
 
   it.each([
@@ -428,6 +566,13 @@ static void load_x(ggml_backend_opencl_context * backend_ctx) {
     [
       'a gated block after a long line comment',
       `// ${'x'.repeat(400)}\n${load(P, 'if (backend_ctx->has_integer_dot) {')}`,
+    ],
+    [
+      'a gated block right after a preprocessor line',
+      load(
+        P,
+        'const std::string grid = read_file("grid.cl");\n#endif\n    if (backend_ctx->has_integer_dot) {',
+      ),
     ],
     [
       'a block gated on has_integer_dot && more',
@@ -467,15 +612,155 @@ static void load_x(ggml_backend_opencl_context * backend_ctx) {
 }`,
     ],
   ])('passes %s', (_name, cpp) => {
-    expect(ungatedIntegerDotLoads(cpp, [P])).toEqual([]);
+    expect(ungatedIntegerDotLoads({'a.cpp': cpp}, [P])).toEqual([]);
   });
 
   it('names only the ungated program among gated siblings', () => {
     const cpp =
       load('a_dp4a.cl', 'if (backend_ctx->has_integer_dot) {') +
       load('b_dp4a.cl', '{');
-    expect(ungatedIntegerDotLoads(cpp, ['a_dp4a.cl', 'b_dp4a.cl'])).toEqual([
-      'b_dp4a.cl',
-    ]);
+    expect(
+      ungatedIntegerDotLoads({'a.cpp': cpp}, ['a_dp4a.cl', 'b_dp4a.cl']),
+    ).toEqual(['b_dp4a.cl']);
+  });
+});
+
+describe('ungatedIntegerDotLoads, static loaders', () => {
+  const P = 'gemm_x_dp4a.cl';
+  const loader = (name: string) => `
+static void ${name}(ggml_backend_opencl_context * backend_ctx) {
+    const std::string kernel_src {
+        #include "${P}.h"
+    };
+}
+`;
+  const caller = (opener: string, call: string) => `
+static void load_all(ggml_backend_opencl_context * backend_ctx) {
+    ${opener}
+        ${call}
+    }
+}
+`;
+  const gatedLoad = caller(
+    'if (backend_ctx->has_integer_dot) {',
+    'load_x(backend_ctx);',
+  );
+
+  it.each([
+    [
+      'a static loader called from a bare block',
+      {'a.cpp': loader('load_x') + caller('{', 'load_x(backend_ctx);')},
+    ],
+    [
+      'a static loader called once gated and once not',
+      {
+        'a.cpp':
+          loader('load_x') + gatedLoad + caller('{', 'load_x(backend_ctx);'),
+      },
+    ],
+    [
+      'a static loader also taken by address',
+      {
+        'a.cpp':
+          loader('load_x') +
+          gatedLoad +
+          caller('{', 'auto f = load_x; f(backend_ctx);'),
+      },
+    ],
+    [
+      'a static loader also called through a file-scope pointer',
+      {
+        'a.cpp':
+          loader('load_x') +
+          'static void (* const p)(ggml_backend_opencl_context *) = load_x;\n' +
+          gatedLoad +
+          caller('{', 'p(backend_ctx);'),
+      },
+    ],
+    [
+      'a static loader with a forward declaration, also called ungated',
+      {
+        'a.cpp':
+          'static void load_x(ggml_backend_opencl_context * backend_ctx);\n' +
+          gatedLoad +
+          caller('{', 'load_x(backend_ctx);') +
+          loader('load_x'),
+      },
+    ],
+    ['a static loader nothing calls', {'a.cpp': loader('load_x')}],
+    [
+      'a non-static loader called only from a gated block',
+      {'a.cpp': loader('load_x').replace('static void', 'void') + gatedLoad},
+    ],
+    [
+      'a static loader reached through an ungated static loader',
+      {
+        'a.cpp':
+          loader('load_x') +
+          'static void load_y(ggml_backend_opencl_context * backend_ctx) {\n    load_x(backend_ctx);\n}\n' +
+          caller('{', 'load_y(backend_ctx);'),
+      },
+    ],
+  ])('flags %s', (_name, sources) => {
+    expect(ungatedIntegerDotLoads(sources, [P])).toEqual([P]);
+  });
+
+  it.each([
+    [
+      'a static loader called only from a gated block',
+      {'a.cpp': loader('load_x') + gatedLoad},
+    ],
+    [
+      'a static loader called from a function that returns early through a predicate',
+      {
+        'a.cpp': `${loader('load_x')}
+static bool x_enabled(const ggml_backend_opencl_context * backend_ctx) {
+    if (!backend_ctx->has_integer_dot) {
+        return false;
+    }
+    return true;
+}
+static void load_all(ggml_backend_opencl_context * backend_ctx) {
+    if (backend_ctx->gpu_family != GPU_FAMILY::ADRENO || !x_enabled(backend_ctx)) {
+        return;
+    }
+    {
+        if (use_bin) {
+            load_x(backend_ctx);
+        }
+    }
+}
+`,
+      },
+    ],
+    [
+      'a static loader with a forward declaration, called only gated',
+      {
+        'a.cpp':
+          '#ifdef GGML_OPENCL_USE_ADRENO_KERNELS\nstatic void load_x(ggml_backend_opencl_context * backend_ctx);\n#endif\n' +
+          gatedLoad +
+          loader('load_x'),
+      },
+    ],
+    [
+      'a static loader reached through a static loader called only gated',
+      {
+        'a.cpp':
+          loader('load_x') +
+          'static void load_y(ggml_backend_opencl_context * backend_ctx) {\n    load_x(backend_ctx);\n}\n' +
+          caller('if (backend_ctx->has_integer_dot) {', 'load_y(backend_ctx);'),
+      },
+    ],
+    [
+      'a static loader whose name appears only in a comment elsewhere',
+      {
+        'a.cpp':
+          loader('load_x') +
+          gatedLoad +
+          caller('{', '// load_x(backend_ctx);\n        GGML_LOG_CONT(".");'),
+      },
+    ],
+  ])('passes %s', (_name, sources) => {
+    expect(ungatedIntegerDotLoads(sources, [P])).toEqual([]);
   });
 });

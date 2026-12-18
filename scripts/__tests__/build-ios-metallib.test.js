@@ -34,7 +34,18 @@ const parseKernelSet = (metalDir, macro) =>
 const kernelSet = parseKernelSet(GGML_METAL, 'GGML_METAL_LIBS');
 const whisperKernelSet = parseKernelSet(WHISPER_METAL, 'WSP_GGML_METAL_LIBS');
 
-const tensorKernels = [
+const tensorKernels = fs
+  .readdirSync(KERNELS)
+  .filter(name => name.endsWith('.metal'))
+  .filter(name =>
+    fs
+      .readFileSync(path.join(KERNELS, name), 'utf-8')
+      .includes('GGML_METAL_HAS_TENSOR'),
+  )
+  .map(name => name.replace(/\.metal$/, ''))
+  .sort();
+
+const upstreamTensorKernels = [
   ...fs
     .readFileSync(path.join(GGML_METAL, 'CMakeLists.txt'), 'utf-8')
     .matchAll(/Compiling kernels\/(\w+)\.metal \(tensor API\)/g),
@@ -157,8 +168,15 @@ describe('the parse itself', () => {
     expect(whisperKernelSet.length).toBeGreaterThan(0);
   });
 
-  it("finds upstream's tensor API kernels, which the script builds", () => {
-    expect(tensorKernels).toEqual(['mul_mm', 'fa_tensor']);
+  it('finds the vendored kernels that read GGML_METAL_HAS_TENSOR', () => {
+    expect(tensorKernels).toContain('mul_mm_tensor');
+  });
+
+  it("covers every kernel upstream's CMake builds with the tensor API", () => {
+    expect(upstreamTensorKernels.length).toBeGreaterThan(0);
+    expect(tensorKernels).toEqual(
+      expect.arrayContaining(upstreamTensorKernels),
+    );
   });
 });
 
@@ -339,7 +357,7 @@ describe('failures', () => {
 
   it.each([
     ['mul_mm.air', 'mul_mm.metal produced no '],
-    ['tensor/mul_mm.air', 'mul_mm.metal produced no '],
+    ['tensor/mul_mm_tensor.air', 'mul_mm_tensor.metal produced no '],
   ])(
     'fails naming the kernel when a compile exits 0 without %s',
     (air, message) => {
@@ -365,7 +383,7 @@ describe('failures', () => {
     expect(fs.readdirSync(app)).toEqual([]);
   });
 
-  it.each(['mul_mm.air', 'tensor/mul_mm.air'])(
+  it.each(['mul_mm.air', 'tensor/mul_mm_tensor.air'])(
     'does not count a %s left over from an earlier build',
     air => {
       const stale = path.join(derived, 'rnllama-metal', air);

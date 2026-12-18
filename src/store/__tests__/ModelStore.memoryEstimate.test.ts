@@ -9,6 +9,7 @@ import {Platform} from 'react-native';
 
 import {modelStore} from '..';
 import {
+  GGUF_METADATA_VERSION,
   getModelMemoryRequirement,
   MemoryEstimateSettings,
   parseGGUFMetadata,
@@ -347,7 +348,7 @@ describe('tensor scan through the metadata read', () => {
     const model = await read();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 4,
+      metadataVersion: 5,
       n_vocab: 65536,
       tied_embd_bytes: 1024 * 65536 * (210 / 256),
     });
@@ -375,7 +376,7 @@ describe('tensor scan through the metadata read', () => {
     const model = await read();
 
     expect(RNFS.read).not.toHaveBeenCalled();
-    expect(model.ggufMetadata).toMatchObject({metadataVersion: 4});
+    expect(model.ggufMetadata).toMatchObject({metadataVersion: 5});
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
   });
 
@@ -399,7 +400,7 @@ describe('tensor scan through the metadata read', () => {
       },
     };
 
-    expect(model.ggufMetadata).toMatchObject({metadataVersion: 4});
+    expect(model.ggufMetadata).toMatchObject({metadataVersion: 5});
     expect(model.ggufMetadata).not.toHaveProperty('tied_embd_bytes', 0);
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
     expect(
@@ -431,7 +432,7 @@ describe('tensor scan through the metadata read', () => {
 
       const model = await read(layout);
 
-      expect(model.ggufMetadata).toMatchObject({metadataVersion: 4});
+      expect(model.ggufMetadata).toMatchObject({metadataVersion: 5});
       expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('tensor scan failed'),
@@ -498,7 +499,7 @@ describe('lazy tensors through the metadata read', () => {
         const model = await read(tail);
 
         expect(model.ggufMetadata).toMatchObject({
-          metadataVersion: 4,
+          metadataVersion: 5,
           architecture: 'gemma4',
           lazy_bytes: ggufTail(tail).lazyBytes,
         });
@@ -602,7 +603,7 @@ describe('lazy tensors through the metadata read', () => {
     const model = await read('gemma-4-E2B-it-Q4_0', overCap);
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 4,
+      metadataVersion: 5,
       architecture: 'gemma4',
     });
     expect(model.ggufMetadata?.lazy_bytes).toBeUndefined();
@@ -684,13 +685,33 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 4,
+      metadataVersion: 5,
       n_head_kv: 8,
       context_length: 128000,
     });
     expect(
       getModelMemoryRequirement(model, undefined, settings(16384, 'off')),
     ).toBeLessThan(before);
+  });
+
+  it('is re-read once when stored by the previous version', async () => {
+    const name = 'LFM2.5-1.2B-Instruct-Q4_K_M';
+    const model = storedModel(name, {
+      ...parseGGUFMetadata(ggufMetadata(name))!,
+      metadataVersion: GGUF_METADATA_VERSION - 1,
+    });
+    (loadLlamaModelInfo as jest.Mock).mockResolvedValue(ggufMetadata(name));
+
+    backfill();
+    await flush();
+
+    expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
+    expect(model.ggufMetadata?.metadataVersion).toBe(GGUF_METADATA_VERSION);
+
+    backfill();
+    await flush();
+
+    expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
   });
 
   it.each([2, 3])(
@@ -742,7 +763,7 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 4,
+      metadataVersion: 5,
       nextn_predict_layers: 1,
       context_length: 262144,
     });
