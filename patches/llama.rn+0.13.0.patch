@@ -1299,10 +1299,10 @@ index 55997ab..c6afdbc 100644
          const std::string kernel_src {
              #include "gemm_noshuffle_iq4_xs_q8_1_dp4a.cl.h"
 diff --git a/node_modules/llama.rn/vendor/llama.cpp/src/llama-context.cpp b/node_modules/llama.rn/vendor/llama.cpp/src/llama-context.cpp
-index ff17efa..469ae58 100644
+index ff17efa..0f42da1 100644
 --- a/node_modules/llama.rn/vendor/llama.cpp/src/llama-context.cpp
 +++ b/node_modules/llama.rn/vendor/llama.cpp/src/llama-context.cpp
-@@ -23,6 +23,151 @@
+@@ -23,6 +23,186 @@
  #include <string>
  #include <unordered_map>
  
@@ -1318,9 +1318,10 @@ index ff17efa..469ae58 100644
 +    RNLLAMA_CPU_PAUSE_TRIVIAL,
 +    RNLLAMA_CPU_PAUSE_KEEP1,
 +    RNLLAMA_CPU_PAUSE_ADPF,
++    RNLLAMA_CPU_PAUSE_ADPF_WALL,
 +};
 +
-+static const char * const rnllama_cpu_pause_mode_names[] = { "upstream", "off", "trivial", "keep1", "adpf" };
++static const char * const rnllama_cpu_pause_mode_names[] = { "upstream", "off", "trivial", "keep1", "adpf", "adpf_wall" };
 +
 +static rnllama_cpu_pause_mode rnllama_cpu_pause_mode_get() {
 +    static const rnllama_cpu_pause_mode mode = [] {
@@ -1361,8 +1362,10 @@ index ff17efa..469ae58 100644
 +
 +struct rnllama_adpf {
 +    void *            session    = nullptr;
++    bool              attempted  = false;
 +    ggml_threadpool_t tp         = nullptr;
 +    int32_t           caller_tid = 0;
++    int64_t           t_prev_us  = 0;
 +};
 +
 +#if defined(__ANDROID__)
@@ -1401,6 +1404,7 @@ index ff17efa..469ae58 100644
 +#endif
 +
 +static constexpr int64_t RNLLAMA_ADPF_TARGET_NS = 8000000;
++static constexpr int64_t RNLLAMA_ADPF_MAX_GAP_US = 250000;
 +
 +static void rnllama_adpf_free(rnllama_adpf * adpf) {
 +    if (adpf == nullptr) {
@@ -1414,17 +1418,18 @@ index ff17efa..469ae58 100644
 +    delete adpf;
 +}
 +
-+static void rnllama_adpf_report(rnllama_adpf *& adpf, ggml_threadpool_t tp, int64_t actual_ns) {
++// returns the live session state, or nullptr when there is none; a new session restarts the interval
++static rnllama_adpf * rnllama_adpf_session(rnllama_adpf *& adpf, ggml_threadpool_t tp) {
 +#if defined(__ANDROID__)
 +    const rnllama_adpf_api * api = rnllama_adpf_api_get();
 +    if (api == nullptr) {
-+        return;
++        return nullptr;
 +    }
 +    if (adpf == nullptr) {
 +        adpf = new rnllama_adpf();
 +    }
 +    const int32_t caller_tid = (int32_t) syscall(SYS_gettid);
-+    if (adpf->session == nullptr || adpf->tp != tp || adpf->caller_tid != caller_tid) {
++    if (!adpf->attempted || adpf->tp != tp || adpf->caller_tid != caller_tid) {
 +        if (adpf->session != nullptr) {
 +            api->close_session(adpf->session);
 +            adpf->session = nullptr;
@@ -1436,25 +1441,55 @@ index ff17efa..469ae58 100644
 +            n_tids += rnllama_threadpool_worker_tids(tp, tids + 1, GGML_MAX_N_THREADS - 1);
 +        }
 +        adpf->session    = api->create_session(api->manager, tids, (size_t) n_tids, RNLLAMA_ADPF_TARGET_NS);
++        adpf->attempted  = true;
 +        adpf->tp         = tp;
 +        adpf->caller_tid = caller_tid;
++        adpf->t_prev_us  = 0;
 +        LLAMA_LOG_INFO("rnllama adpf: session %s, %d tids, target %lld ns\n",
 +                adpf->session != nullptr ? "created" : "failed", n_tids, (long long) RNLLAMA_ADPF_TARGET_NS);
 +    }
-+    if (adpf->session != nullptr) {
-+        api->report_actual(adpf->session, actual_ns > 0 ? actual_ns : 1);
-+    }
++    return adpf->session != nullptr ? adpf : nullptr;
 +#else
 +    GGML_UNUSED(adpf);
 +    GGML_UNUSED(tp);
++    return nullptr;
++#endif
++}
++
++static void rnllama_adpf_report(rnllama_adpf * adpf, int64_t actual_ns) {
++#if defined(__ANDROID__)
++    rnllama_adpf_api_get()->report_actual(adpf->session, actual_ns > 0 ? actual_ns : 1);
++#else
++    GGML_UNUSED(adpf);
 +    GGML_UNUSED(actual_ns);
 +#endif
++}
++
++// adpf: report the start-to-start interval of consecutive decode graphs, so the GPU wait at output sync counts
++static void rnllama_adpf_on_decode_start(rnllama_adpf *& adpf, ggml_threadpool_t tp, int64_t t_start_us) {
++    rnllama_adpf * live = rnllama_adpf_session(adpf, tp);
++    if (live == nullptr) {
++        return;
++    }
++    const int64_t gap_us = t_start_us - live->t_prev_us;
++    if (live->t_prev_us > 0 && gap_us <= RNLLAMA_ADPF_MAX_GAP_US) {
++        rnllama_adpf_report(live, gap_us * 1000);
++    }
++    live->t_prev_us = t_start_us;
++}
++
++// adpf_wall: report the wall time of the decode graph_compute call
++static void rnllama_adpf_on_decode_end(rnllama_adpf *& adpf, ggml_threadpool_t tp, int64_t duration_us) {
++    rnllama_adpf * live = rnllama_adpf_session(adpf, tp);
++    if (live != nullptr) {
++        rnllama_adpf_report(live, duration_us * 1000);
++    }
 +}
 +
  //
  // llama_context
  //
-@@ -172,6 +317,7 @@ llama_context::llama_context(
+@@ -172,6 +352,7 @@ llama_context::llama_context(
      // TODO warning when creating llama_context with awkward ctx size that is not a power of 2,
      //     may need to be backend-dependent
      LLAMA_LOG_INFO("%s: constructing llama_context\n", __func__);
@@ -1462,7 +1497,7 @@ index ff17efa..469ae58 100644
  
      t_start_us = model.t_start_us;
      t_load_us  = model.t_load_us;
-@@ -622,6 +768,9 @@ llama_context::~llama_context() {
+@@ -622,6 +803,9 @@ llama_context::~llama_context() {
      // wait for any pending asynchronous copies into the output buffers before they are freed
      synchronize();
  
@@ -1472,18 +1507,22 @@ index ff17efa..469ae58 100644
      // the MoE cache reads its counters from the devices
      moe_cache.reset();
  
-@@ -3160,6 +3309,10 @@ ggml_status llama_context::graph_compute(
+@@ -3160,6 +3344,14 @@ ggml_status llama_context::graph_compute(
      int n_threads        = batched ? cparams.n_threads_batch : cparams.n_threads;
      ggml_threadpool_t tp = batched ? threadpool_batch        : threadpool;
  
 +    const rnllama_cpu_pause_mode pause_mode = rnllama_cpu_pause_mode_get();
-+    const bool adpf_report = pause_mode == RNLLAMA_CPU_PAUSE_ADPF && !batched;
-+    const int64_t t_start_us = adpf_report ? ggml_time_us() : 0;
++    const bool adpf_interval = pause_mode == RNLLAMA_CPU_PAUSE_ADPF      && !batched;
++    const bool adpf_wall     = pause_mode == RNLLAMA_CPU_PAUSE_ADPF_WALL && !batched;
++    const int64_t t_start_us = adpf_interval || adpf_wall ? ggml_time_us() : 0;
++    if (adpf_interval) {
++        rnllama_adpf_on_decode_start(adpf, tp, t_start_us);
++    }
 +
      decltype(ggml_threadpool_pause) * pause_fn = nullptr;
  
      if (backend_cpu != nullptr) {
-@@ -3184,10 +3337,16 @@ ggml_status llama_context::graph_compute(
+@@ -3184,10 +3376,16 @@ ggml_status llama_context::graph_compute(
      }
  
      // stop polling while the other backends wrap up
@@ -1494,8 +1533,8 @@ index ff17efa..469ae58 100644
          pause_fn(tp);
      }
  
-+    if (adpf_report) {
-+        rnllama_adpf_report(adpf, tp, (ggml_time_us() - t_start_us) * 1000);
++    if (adpf_wall) {
++        rnllama_adpf_on_decode_end(adpf, tp, ggml_time_us() - t_start_us);
 +    }
 +
      // fprintf(stderr, "splits: %d\n", ggml_backend_sched_get_n_splits(sched));
