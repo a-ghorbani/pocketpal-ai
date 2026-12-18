@@ -1271,7 +1271,8 @@
         "startChat": "Bắt đầu trò chuyện",
         "needsMemory": "Pal này cần thiết bị có ít nhất {{size}} bộ nhớ cho mô hình nhỏ nhất của nó.",
         "noModelFits": "Thiết bị này không đủ bộ nhớ cho Pal này."
-      }
+      },
+      "pendingNote": "Đang chờ thanh toán được xử lý."
     }
   },
   "validation": {
