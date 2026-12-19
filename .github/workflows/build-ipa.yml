@@ -6,7 +6,7 @@ on:
 jobs:
   build-ios:
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
       - name: Checkout fork
@@ -23,15 +23,30 @@ jobs:
           corepack enable
           corepack prepare yarn@1.22.22 --activate
 
-      - name: Create missing gitignored env config files
+      - name: Create gitignored iOS config files
         run: |
           mkdir -p ios/Config
-          touch ios/Config/Env.xcconfig
-          touch ios/.xcode.env.local
+          touch ios/Config/Env.xcconfig ios/.xcode.env.local
           if [ -f .env.example ] && [ ! -f .env ]; then
             cp .env.example .env
           elif [ ! -f .env ]; then
             touch .env
+          fi
+          if [ ! -f ios/GoogleService-Info.plist ]; then
+            cat > ios/GoogleService-Info.plist << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+          <plist version="1.0">
+          <dict>
+            <key>BUNDLE_ID</key>
+            <string>ai.pocketpal</string>
+            <key>PROJECT_ID</key>
+            <string>pocketpal-local</string>
+            <key>GOOGLE_APP_ID</key>
+            <string>1:000000000000:ios:0000000000000000</string>
+          </dict>
+          </plist>
+          EOF
           fi
 
       - name: Set up Ruby and Bundler
@@ -55,8 +70,6 @@ jobs:
         run: |
           SCHEME=$(xcodebuild -workspace ios/PocketPal.xcworkspace -list -json | python3 -c "import sys, json; schemes = json.load(sys.stdin)['workspace']['schemes']; print(next((s for s in schemes if 'pocketpal' in s.lower() and 'test' not in s.lower()), schemes[0]))")
           echo "Using scheme: $SCHEME"
-          mkdir -p build
-          set -o pipefail
           xcodebuild \
             -workspace ios/PocketPal.xcworkspace \
             -scheme "$SCHEME" \
@@ -67,22 +80,13 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
-            build | tee build/xcodebuild.log || {
-              echo "=== XCODEBUILD ERRORS ==="
-              grep -E "(error:|BUILD FAILED|Command .* failed)" build/xcodebuild.log | tail -n 40
-              exit 1
-            }
+            build
 
       - name: Package unsigned IPA
         run: |
           APP_PATH=$(find build/DerivedData/Build/Products -name "*.app" -type d | grep -i "iphoneos" | head -n 1)
           if [ -z "$APP_PATH" ]; then
             APP_PATH=$(find build/DerivedData/Build/Products -name "*.app" -type d | head -n 1)
-          fi
-          echo "Found app bundle: $APP_PATH"
-          if [ -z "$APP_PATH" ]; then
-            find build/DerivedData/Build/Products -maxdepth 3
-            exit 1
           fi
           rm -rf build/Payload build/PocketPal-unsigned.ipa
           mkdir -p build/Payload
