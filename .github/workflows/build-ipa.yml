@@ -42,7 +42,7 @@ jobs:
 
       - name: Build unsigned Release app
         run: |
-          SCHEME=$(xcodebuild -workspace ios/PocketPal.xcworkspace -list -json | python3 -c "import sys, json; print(json.load(sys.stdin)['workspace']['schemes'][0])")
+          SCHEME=$(xcodebuild -workspace ios/PocketPal.xcworkspace -list -json | python3 -c "import sys, json; schemes = json.load(sys.stdin)['workspace']['schemes']; print(next((s for s in schemes if 'pocketpal' in s.lower() and 'test' not in s.lower()), schemes[0]))")
           echo "Using scheme: $SCHEME"
           xcodebuild \
             -workspace ios/PocketPal.xcworkspace \
@@ -57,7 +57,16 @@ jobs:
 
       - name: Package unsigned IPA
         run: |
-          APP_PATH=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          APP_PATH=$(find build/DerivedData/Build/Products -name "*.app" -type d | grep -i "iphoneos" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            APP_PATH=$(find build/DerivedData/Build/Products -name "*.app" -type d | head -n 1)
+          fi
+          echo "Found app bundle: $APP_PATH"
+          if [ -z "$APP_PATH" ]; then
+            find build/DerivedData/Build/Products -maxdepth 3
+            exit 1
+          fi
+          rm -rf build/Payload build/PocketPal-unsigned.ipa
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
           cd build && zip -qry PocketPal-unsigned.ipa Payload
