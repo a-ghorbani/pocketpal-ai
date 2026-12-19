@@ -52,6 +52,7 @@ import {LocalApiServerCard} from './LocalApiServerCard';
 import {PurchasesCard} from './PurchasesCard';
 
 import {useTheme} from '../../hooks';
+import {DEFAULT_HF_DOMAIN} from '../../config/hfEndpoint';
 
 import {createStyles} from './styles';
 import {CacheTypeMenuRow} from './CacheTypeMenuRow';
@@ -122,6 +123,13 @@ export const SettingsScreen: React.FC = observer(() => {
   const draftModelMenu = useMenuAnchor();
   const searchProviderMenu = useMenuAnchor();
   const [showHfTokenDialog, setShowHfTokenDialog] = useState(false);
+  const [endpointDraft, setEndpointDraft] = useState<string | undefined>(
+    undefined,
+  );
+  const [endpointSaved, setEndpointSaved] = useState(false);
+  // `undefined` means "not edited yet" — fall back to the stored value so the
+  // field also picks up the endpoint restored asynchronously at startup.
+  const endpointValue = endpointDraft ?? hfStore.hfEndpoint;
   const [showAuthSheet, setShowAuthSheet] = useState(false);
   const [showSearchKeySheet, setShowSearchKeySheet] = useState(false);
   const [gpuSupported, setGpuSupported] = useState(false);
@@ -1585,6 +1593,65 @@ export const SettingsScreen: React.FC = observer(() => {
                     disabled={!hfStore.isTokenPresent}
                     onValueChange={value => hfStore.setUseHfToken(value)}
                   />
+                </View>
+
+                {/* Custom model download source (mirror) */}
+                <Divider style={styles.divider} />
+                <View style={styles.textContainer}>
+                  <Text variant="titleMedium" style={styles.textLabel}>
+                    {l10n.settings.hfEndpointLabel}
+                  </Text>
+                  <Text variant="labelSmall" style={styles.textDescription}>
+                    {l10n.settings.hfEndpointDescription}
+                  </Text>
+                  <View style={styles.endpointRow}>
+                    <TextInput
+                      testID="hf-endpoint-input"
+                      value={endpointValue}
+                      placeholder={DEFAULT_HF_DOMAIN}
+                      onChangeText={text => {
+                        setEndpointDraft(text);
+                        setEndpointSaved(false);
+                      }}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      style={styles.endpointInput}
+                    />
+                    <Button
+                      testID="hf-endpoint-save"
+                      mode="outlined"
+                      style={styles.menuButton}
+                      onPress={async () => {
+                        await hfStore.setHfEndpoint(endpointValue.trim());
+                        setEndpointDraft(undefined);
+                        setEndpointSaved(true);
+                      }}>
+                      {l10n.common.save}
+                    </Button>
+                  </View>
+                  <View style={styles.endpointFooter}>
+                    <Text variant="labelSmall" style={styles.textDescription}>
+                      {endpointSaved
+                        ? l10n.settings.hfEndpointSaved
+                        : hfStore.isUsingCustomEndpoint
+                          ? t(l10n.settings.hfEndpointActive, {
+                              endpoint: hfStore.hfEndpoint,
+                            })
+                          : l10n.settings.hfEndpointDefaultActive}
+                    </Text>
+                    {hfStore.isUsingCustomEndpoint && (
+                      <Button
+                        mode="text"
+                        compact
+                        onPress={async () => {
+                          await hfStore.resetHfEndpoint();
+                          setEndpointDraft(undefined);
+                          setEndpointSaved(false);
+                        }}>
+                        {l10n.settings.hfEndpointReset}
+                      </Button>
+                    )}
+                  </View>
                 </View>
               </View>
             </Card.Content>
