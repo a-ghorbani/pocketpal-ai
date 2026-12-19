@@ -1030,98 +1030,287 @@ index ec75e51..8103185 100644
      const { llamaStopCompletion } = getJsi()
      return llamaStopCompletion(this.id)
    }
+diff --git a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-backend.cpp b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-backend.cpp
+index 815e645..bb1083f 100644
+--- a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-backend.cpp
++++ b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-backend.cpp
+@@ -20,6 +20,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <algorithm>
++#include <atomic>
+ #include <unordered_map>
+ #include <unordered_set>
+ #include <vector>
+@@ -1235,6 +1236,7 @@ struct ggml_backend_sched {
+     struct ggml_backend_sched_split * splits;
+     int n_splits;
+     int splits_capacity;
++    uint64_t rnllama_split_gen; // process-unique id of the current split, so callers can cache per-assignment facts
+ 
+     // pipeline parallelism support
+     int n_copies;
+@@ -1531,6 +1533,8 @@ static void ggml_backend_sched_set_if_supported(ggml_backend_sched_t sched, stru
+ 
+ // assigns backends to ops and splits the graph into subgraphs that can be computed on the same backend
+ void ggml_backend_sched_split_graph(ggml_backend_sched_t sched, struct ggml_cgraph * graph) {
++    static std::atomic<uint64_t> rnllama_split_gen_next{1};
++    sched->rnllama_split_gen = rnllama_split_gen_next.fetch_add(1, std::memory_order_relaxed);
+     // reset splits
+     sched->n_splits = 0;
+     sched->n_graph_inputs = 0;
+@@ -2665,6 +2669,10 @@ void ggml_backend_sched_set_realloc_callback(ggml_backend_sched_t sched, ggml_ba
+     sched->callback_realloc_user_data = user_data;
+ }
+ 
++extern "C" uint64_t rnllama_sched_split_gen(ggml_backend_sched_t sched) {
++    return sched->rnllama_split_gen;
++}
++
+ int ggml_backend_sched_get_n_splits(ggml_backend_sched_t sched) {
+     GGML_ASSERT(sched);
+     return sched->n_splits;
 diff --git a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c
-index 2dcb345..9ab31f9 100644
+index 2dcb345..43fd8c8 100644
 --- a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c
 +++ b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c
 @@ -195,6 +195,10 @@ static int sched_yield (void) {
  #if defined(__FreeBSD__)
  #include <pthread_np.h>
  #endif
-+#if defined(__linux__)
-+#include <sys/syscall.h>
++#if defined(__ANDROID__)
++#include <android/log.h>
 +#include <unistd.h>
 +#endif
  
  typedef void * thread_ret_t;
  
-@@ -509,6 +513,7 @@ struct ggml_threadpool {
-     int          n_threads;   // Number of threads in the pool
+@@ -510,6 +514,14 @@ struct ggml_threadpool {
      int32_t      prio;        // Scheduling priority
      uint32_t     poll;        // Polling level (0 - no polling)
-+    bool         pause_keep_one; // RNLLAMA_CPU_PAUSE_MODE=keep1: worker 1 polls through a pause
  
-     enum ggml_status ec;
- };
-@@ -519,6 +524,7 @@ struct ggml_compute_state {
-     ggml_thread_t thrd;
-     int  last_graph;
-     bool pending;
-+    atomic_int tid;
- #endif
-     bool cpumask[GGML_MAX_N_THREADS];
-     struct ggml_threadpool * threadpool;
-@@ -3400,6 +3406,10 @@ static thread_ret_t ggml_graph_compute_secondary_thread(void* data) {
-     struct ggml_compute_state * state = (struct ggml_compute_state *) data;
-     struct ggml_threadpool * threadpool = state->threadpool;
- 
-+#if defined(__linux__)
-+    atomic_store_explicit(&state->tid, (int) syscall(SYS_gettid), memory_order_release);
++#if defined(__ANDROID__)
++    bool          rn_keep_one;     // RNLLAMA_CPU_PAUSE_MODE=keep1|keepcaller: worker 1 polls through a pause
++    bool          rn_keep_caller;  // keepcaller: worker 1 polls on the caller's cpufreq policy
++    bool          rn_keep_logged;
++    int64_t       rn_keep_poll_us; // keepcaller wall-time poll budget; 0 means the normal poll rounds
++    atomic_ullong rn_keep_mask;    // CPUs worker 1 polls on during the current pause; 0 keeps its affinity
 +#endif
 +
-     ggml_thread_apply_priority(threadpool->prio);
-     if (ggml_thread_cpumask_is_valid(state->cpumask)) {
-         ggml_thread_apply_affinity(state->cpumask);
-@@ -3408,6 +3418,15 @@ static thread_ret_t ggml_graph_compute_secondary_thread(void* data) {
+     enum ggml_status ec;
+ };
+ 
+@@ -2940,10 +2952,178 @@ static void ggml_threadpool_resume_locked(struct ggml_threadpool * threadpool) {
+ }
+ #endif
+ 
++#if defined(__ANDROID__) && !defined(GGML_USE_OPENMP)
++#define RN_KC_MAX_CPUS 64
++
++static uint64_t       rn_kc_policy[RN_KC_MAX_CPUS];
++static long           rn_kc_max_khz[RN_KC_MAX_CPUS];
++static int            rn_kc_n_cpus;
++static pthread_once_t rn_kc_once = PTHREAD_ONCE_INIT;
++
++static bool rn_kc_read(const char * path, char * buf, size_t size) {
++    FILE * f = fopen(path, "r");
++    if (f == NULL) {
++        return false;
++    }
++    const size_t n = fread(buf, 1, size - 1, f);
++    fclose(f);
++    buf[n] = '\0';
++    return n > 0;
++}
++
++// parses a cpufreq cpu list: "0 1 2 3" or "0-5"
++static uint64_t rn_kc_parse_cpus(const char * s) {
++    uint64_t mask = 0;
++    while (*s) {
++        char * end;
++        const long a = strtol(s, &end, 10);
++        if (end == s) {
++            s++;
++            continue;
++        }
++        long b = a;
++        if (*end == '-') {
++            const char * t = end + 1;
++            b = strtol(t, &end, 10);
++            if (end == t) {
++                b = a;
++            }
++        }
++        for (long c = a; c <= b && c < RN_KC_MAX_CPUS; c++) {
++            if (c >= 0) {
++                mask |= 1ULL << c;
++            }
++        }
++        s = end;
++    }
++    return mask;
++}
++
++static void rn_kc_init(void) {
++    const long n = sysconf(_SC_NPROCESSORS_CONF);
++    rn_kc_n_cpus = n < 1 ? 1 : (n > RN_KC_MAX_CPUS ? RN_KC_MAX_CPUS : (int) n);
++    char path[128];
++    char buf[256];
++    for (int i = 0; i < rn_kc_n_cpus; i++) {
++        uint64_t mask = 0;
++        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/related_cpus", i);
++        if (rn_kc_read(path, buf, sizeof(buf))) {
++            mask = rn_kc_parse_cpus(buf);
++        }
++        if (mask == 0) {
++            snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/affected_cpus", i);
++            if (rn_kc_read(path, buf, sizeof(buf))) {
++                mask = rn_kc_parse_cpus(buf);
++            }
++        }
++        rn_kc_policy[i] = mask | (1ULL << i);
++        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i);
++        rn_kc_max_khz[i] = rn_kc_read(path, buf, sizeof(buf)) ? atol(buf) : 0;
++    }
++}
++
++// the caller's policy minus the caller's CPU; if the caller is alone there, the other policy with the highest max freq
++static uint64_t rn_kc_target(int cpu) {
++    if (cpu < 0 || cpu >= rn_kc_n_cpus) {
++        return 0;
++    }
++    const uint64_t policy = rn_kc_policy[cpu];
++    const uint64_t target = policy & ~(1ULL << cpu);
++    if (target != 0) {
++        return target;
++    }
++    long     best      = -1;
++    uint64_t best_mask = 0;
++    for (int i = 0; i < rn_kc_n_cpus; i++) {
++        if ((rn_kc_policy[i] & policy) == 0 && rn_kc_max_khz[i] > best) {
++            best      = rn_kc_max_khz[i];
++            best_mask = rn_kc_policy[i];
++        }
++    }
++    return best_mask;
++}
++
++static void rn_kc_fmt(uint64_t mask, char * buf, size_t size) {
++    size_t len = 0;
++    buf[0] = '\0';
++    for (int c = 0; c < RN_KC_MAX_CPUS && len + 4 < size; c++) {
++        if (mask & (1ULL << c)) {
++            len += snprintf(buf + len, size - len, len ? ",%d" : "%d", c);
++        }
++    }
++}
++
++// called by the caller thread under the mutex, before the pause is published
++static void rn_kc_prepare(struct ggml_threadpool * threadpool) {
++    if (threadpool->n_threads < 2 || threadpool->poll == 0) {
++        if (!threadpool->rn_keep_logged) {
++            threadpool->rn_keep_logged = true;
++            GGML_LOG_INFO("rnllama keepcaller: inactive (n_threads %d, poll %u)\n", threadpool->n_threads, threadpool->poll);
++            __android_log_print(ANDROID_LOG_INFO, "RNLlama", "rnllama keepcaller: inactive (n_threads %d, poll %u)", threadpool->n_threads, threadpool->poll);
++        }
++        return;
++    }
++    pthread_once(&rn_kc_once, rn_kc_init);
++    const int      cpu    = sched_getcpu();
++    const uint64_t target = rn_kc_target(cpu);
++    atomic_store_explicit(&threadpool->rn_keep_mask, target, memory_order_relaxed);
++    if (!threadpool->rn_keep_logged) {
++        threadpool->rn_keep_logged = true;
++        char policy_str[256];
++        char target_str[256];
++        rn_kc_fmt(cpu >= 0 && cpu < rn_kc_n_cpus ? rn_kc_policy[cpu] : 0, policy_str, sizeof(policy_str));
++        rn_kc_fmt(target, target_str, sizeof(target_str));
++        GGML_LOG_INFO("rnllama keepcaller: caller cpu %d policy {%s} -> worker cpus {%s}\n", cpu, policy_str, target_str);
++        __android_log_print(ANDROID_LOG_INFO, "RNLlama", "rnllama keepcaller: caller cpu %d policy {%s} -> worker cpus {%s}", cpu, policy_str, target_str);
++    }
++}
++
++// worker 1 during a pause: poll until resume, stop or the budget, on the keepcaller CPUs if any, then restore its affinity
++static void rn_keep_polling(struct ggml_threadpool * threadpool) {
++    const uint64_t mask = threadpool->rn_keep_caller ? atomic_load_explicit(&threadpool->rn_keep_mask, memory_order_relaxed) : 0;
++    cpu_set_t prev;
++    bool moved = false;
++    if (mask != 0 && sched_getaffinity(0, sizeof(prev), &prev) == 0) {
++        cpu_set_t want;
++        CPU_ZERO(&want);
++        for (int c = 0; c < RN_KC_MAX_CPUS; c++) {
++            if (mask & (1ULL << c)) {
++                CPU_SET(c, &want);
++            }
++        }
++        moved = sched_setaffinity(0, sizeof(want), &want) == 0;
++    }
++
++    if (threadpool->rn_keep_poll_us > 0) {
++        const int64_t t_end = ggml_time_us() + threadpool->rn_keep_poll_us;
++        for (uint64_t i = 0; threadpool->pause && !threadpool->stop; i++) {
++            ggml_thread_cpu_relax();
++            if ((i & 1023) == 1023 && ggml_time_us() >= t_end) {
++                break;
++            }
++        }
++    } else {
++        const uint64_t n_rounds = 1024UL * 128 * threadpool->poll;
++        for (uint64_t i = 0; threadpool->pause && !threadpool->stop && i < n_rounds; i++) {
++            ggml_thread_cpu_relax();
++        }
++    }
++
++    if (moved) {
++        sched_setaffinity(0, sizeof(prev), &prev);
++    }
++}
++#endif
++
+ void ggml_threadpool_pause(struct ggml_threadpool * threadpool) {
+ #ifndef GGML_USE_OPENMP
+     ggml_mutex_lock(&threadpool->mutex);
+     if (!threadpool->pause) {
++#if defined(__ANDROID__)
++       if (threadpool->rn_keep_caller) {
++           rn_kc_prepare(threadpool);
++       }
++#endif
+        ggml_threadpool_pause_locked(threadpool);
+     }
+     ggml_mutex_unlock(&threadpool->mutex);
+@@ -3408,6 +3588,14 @@ static thread_ret_t ggml_graph_compute_secondary_thread(void* data) {
      while (true) {
          // Check if we need to sleep
          while (threadpool->pause) {
-+            if (threadpool->pause_keep_one && state->ith == 1) {
-+                const uint64_t n_rounds = 1024UL * 128 * threadpool->poll;
-+                for (uint64_t i = 0; threadpool->pause && !threadpool->stop && i < n_rounds; i++) {
-+                    ggml_thread_cpu_relax();
-+                }
++#if defined(__ANDROID__)
++            if (threadpool->rn_keep_one && state->ith == 1 && threadpool->poll > 0) {
++                rn_keep_polling(threadpool);
 +                if (!threadpool->pause) {
 +                    break;
 +                }
 +            }
++#endif
              GGML_PRINT_DEBUG("thread #%d inside pause loop\n", state->ith);
              ggml_mutex_lock_shared(&threadpool->mutex);
              if (threadpool->pause) {
-@@ -3490,6 +3509,9 @@ static struct ggml_threadpool * ggml_threadpool_new_impl(
+@@ -3490,6 +3678,16 @@ static struct ggml_threadpool * ggml_threadpool_new_impl(
          threadpool->poll             = tpp->poll;
          threadpool->prio             = tpp->prio;
          threadpool->ec               = GGML_STATUS_SUCCESS;
 +
++#if defined(__ANDROID__)
 +        const char * pause_mode = getenv("RNLLAMA_CPU_PAUSE_MODE");
-+        threadpool->pause_keep_one = pause_mode != NULL && strcmp(pause_mode, "keep1") == 0;
++        const char * poll_ms    = getenv("RNLLAMA_KEEPCALLER_POLL_MS");
++        threadpool->rn_keep_caller  = pause_mode != NULL && strcmp(pause_mode, "keepcaller") == 0;
++        threadpool->rn_keep_one     = threadpool->rn_keep_caller || (pause_mode != NULL && strcmp(pause_mode, "keep1") == 0);
++        threadpool->rn_keep_logged  = false;
++        threadpool->rn_keep_poll_us = threadpool->rn_keep_caller ? (int64_t) (poll_ms != NULL ? atoll(poll_ms) : 100) * 1000 : 0;
++        atomic_store_explicit(&threadpool->rn_keep_mask, 0, memory_order_relaxed);
++#endif
      }
  
      // Allocate and init workers state
-@@ -3545,6 +3567,23 @@ struct ggml_threadpool * ggml_threadpool_new(struct ggml_threadpool_params * tpp
-     return ggml_threadpool_new_impl(tpp, NULL, NULL);
- }
- 
-+int rnllama_threadpool_worker_tids(struct ggml_threadpool * threadpool, int32_t * tids, int max) {
-+    int n = 0;
-+#if !defined(GGML_USE_OPENMP) && defined(__linux__)
-+    for (int j = 1; j < threadpool->n_threads && n < max; j++) {
-+        const int tid = atomic_load_explicit(&threadpool->workers[j].tid, memory_order_acquire);
-+        if (tid > 0) {
-+            tids[n++] = tid;
-+        }
-+    }
-+#else
-+    UNUSED(threadpool);
-+    UNUSED(tids);
-+    UNUSED(max);
-+#endif
-+    return n;
-+}
-+
- enum ggml_status ggml_graph_compute(struct ggml_cgraph * cgraph, struct ggml_cplan * cplan) {
-     ggml_cpu_init();
- 
 diff --git a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m
 index fcec73f..bd110e6 100644
 --- a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m
@@ -1299,17 +1488,15 @@ index 55997ab..c6afdbc 100644
          const std::string kernel_src {
              #include "gemm_noshuffle_iq4_xs_q8_1_dp4a.cl.h"
 diff --git a/node_modules/llama.rn/vendor/llama.cpp/src/llama-context.cpp b/node_modules/llama.rn/vendor/llama.cpp/src/llama-context.cpp
-index ff17efa..0f42da1 100644
+index ff17efa..e083688 100644
 --- a/node_modules/llama.rn/vendor/llama.cpp/src/llama-context.cpp
 +++ b/node_modules/llama.rn/vendor/llama.cpp/src/llama-context.cpp
-@@ -23,6 +23,186 @@
+@@ -23,6 +23,63 @@
  #include <string>
  #include <unordered_map>
  
 +#if defined(__ANDROID__)
-+#include <dlfcn.h>
-+#include <sys/syscall.h>
-+#include <unistd.h>
++#include <android/log.h>
 +#endif
 +
 +enum rnllama_cpu_pause_mode {
@@ -1317,18 +1504,23 @@ index ff17efa..0f42da1 100644
 +    RNLLAMA_CPU_PAUSE_OFF,
 +    RNLLAMA_CPU_PAUSE_TRIVIAL,
 +    RNLLAMA_CPU_PAUSE_KEEP1,
-+    RNLLAMA_CPU_PAUSE_ADPF,
-+    RNLLAMA_CPU_PAUSE_ADPF_WALL,
++    RNLLAMA_CPU_PAUSE_KEEPCALLER,
 +};
 +
-+static const char * const rnllama_cpu_pause_mode_names[] = { "upstream", "off", "trivial", "keep1", "adpf", "adpf_wall" };
++static const char * const rnllama_cpu_pause_mode_names[] = { "upstream", "off", "trivial", "keep1", "keepcaller" };
 +
++// trivial, keep1 and keepcaller are Android-only; elsewhere they run as upstream
 +static rnllama_cpu_pause_mode rnllama_cpu_pause_mode_get() {
 +    static const rnllama_cpu_pause_mode mode = [] {
 +        const char * env = getenv("RNLLAMA_CPU_PAUSE_MODE");
 +        if (env != nullptr) {
 +            for (int i = 0; i < (int) (sizeof(rnllama_cpu_pause_mode_names) / sizeof(rnllama_cpu_pause_mode_names[0])); i++) {
 +                if (strcmp(env, rnllama_cpu_pause_mode_names[i]) == 0) {
++#if !defined(__ANDROID__)
++                    if (i != RNLLAMA_CPU_PAUSE_OFF) {
++                        return RNLLAMA_CPU_PAUSE_UPSTREAM;
++                    }
++#endif
 +                    return (rnllama_cpu_pause_mode) i;
 +                }
 +            }
@@ -1337,6 +1529,8 @@ index ff17efa..0f42da1 100644
 +    }();
 +    return mode;
 +}
++
++extern "C" uint64_t rnllama_sched_split_gen(ggml_backend_sched_t sched);
 +
 +static bool rnllama_cpu_nodes_only_get_rows(ggml_backend_sched_t sched, ggml_cgraph * gf, ggml_backend_t backend_cpu) {
 +    for (int i = 0; i < ggml_graph_n_nodes(gf); i++) {
@@ -1358,197 +1552,66 @@ index ff17efa..0f42da1 100644
 +    return true;
 +}
 +
-+extern "C" int rnllama_threadpool_worker_tids(struct ggml_threadpool * threadpool, int32_t * tids, int max);
-+
-+struct rnllama_adpf {
-+    void *            session    = nullptr;
-+    bool              attempted  = false;
-+    ggml_threadpool_t tp         = nullptr;
-+    int32_t           caller_tid = 0;
-+    int64_t           t_prev_us  = 0;
-+};
-+
-+#if defined(__ANDROID__)
-+struct rnllama_adpf_api {
-+    void * (*get_manager)()                                                         = nullptr;
-+    void * (*create_session)(void *, const int32_t *, size_t, int64_t)              = nullptr;
-+    int    (*report_actual)(void *, int64_t)                                        = nullptr;
-+    void   (*close_session)(void *)                                                 = nullptr;
-+    void *   manager                                                                = nullptr;
-+};
-+
-+static const rnllama_adpf_api * rnllama_adpf_api_get() {
-+    static const rnllama_adpf_api * api = []() -> const rnllama_adpf_api * {
-+        void * lib = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
-+        if (lib == nullptr) {
-+            return nullptr;
-+        }
-+        static rnllama_adpf_api a;
-+        a.get_manager    = (void * (*)()) dlsym(lib, "APerformanceHint_getManager");
-+        a.create_session = (void * (*)(void *, const int32_t *, size_t, int64_t)) dlsym(lib, "APerformanceHint_createSession");
-+        a.report_actual  = (int (*)(void *, int64_t)) dlsym(lib, "APerformanceHint_reportActualWorkDuration");
-+        a.close_session  = (void (*)(void *)) dlsym(lib, "APerformanceHint_closeSession");
-+        if (!a.get_manager || !a.create_session || !a.report_actual || !a.close_session) {
-+            LLAMA_LOG_WARN("rnllama adpf: APerformanceHint API unavailable\n");
-+            return nullptr;
-+        }
-+        a.manager = a.get_manager();
-+        if (a.manager == nullptr) {
-+            LLAMA_LOG_WARN("rnllama adpf: no performance hint manager\n");
-+            return nullptr;
-+        }
-+        return &a;
-+    }();
-+    return api;
-+}
-+#endif
-+
-+static constexpr int64_t RNLLAMA_ADPF_TARGET_NS = 8000000;
-+static constexpr int64_t RNLLAMA_ADPF_MAX_GAP_US = 250000;
-+
-+static void rnllama_adpf_free(rnllama_adpf * adpf) {
-+    if (adpf == nullptr) {
-+        return;
-+    }
-+#if defined(__ANDROID__)
-+    if (adpf->session != nullptr) {
-+        rnllama_adpf_api_get()->close_session(adpf->session);
-+    }
-+#endif
-+    delete adpf;
-+}
-+
-+// returns the live session state, or nullptr when there is none; a new session restarts the interval
-+static rnllama_adpf * rnllama_adpf_session(rnllama_adpf *& adpf, ggml_threadpool_t tp) {
-+#if defined(__ANDROID__)
-+    const rnllama_adpf_api * api = rnllama_adpf_api_get();
-+    if (api == nullptr) {
-+        return nullptr;
-+    }
-+    if (adpf == nullptr) {
-+        adpf = new rnllama_adpf();
-+    }
-+    const int32_t caller_tid = (int32_t) syscall(SYS_gettid);
-+    if (!adpf->attempted || adpf->tp != tp || adpf->caller_tid != caller_tid) {
-+        if (adpf->session != nullptr) {
-+            api->close_session(adpf->session);
-+            adpf->session = nullptr;
-+        }
-+        int32_t tids[GGML_MAX_N_THREADS];
-+        tids[0] = caller_tid;
-+        int n_tids = 1;
-+        if (tp != nullptr) {
-+            n_tids += rnllama_threadpool_worker_tids(tp, tids + 1, GGML_MAX_N_THREADS - 1);
-+        }
-+        adpf->session    = api->create_session(api->manager, tids, (size_t) n_tids, RNLLAMA_ADPF_TARGET_NS);
-+        adpf->attempted  = true;
-+        adpf->tp         = tp;
-+        adpf->caller_tid = caller_tid;
-+        adpf->t_prev_us  = 0;
-+        LLAMA_LOG_INFO("rnllama adpf: session %s, %d tids, target %lld ns\n",
-+                adpf->session != nullptr ? "created" : "failed", n_tids, (long long) RNLLAMA_ADPF_TARGET_NS);
-+    }
-+    return adpf->session != nullptr ? adpf : nullptr;
-+#else
-+    GGML_UNUSED(adpf);
-+    GGML_UNUSED(tp);
-+    return nullptr;
-+#endif
-+}
-+
-+static void rnllama_adpf_report(rnllama_adpf * adpf, int64_t actual_ns) {
-+#if defined(__ANDROID__)
-+    rnllama_adpf_api_get()->report_actual(adpf->session, actual_ns > 0 ? actual_ns : 1);
-+#else
-+    GGML_UNUSED(adpf);
-+    GGML_UNUSED(actual_ns);
-+#endif
-+}
-+
-+// adpf: report the start-to-start interval of consecutive decode graphs, so the GPU wait at output sync counts
-+static void rnllama_adpf_on_decode_start(rnllama_adpf *& adpf, ggml_threadpool_t tp, int64_t t_start_us) {
-+    rnllama_adpf * live = rnllama_adpf_session(adpf, tp);
-+    if (live == nullptr) {
-+        return;
-+    }
-+    const int64_t gap_us = t_start_us - live->t_prev_us;
-+    if (live->t_prev_us > 0 && gap_us <= RNLLAMA_ADPF_MAX_GAP_US) {
-+        rnllama_adpf_report(live, gap_us * 1000);
-+    }
-+    live->t_prev_us = t_start_us;
-+}
-+
-+// adpf_wall: report the wall time of the decode graph_compute call
-+static void rnllama_adpf_on_decode_end(rnllama_adpf *& adpf, ggml_threadpool_t tp, int64_t duration_us) {
-+    rnllama_adpf * live = rnllama_adpf_session(adpf, tp);
-+    if (live != nullptr) {
-+        rnllama_adpf_report(live, duration_us * 1000);
-+    }
-+}
-+
  //
  // llama_context
  //
-@@ -172,6 +352,7 @@ llama_context::llama_context(
+@@ -172,6 +229,10 @@ llama_context::llama_context(
      // TODO warning when creating llama_context with awkward ctx size that is not a power of 2,
      //     may need to be backend-dependent
      LLAMA_LOG_INFO("%s: constructing llama_context\n", __func__);
 +    LLAMA_LOG_INFO("rnllama cpu pause mode: %s\n", rnllama_cpu_pause_mode_names[rnllama_cpu_pause_mode_get()]);
++#if defined(__ANDROID__)
++    __android_log_print(ANDROID_LOG_INFO, "RNLlama", "rnllama cpu pause mode: %s", rnllama_cpu_pause_mode_names[rnllama_cpu_pause_mode_get()]);
++#endif
  
      t_start_us = model.t_start_us;
      t_load_us  = model.t_load_us;
-@@ -622,6 +803,9 @@ llama_context::~llama_context() {
-     // wait for any pending asynchronous copies into the output buffers before they are freed
-     synchronize();
+@@ -3154,12 +3215,23 @@ void llama_context::sched_graph_realloc(ggml_backend_sched_t sched, ggml_cgraph
+             lctx->n_reallocs_same, lctx->n_reallocs_diff);
+ }
  
-+    rnllama_adpf_free(adpf);
-+    adpf = nullptr;
++bool llama_context::cpu_nodes_trivial(ggml_cgraph * gf) {
++    const uint64_t gen = rnllama_sched_split_gen(sched.get());
++    if (gen != rnllama_trivial_gen) {
++        rnllama_trivial_gen = gen;
++        rnllama_trivial     = rnllama_cpu_nodes_only_get_rows(sched.get(), gf, backend_cpu);
++    }
++    return rnllama_trivial;
++}
 +
-     // the MoE cache reads its counters from the devices
-     moe_cache.reset();
- 
-@@ -3160,6 +3344,14 @@ ggml_status llama_context::graph_compute(
+ ggml_status llama_context::graph_compute(
+             ggml_cgraph * gf,
+                    bool   batched) {
      int n_threads        = batched ? cparams.n_threads_batch : cparams.n_threads;
      ggml_threadpool_t tp = batched ? threadpool_batch        : threadpool;
  
 +    const rnllama_cpu_pause_mode pause_mode = rnllama_cpu_pause_mode_get();
-+    const bool adpf_interval = pause_mode == RNLLAMA_CPU_PAUSE_ADPF      && !batched;
-+    const bool adpf_wall     = pause_mode == RNLLAMA_CPU_PAUSE_ADPF_WALL && !batched;
-+    const int64_t t_start_us = adpf_interval || adpf_wall ? ggml_time_us() : 0;
-+    if (adpf_interval) {
-+        rnllama_adpf_on_decode_start(adpf, tp, t_start_us);
-+    }
 +
      decltype(ggml_threadpool_pause) * pause_fn = nullptr;
  
      if (backend_cpu != nullptr) {
-@@ -3184,10 +3376,16 @@ ggml_status llama_context::graph_compute(
+@@ -3184,7 +3256,8 @@ ggml_status llama_context::graph_compute(
      }
  
      // stop polling while the other backends wrap up
 -    if (tp != nullptr && pause_fn != nullptr && ggml_backend_sched_get_n_splits(sched.get()) > 1) {
 +    if (tp != nullptr && pause_fn != nullptr && ggml_backend_sched_get_n_splits(sched.get()) > 1 &&
-+            pause_mode != RNLLAMA_CPU_PAUSE_OFF &&
-+            !(pause_mode == RNLLAMA_CPU_PAUSE_TRIVIAL && rnllama_cpu_nodes_only_get_rows(sched.get(), gf, backend_cpu))) {
++            pause_mode != RNLLAMA_CPU_PAUSE_OFF && !(pause_mode == RNLLAMA_CPU_PAUSE_TRIVIAL && cpu_nodes_trivial(gf))) {
          pause_fn(tp);
      }
  
-+    if (adpf_wall) {
-+        rnllama_adpf_on_decode_end(adpf, tp, ggml_time_us() - t_start_us);
-+    }
-+
-     // fprintf(stderr, "splits: %d\n", ggml_backend_sched_get_n_splits(sched));
- 
-     return status;
 diff --git a/node_modules/llama.rn/vendor/llama.cpp/src/llama-context.h b/node_modules/llama.rn/vendor/llama.cpp/src/llama-context.h
-index e7ababe..6dacbfa 100644
+index e7ababe..9c15903 100644
 --- a/node_modules/llama.rn/vendor/llama.cpp/src/llama-context.h
 +++ b/node_modules/llama.rn/vendor/llama.cpp/src/llama-context.h
-@@ -447,6 +447,8 @@ private:
+@@ -447,6 +447,11 @@ private:
      ggml_threadpool_t threadpool       = nullptr;
      ggml_threadpool_t threadpool_batch = nullptr;
  
-+    struct rnllama_adpf * adpf = nullptr;
++    // RNLLAMA_CPU_PAUSE_MODE=trivial, cached per scheduler split
++    uint64_t rnllama_trivial_gen = UINT64_MAX;
++    bool     rnllama_trivial     = false;
++    bool cpu_nodes_trivial(ggml_cgraph * gf);
 +
      ggml_abort_callback abort_callback      = nullptr;
      void *              abort_callback_data = nullptr;
