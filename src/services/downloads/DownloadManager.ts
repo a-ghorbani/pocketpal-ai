@@ -10,6 +10,7 @@ import {
 } from './types';
 
 import {Model} from '../../utils/types';
+import {getHfHost} from '../../config/hfEndpoint';
 import {
   MODEL_SIZE_TOLERANCE,
   formatBytes,
@@ -49,6 +50,30 @@ const isHuggingFaceUrl = (url: string | undefined): boolean => {
   try {
     const parsed = new URL(url);
     return parsed.protocol === 'https:' && parsed.host === 'huggingface.co';
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Downloads may additionally come from the user-configured mirror
+ * (Settings → API settings → download source). The auth token gate above stays
+ * pinned to the official host, so pointing the app at a mirror never leaks the
+ * token to it.
+ */
+const isAllowedDownloadUrl = (url: string | undefined): boolean => {
+  if (!url) {
+    return false;
+  }
+  if (isHuggingFaceUrl(url)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(url);
+    return (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.host === getHfHost()
+    );
   } catch {
     return false;
   }
@@ -340,6 +365,15 @@ export class DownloadManager {
     if (!model.downloadUrl) {
       console.error(`${TAG}: Model has no download URL`);
       throw new Error('Model has no download URL');
+    }
+
+    // Only the official host or the mirror configured in Settings may be used.
+    if (!isAllowedDownloadUrl(model.downloadUrl)) {
+      console.error(`${TAG}: Refusing untrusted download host:`, {
+        modelId: model.id,
+        url: model.downloadUrl,
+      });
+      throw new NetworkError(uiStore.l10n.errors.downloadNotTheModel);
     }
 
     const isEnoughSpace = await hasEnoughSpace(model);
