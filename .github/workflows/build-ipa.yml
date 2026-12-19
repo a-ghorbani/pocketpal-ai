@@ -23,6 +23,17 @@ jobs:
           corepack enable
           corepack prepare yarn@1.22.22 --activate
 
+      - name: Create missing gitignored env config files
+        run: |
+          mkdir -p ios/Config
+          touch ios/Config/Env.xcconfig
+          touch ios/.xcode.env.local
+          if [ -f .env.example ] && [ ! -f .env ]; then
+            cp .env.example .env
+          elif [ ! -f .env ]; then
+            touch .env
+          fi
+
       - name: Set up Ruby and Bundler
         uses: ruby/setup-ruby@v1
         with:
@@ -44,6 +55,8 @@ jobs:
         run: |
           SCHEME=$(xcodebuild -workspace ios/PocketPal.xcworkspace -list -json | python3 -c "import sys, json; schemes = json.load(sys.stdin)['workspace']['schemes']; print(next((s for s in schemes if 'pocketpal' in s.lower() and 'test' not in s.lower()), schemes[0]))")
           echo "Using scheme: $SCHEME"
+          mkdir -p build
+          set -o pipefail
           xcodebuild \
             -workspace ios/PocketPal.xcworkspace \
             -scheme "$SCHEME" \
@@ -53,7 +66,12 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
+            DEVELOPMENT_TEAM="" \
+            build | tee build/xcodebuild.log || {
+              echo "=== XCODEBUILD ERRORS ==="
+              grep -E "(error:|BUILD FAILED|Command .* failed)" build/xcodebuild.log | tail -n 40
+              exit 1
+            }
 
       - name: Package unsigned IPA
         run: |
