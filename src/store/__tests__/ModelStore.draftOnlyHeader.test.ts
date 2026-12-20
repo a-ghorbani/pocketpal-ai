@@ -450,7 +450,9 @@ describe('a tensor-name read that fails (real headers)', () => {
     serveFile(header);
     failReads[failure]();
     modelStore.models = [model];
-    await modelStore.fetchAndPersistGGUFMetadata(model);
+    const record = modelStore.models[0];
+    await modelStore.fetchAndPersistGGUFMetadata(record);
+    return record;
   };
 
   it.each(['rejected', 'short'] as const)(
@@ -462,12 +464,12 @@ describe('a tensor-name read that fails (real headers)', () => {
         mtpQwen35_4B.source.file,
       );
 
-      await readFailing(model, mtpQwen35_4B, failure);
+      const record = await readFailing(model, mtpQwen35_4B, failure);
 
-      expect(model.ggufMetadata?.architecture).toBe('qwen35');
-      expect(model.ggufMetadata?.has_trunk).toBeUndefined();
-      expect(isDraftVerdictPending(model)).toBe(true);
-      expect(isDraftOnlyModel(model)).toBe(true);
+      expect(record.ggufMetadata?.architecture).toBe('qwen35');
+      expect(record.ggufMetadata?.has_trunk).toBeUndefined();
+      expect(isDraftVerdictPending(record)).toBe(true);
+      expect(isDraftOnlyModel(record)).toBe(true);
     },
   );
 
@@ -480,10 +482,10 @@ describe('a tensor-name read that fails (real headers)', () => {
         qwen35_08B.source.file,
       );
 
-      await readFailing(model, qwen35_08B, failure);
+      const record = await readFailing(model, qwen35_08B, failure);
 
-      expect(model.ggufMetadata?.has_trunk).toBeUndefined();
-      expect(isDraftOnlyModel(model)).toBe(false);
+      expect(record.ggufMetadata?.has_trunk).toBeUndefined();
+      expect(isDraftOnlyModel(record)).toBe(false);
     },
   );
 
@@ -494,20 +496,22 @@ describe('a tensor-name read that fails (real headers)', () => {
       qwen35_08B.source.file,
     );
     await readHeader(model, qwen35_08B);
-    expect(model.ggufMetadata?.has_trunk).toBe(true);
-    model.ggufMetadata!.metadataVersion = GGUF_METADATA_VERSION - 1;
+    modelStore.models = [model];
+    const record = modelStore.models[0];
+    expect(record.ggufMetadata?.has_trunk).toBe(true);
+    record.ggufMetadata!.metadataVersion = GGUF_METADATA_VERSION - 1;
     failReads.rejected();
     (initLlama as jest.Mock).mockReset().mockResolvedValue({
       release: jest.fn().mockResolvedValue(undefined),
       isMultimodalEnabled: jest.fn().mockResolvedValue(false),
     });
 
-    await modelStore.selectModel(model);
+    await modelStore.selectModel(record);
 
     expect(loadLlamaModelInfo).toHaveBeenCalledTimes(2);
-    expect(model.ggufMetadata?.metadataVersion).toBe(GGUF_METADATA_VERSION);
-    expect(model.ggufMetadata?.has_trunk).toBe(true);
-    expect(isDraftOnlyModel(model)).toBe(false);
+    expect(record.ggufMetadata?.metadataVersion).toBe(GGUF_METADATA_VERSION);
+    expect(record.ggufMetadata?.has_trunk).toBe(true);
+    expect(isDraftOnlyModel(record)).toBe(false);
     expect(initLlama).toHaveBeenCalledTimes(1);
   });
 
