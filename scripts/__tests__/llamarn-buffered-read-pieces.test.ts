@@ -54,7 +54,9 @@ describe('llama.rn buffered model reads', () => {
     const [, args] = freads[0];
     const length = args.split(',')[1].trim();
     const piece = branch.match(
-      new RegExp(`const size_t ${length} = std::min\\([^,]+, (\\w+)\\);`),
+      new RegExp(
+        `const size_t ${length} = std::min\\(to_read - bytes_read, (\\w+)\\);`,
+      ),
     );
     expect(piece).not.toBeNull();
     const cap = constantValue(piece![1]);
@@ -62,7 +64,9 @@ describe('llama.rn buffered model reads', () => {
     expect(cap! <= MAX_SAFE_READ).toBe(true);
   });
 
-  it('reads the pieces in a loop that advances by each piece', () => {
+  it('reads each piece after the previous one, in a loop that advances by it', () => {
+    const [, args] = freads[0];
+    expect(args.split(',')[0]).toMatch(/\+ bytes_read$/);
     expect(branch).toMatch(/while \(bytes_read < to_read\)/);
     expect(branch).toMatch(/bytes_read \+= piece;/);
   });
