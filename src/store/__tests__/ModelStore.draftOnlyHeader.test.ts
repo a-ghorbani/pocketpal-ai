@@ -426,6 +426,17 @@ describe('a tensor-name read that fails (real headers)', () => {
     (console.warn as jest.Mock).mockRestore();
   });
 
+  const resetLoad = () => {
+    (initLlama as jest.Mock).mockReset().mockResolvedValue({
+      release: jest.fn().mockResolvedValue(undefined),
+      isMultimodalEnabled: jest.fn().mockResolvedValue(false),
+    });
+    runInAction(() => {
+      modelStore.context = undefined;
+      modelStore.activeModelId = undefined;
+    });
+  };
+
   const failReads = {
     rejected: () =>
       (RNFS.read as jest.Mock).mockRejectedValue(new Error('EIO')),
@@ -474,20 +485,67 @@ describe('a tensor-name read that fails (real headers)', () => {
   );
 
   it.each(['rejected', 'short'] as const)(
-    'keeps a normally named chat model with MTP layers loadable when the read is %s',
+    'holds a normally named chat model with MTP layers as draft-only while the read is %s',
     async failure => {
       const model = hfRecord(
         'unsloth',
         'Qwen3.5-0.8B-MTP-GGUF',
         qwen35_08B.source.file,
       );
+      resetLoad();
 
       const record = await readFailing(model, qwen35_08B, failure);
 
       expect(record.ggufMetadata?.has_trunk).toBeUndefined();
+      expect(isDraftOnlyModel(record)).toBe(true);
+      expect(modelStore.isModelAvailable(record.id)).toBe(false);
+      await expect(modelStore.initContext(record)).resolves.toBeNull();
+      expect(loadLlamaModelInfo).toHaveBeenCalledTimes(2);
+      expect(initLlama).not.toHaveBeenCalled();
+
+      serveFile(qwen35_08B);
+      await modelStore.initContext(record);
+
+      expect(record.ggufMetadata?.has_trunk).toBe(true);
       expect(isDraftOnlyModel(record)).toBe(false);
+      expect(initLlama).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('refuses a draft under a chat-like name whose read keeps failing', async () => {
+    const model = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      'Qwen3.5-4B-Q4_0.gguf',
+    );
+    resetLoad();
+
+    const record = await readFailing(model, mtpQwen35_4B, 'rejected');
+
+    expect(isDraftOnlyModel(record)).toBe(true);
+    await expect(modelStore.initContext(record)).resolves.toBeNull();
+    expect(loadLlamaModelInfo).toHaveBeenCalledTimes(2);
+    expect(initLlama).not.toHaveBeenCalled();
+  });
+
+  it('leaves the vision pairing of a deleted record whose trunk was never read', async () => {
+    const model = hfRecord(
+      'unsloth',
+      'Qwen3.5-0.8B-MTP-GGUF',
+      qwen35_08B.source.file,
+    );
+    const record = await readFailing(model, qwen35_08B, 'rejected');
+    runInAction(() => {
+      record.isDownloaded = false;
+      record.supportsMultimodal = true;
+      record.defaultProjectionModel = 'projector';
+    });
+
+    modelStore.healDraftVisionClassification();
+
+    expect(record.supportsMultimodal).toBe(true);
+    expect(record.defaultProjectionModel).toBe('projector');
+  });
 
   it('keeps a proven trunk through a refresh whose read fails, and loads the model', async () => {
     const model = hfRecord(
@@ -501,10 +559,7 @@ describe('a tensor-name read that fails (real headers)', () => {
     expect(record.ggufMetadata?.has_trunk).toBe(true);
     record.ggufMetadata!.metadataVersion = GGUF_METADATA_VERSION - 1;
     failReads.rejected();
-    (initLlama as jest.Mock).mockReset().mockResolvedValue({
-      release: jest.fn().mockResolvedValue(undefined),
-      isMultimodalEnabled: jest.fn().mockResolvedValue(false),
-    });
+    resetLoad();
 
     await modelStore.selectModel(record);
 
@@ -748,6 +803,45 @@ describe('records an older build read (real headers)', () => {
       expect(modelStore.availableModels.map(m => m.id)).toEqual([record.id]);
       expect(await runLaunchBackfill()).toEqual([]);
       await expectLoads(record);
+    },
+  );
+
+  it.each([
+    ['Load last model', (record: Model) => modelStore.selectModel(record)],
+    [
+      'an auto-release reload',
+      async (record: Model) => {
+        runInAction(() => {
+          modelStore.wasAutoReleased = true;
+          modelStore.lastAutoReleasedModelId = record.id;
+        });
+        await modelStore.checkAndReloadAutoReleasedModel();
+      },
+    ],
+  ])(
+    'shows a chat model with MTP layers that v1.24.0 read as draft-only until read, and %s reads it and loads',
+    async (_entry, load) => {
+      const model = hfRecord(
+        'unsloth',
+        'Qwen3.5-0.8B-MTP-GGUF',
+        qwen35_08B.source.file,
+      );
+      await readHeader(model, qwen35_08B);
+      modelStore.models = [asReadByV1240(model)];
+      const record = modelStore.models[0];
+      record.ggufMetadata!.metadataVersion = GGUF_METADATA_VERSION - 1;
+      jest.clearAllMocks();
+
+      expect(isDraftVerdictPending(record)).toBe(true);
+      expect(isDraftOnlyModel(record)).toBe(true);
+      expect(modelStore.availableModels).toEqual([]);
+
+      await load(record);
+
+      expect(loadLlamaModelInfo).toHaveBeenCalled();
+      expect(record.ggufMetadata?.has_trunk).toBe(true);
+      expect(isDraftOnlyModel(record)).toBe(false);
+      expect(initLlama).toHaveBeenCalledTimes(1);
     },
   );
 

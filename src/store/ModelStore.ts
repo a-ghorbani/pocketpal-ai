@@ -48,7 +48,11 @@ import {
 import {getRecommendedProjectionModel} from '../utils/multimodalHelpers';
 import {isModelFilePath} from '../utils/pathGuard';
 import {excludeModelsFromBackup} from '../utils/backupExclusion';
-import {isDraftOnlyModel, isDraftVerdictPending} from '../utils/mtp';
+import {
+  isDraftOnlyFilename,
+  isDraftOnlyModel,
+  isDraftVerdictPending,
+} from '../utils/mtp';
 import {getOriginalModelName} from '../utils/formatters';
 import {stopQuietly} from '../utils/stopQuietly';
 import type {OnboardingPalModelEntry} from './onboarding/onboardingPals';
@@ -201,6 +205,13 @@ const isRegularFile = async (path: string): Promise<boolean> => {
 
 const pairedDraftModel = (config?: DraftConfig): Model | undefined =>
   config?.mode === 'paired' ? config.draftModel : undefined;
+
+// Until a header re-read, an unanswered header falls back to the filename, so
+// a load can read the trunk first and the heal never acts on a guess.
+const isDraftOnlyBeforeRead = (model: Model): boolean =>
+  isDraftVerdictPending(model)
+    ? isDraftOnlyFilename(model.filename)
+    : isDraftOnlyModel(model);
 
 const readTensorTailBytes = async (
   filePath: string,
@@ -796,7 +807,7 @@ class ModelStore {
         if (model.isDownloaded && isDraftVerdictPending(model)) {
           return;
         }
-        if (model.supportsMultimodal && isDraftOnlyModel(model)) {
+        if (model.supportsMultimodal && isDraftOnlyBeforeRead(model)) {
           const cleared = new Set(this.pendingProjectionCleanupIds);
           model.compatibleProjectionModels?.forEach(id => cleared.add(id));
           if (model.defaultProjectionModel) {
@@ -2404,7 +2415,7 @@ class ModelStore {
       );
     }
 
-    if (isDraftOnlyModel(model)) {
+    if (isDraftOnlyBeforeRead(model)) {
       this.logDraftOnlyRefusal(model);
       return null;
     }

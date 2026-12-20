@@ -239,8 +239,8 @@ describe('draft-only detection', () => {
     ).toBe(true);
     expect(
       isDraftOnlyModel({
-        ggufMetadata: dmeta('qwen35', 1),
-        filename: 'Qwen3.5-0.8B-Q4_0.gguf',
+        ggufMetadata: {...dmeta('qwen35', 1), n_layers: 25, has_trunk: true},
+        filename: 'mtp-Qwen3.5-0.8B-Q4_0.gguf',
       }),
     ).toBe(false);
     // No metadata yet (pre-download): naming convention decides.
@@ -277,14 +277,11 @@ describe('draft-only detection for MTP headers', () => {
     expect(isDraftVerdictPending(model)).toBe(false);
   });
 
-  it.each([
-    ['mtp-Qwen3.5-4B-Q4_0.gguf', true],
-    ['Qwen3.5-0.8B-Q4_0.gguf', false],
-  ])(
-    'lets the filename decide while the trunk is unread (%s)',
-    (filename, expected) => {
+  it.each(['mtp-Qwen3.5-4B-Q4_0.gguf', 'Qwen3.5-0.8B-Q4_0.gguf'])(
+    'treats an MTP header whose trunk is unread as draft-only (%s)',
+    filename => {
       const model = {ggufMetadata: mtpMeta(), filename};
-      expect(isDraftOnlyModel(model)).toBe(expected);
+      expect(isDraftOnlyModel(model)).toBe(true);
       expect(isDraftVerdictPending(model)).toBe(true);
     },
   );
