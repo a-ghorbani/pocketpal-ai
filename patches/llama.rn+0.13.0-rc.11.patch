@@ -1295,3 +1295,33 @@ index e0b4164..ab1469d 100644
  
      backend_ctx->kernel_compile_opts = ggml_opencl_make_compile_opts(backend_ctx.get());
      CL_CHECK(clGetDeviceInfo(device, CL_DEVICE_MAX_COMPUTE_UNITS,
+diff --git a/node_modules/llama.rn/vendor/llama.cpp/src/llama-mmap.cpp b/node_modules/llama.rn/vendor/llama.cpp/src/llama-mmap.cpp
+index be9a3cb..229a91f 100644
+--- a/node_modules/llama.rn/vendor/llama.cpp/src/llama-mmap.cpp
++++ b/node_modules/llama.rn/vendor/llama.cpp/src/llama-mmap.cpp
+@@ -496,12 +496,19 @@ struct llama_file::impl {
+             const size_t read_offset = tell();
+             const size_t to_read = std::min(len, size - read_offset);
+ 
+-            std::size_t ret = std::fread(ptr, to_read, 1, fp);
+-            if (ferror(fp)) {
+-                throw std::runtime_error(format("read error: %s", strerror(errno)));
+-            }
+-            if (to_read > 0 && ret != 1) {
+-                throw std::runtime_error("unexpectedly reached end of file");
++            // bionic before Android 14 aborts on one read() larger than INT_MAX
++            constexpr size_t max_piece = 1ull << 30;
++            size_t bytes_read = 0;
++            while (bytes_read < to_read) {
++                const size_t piece = std::min(to_read - bytes_read, max_piece);
++                std::size_t ret = std::fread(reinterpret_cast<char *>(ptr) + bytes_read, piece, 1, fp);
++                if (ferror(fp)) {
++                    throw std::runtime_error(format("read error: %s", strerror(errno)));
++                }
++                if (ret != 1) {
++                    throw std::runtime_error("unexpectedly reached end of file");
++                }
++                bytes_read += piece;
+             }
+         } else {
+             size_t bytes_read = 0;
