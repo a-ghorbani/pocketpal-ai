@@ -487,6 +487,30 @@ describe('a tensor-name read that fails (real headers)', () => {
     },
   );
 
+  it('keeps a proven trunk through a refresh whose read fails, and loads the model', async () => {
+    const model = hfRecord(
+      'unsloth',
+      'Qwen3.5-0.8B-MTP-GGUF',
+      qwen35_08B.source.file,
+    );
+    await readHeader(model, qwen35_08B);
+    expect(model.ggufMetadata?.has_trunk).toBe(true);
+    model.ggufMetadata!.metadataVersion = GGUF_METADATA_VERSION - 1;
+    failReads.rejected();
+    (initLlama as jest.Mock).mockReset().mockResolvedValue({
+      release: jest.fn().mockResolvedValue(undefined),
+      isMultimodalEnabled: jest.fn().mockResolvedValue(false),
+    });
+
+    await modelStore.selectModel(model);
+
+    expect(loadLlamaModelInfo).toHaveBeenCalledTimes(2);
+    expect(model.ggufMetadata?.metadataVersion).toBe(GGUF_METADATA_VERSION);
+    expect(model.ggufMetadata?.has_trunk).toBe(true);
+    expect(isDraftOnlyModel(model)).toBe(false);
+    expect(initLlama).toHaveBeenCalledTimes(1);
+  });
+
   it('selects records whose header has not answered for the launch read', async () => {
     const unread = JSON.parse(JSON.stringify(persistedDraftRecord)) as Model;
     // Stamped as the current parse, so only the draft verdict selects.

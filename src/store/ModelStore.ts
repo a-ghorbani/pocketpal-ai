@@ -2094,7 +2094,8 @@ class ModelStore {
         return;
       }
       const has_trunk = metadata.nextn_predict_layers
-        ? await this.readHasTrunk(model, filePath, modelInfo)
+        ? ((await this.readHasTrunk(model, filePath, modelInfo)) ??
+          model.ggufMetadata?.has_trunk)
         : undefined;
       const {tied_embd_bytes, lazy_bytes} = await readTensorTailBytes(
         filePath,
