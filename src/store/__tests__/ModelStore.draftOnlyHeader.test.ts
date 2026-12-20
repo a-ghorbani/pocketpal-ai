@@ -659,6 +659,35 @@ describe('records an older build read (real headers)', () => {
     expect(model.ggufMetadata?.nextn_predict_layers).toBe(0);
   });
 
+  it('refuses a chat-named draft that v1.16.1 read once the load refreshes it, keeping the active model', async () => {
+    const record = await readByOlderBuild(
+      'Qwen3.5-4B-draft-Q4_0.gguf',
+      mtpQwen35_4B,
+      asReadByV1161,
+    );
+    record.ggufMetadata!.metadataVersion = GGUF_METADATA_VERSION - 1;
+    const activeContext = {
+      release: jest.fn().mockResolvedValue(undefined),
+      isMultimodalEnabled: jest.fn().mockResolvedValue(false),
+    };
+    runInAction(() => {
+      modelStore.context = activeContext as any;
+      modelStore.activeModelId = 'chat-model';
+    });
+    jest.clearAllMocks();
+    expect(isDraftVerdictPending(record)).toBe(false);
+    expect(isDraftOnlyModel(record)).toBe(false);
+
+    await modelStore.selectModel(record);
+
+    expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
+    expect(record.ggufMetadata?.has_trunk).toBe(false);
+    expect(initLlama).not.toHaveBeenCalled();
+    expect(activeContext.release).not.toHaveBeenCalled();
+    expect(modelStore.activeModelId).toBe('chat-model');
+    expect((modelStore as any).pendingModelId).toBeNull();
+  });
+
   it('refuses an mtp- draft that v1.16.1 read until one launch read settles it', async () => {
     serveFile(mtpQwen35_4B);
     const record = asReadByV1161(

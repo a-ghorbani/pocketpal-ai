@@ -2491,6 +2491,13 @@ class ModelStore {
           return this.context;
         }
 
+        const current = this.models.find(m => m.id === model.id) ?? model;
+        if (isDraftOnlyModel(current)) {
+          this.logDraftOnlyRefusal(current);
+          this.pendingModelId = null;
+          return null;
+        }
+
         // Release existing context
         await this._releaseContextInternal();
 
