@@ -1,5 +1,5 @@
 diff --git a/node_modules/llama.rn/android/src/main/java/com/rnllama/RNLlama.java b/node_modules/llama.rn/android/src/main/java/com/rnllama/RNLlama.java
-index da47b6c..974f9bf 100644
+index da47b6c..3b74573 100644
 --- a/node_modules/llama.rn/android/src/main/java/com/rnllama/RNLlama.java
 +++ b/node_modules/llama.rn/android/src/main/java/com/rnllama/RNLlama.java
 @@ -33,8 +33,8 @@ public class RNLlama {
@@ -13,6 +13,58 @@ index da47b6c..974f9bf 100644
    private static final Pattern SNAPDRAGON_8_SERIES_NAME_PATTERN =
      Pattern.compile("SNAPDRAGON\\s*8");
    private static final Pattern HEXAGON_CODENAME_PATTERN =
+@@ -186,7 +186,7 @@ public class RNLlama {
+       Log.w(TAG, "Failed to extract HTP libraries", e);
+     }
+ 
+-    String cpuFeatures = getCpuFeatures();
++    String cpuFeatures = hasExynosM1ToM3Core() || hasExynos9810Hint() ? "" : getCpuFeatures();
+     boolean hasFp16 = cpuFeatures.contains("fp16") || cpuFeatures.contains("fphp");
+     boolean hasDotProd = cpuFeatures.contains("dotprod") || cpuFeatures.contains("asimddp");
+     boolean hasI8mm = cpuFeatures.contains("i8mm");
+@@ -301,6 +301,42 @@ public class RNLlama {
+     return features.toString();
+   }
+ 
++  // Features is the kernel's global hwcap: it lists ARMv8.2 extensions even
++  // beside an ARMv8.0 Exynos M1-M3 core.
++  private static boolean hasExynosM1ToM3Core() {
++    try (BufferedReader br = new BufferedReader(new FileReader("/proc/cpuinfo"))) {
++      String implementer = null;
++      String line;
++      while ((line = br.readLine()) != null) {
++        String lower = line.toLowerCase(Locale.ROOT);
++        int idx = lower.indexOf(':');
++        if (idx == -1) {
++          continue;
++        }
++        String value = lower.substring(idx + 1).trim();
++        if (lower.startsWith("processor")) {
++          implementer = null;
++        } else if (lower.startsWith("cpu implementer")) {
++          implementer = value;
++        } else if (lower.startsWith("cpu part") && "0x53".equals(implementer)) {
++          try {
++            if (Integer.decode(value) < 0x003) {
++              return true;
++            }
++          } catch (NumberFormatException ignored) {
++          }
++        }
++      }
++    } catch (IOException ignored) {
++    }
++    return false;
++  }
++
++  private static boolean hasExynos9810Hint() {
++    String hints = lowerOrEmpty(Build.HARDWARE) + " " + lowerOrEmpty(Build.BOARD);
++    return hints.contains("exynos9810") || hints.contains("universal9810");
++  }
++
+   private static boolean tryLoadLibrary(String libraryName) {
+     try {
+       System.loadLibrary(libraryName);
 diff --git a/node_modules/llama.rn/cpp/jsi/JSICompletion.h b/node_modules/llama.rn/cpp/jsi/JSICompletion.h
 index 635965a..ef07cc8 100644
 --- a/node_modules/llama.rn/cpp/jsi/JSICompletion.h
