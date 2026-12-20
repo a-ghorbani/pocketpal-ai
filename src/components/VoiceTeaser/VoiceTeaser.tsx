@@ -11,14 +11,18 @@ import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import {scheduleOnRN} from 'react-native-worklets';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {useTheme} from '../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../hooks';
 import {L10nContext} from '../../utils';
+import {CONTENT_MAX_WIDTH, readableMargins} from '../../utils/adaptiveLayout';
 import {moveScreenReaderFocus} from '../../utils/screenReaderFocus';
 import {CloseIcon} from '../../assets/icons';
 import {Button, IconButton} from '../ui';
 import {VoiceCloud} from '../VoiceCloud';
 
 const CLOUD_SIZE = 280;
+const MIN_CLOUD_SIZE = 140;
+// Everything above and below the cloud.
+const CHROME_HEIGHT = 400;
 const CLOSE_SIZE = 44;
 const BUTTON_HEIGHT = 48;
 const PULL_DISTANCE = 80;
@@ -43,6 +47,12 @@ export const VoiceTeaser: React.FC<VoiceTeaserProps> = ({
   const l10n = useContext(L10nContext);
   const strings = l10n.voiceMode;
   const insets = useSafeAreaInsets();
+  const {window, paneWidth, paneInsets, bottomInsets} = useAdaptiveLayout();
+  const cardMargins = readableMargins(
+    {paneWidth: paneWidth - 2 * theme.spacing.m, paneInsets: bottomInsets},
+    CONTENT_MAX_WIDTH,
+  );
+  const cloudSize = Math.min(CLOUD_SIZE, window.height - CHROME_HEIGHT);
   const titleRef = useRef<HostInstance>(null);
 
   useEffect(() => {
@@ -105,14 +115,16 @@ export const VoiceTeaser: React.FC<VoiceTeaserProps> = ({
           accessibilityLabel={l10n.common.close}
           onPress={onClose}
           testID="voice-teaser-close"
-          style={styles.close}
+          style={[styles.close, {marginLeft: paneInsets.left}]}
         />
 
         <View
           style={styles.center}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants">
-          <VoiceCloud visual="still" size={CLOUD_SIZE} />
+          {cloudSize >= MIN_CLOUD_SIZE && (
+            <VoiceCloud visual="still" size={cloudSize} />
+          )}
         </View>
 
         <View
@@ -125,6 +137,8 @@ export const VoiceTeaser: React.FC<VoiceTeaserProps> = ({
               borderRadius: theme.radius.l,
               padding: theme.spacing.ml,
               gap: theme.spacing.s,
+              marginLeft: cardMargins.left,
+              marginRight: cardMargins.right,
             },
           ]}>
           <Text

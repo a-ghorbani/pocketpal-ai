@@ -8,18 +8,20 @@ import {OnboardingContent} from '../components/OnboardingContent';
 import {ItalicAccentTitle} from '../components/ItalicAccentTitle';
 import {HighlightText} from '../components/HighlightText';
 import {PhoneWithShield} from '../illustrations/PhoneWithShield';
+import {useIllustrationScale} from '../useIllustrationScale';
 import {useOnboardingHandlers} from '../useOnboardingHandlers';
 import {styles} from './styles';
 
 export const Onboarding4Screen: React.FC = observer(() => {
   const {l10n, next, goBack} = useOnboardingHandlers(4);
   const t = l10n.onboarding;
+  const scale = useIllustrationScale();
   return (
     <OnboardingScaffold
       step={4}
       illustration={
         <View style={styles.illustrationWrap}>
-          <PhoneWithShield width={85} />
+          <PhoneWithShield width={85 * scale} />
         </View>
       }
       content={

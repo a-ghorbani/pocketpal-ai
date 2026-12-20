@@ -319,7 +319,16 @@ export const PlusScreen: React.FC<PlusScreenProps> = observer(props => {
   );
 
   return (
-    <View testID="plus-screen" style={[styles.root, {paddingTop: insets.top}]}>
+    <View
+      testID="plus-screen"
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}>
       <ScrollView
         contentContainerStyle={[
           styles.content,

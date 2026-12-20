@@ -1,17 +1,11 @@
 import React, {useState, useEffect, useCallback, useContext} from 'react';
-import {
-  View,
-  FlatList,
-  ScrollView,
-  RefreshControl,
-  useWindowDimensions,
-} from 'react-native';
+import {View, FlatList, ScrollView, RefreshControl} from 'react-native';
 import {Button, Text} from 'react-native-paper';
 import {observer} from 'mobx-react-lite';
 
 import {PlusIcon} from '../../assets/icons';
 
-import {useTheme} from '../../hooks';
+import {useAdaptiveLayout, useContentMargins, useTheme} from '../../hooks';
 import {createStyles} from './styles';
 import {handlePalByType} from '../../utils/pal-type-guards';
 import {L10nContext} from '../../utils';
@@ -79,7 +73,9 @@ export const PalsScreen: React.FC = observer(() => {
   const theme = useTheme();
   const styles = createStyles(theme);
   const l10n = useContext(L10nContext);
-  const {width: windowWidth} = useWindowDimensions();
+  const {paneWidth} = useAdaptiveLayout();
+  // The grid fills the width with more columns, so it needs no limit.
+  const contentMargins = useContentMargins(Infinity);
 
   // Navigation state
   const [activeAction, setActiveAction] = useState<BottomActionType>('search');
@@ -337,7 +333,9 @@ export const PalsScreen: React.FC = observer(() => {
       </Button>
     ) : undefined;
 
-  const {columns, cardWidth} = computePalGridLayout(windowWidth);
+  const {columns, cardWidth} = computePalGridLayout(
+    paneWidth - contentMargins.marginLeft - contentMargins.marginRight,
+  );
   const filteredData = getFilteredData();
   const rows = chunkIntoRows(filteredData, columns);
   const sectionedData = getSectionedData();
@@ -347,34 +345,36 @@ export const PalsScreen: React.FC = observer(() => {
 
   return (
     <View style={styles.container}>
-      {/* Compact Auth Bar - Only for unauthenticated users and when not dismissed */}
-      {!authService.isAuthenticated && showAuthBar && (
-        <CompactAuthBar
-          isAuthenticated={authService.isAuthenticated}
-          onSignInPress={() => setShowAuth(true)}
-          onProfilePress={() => setShowProfile(true)}
-          onDismiss={() => setShowAuthBar(false)}
+      <View style={contentMargins}>
+        {/* Compact Auth Bar - Only for unauthenticated users and when not dismissed */}
+        {!authService.isAuthenticated && showAuthBar && (
+          <CompactAuthBar
+            isAuthenticated={authService.isAuthenticated}
+            onSignInPress={() => setShowAuth(true)}
+            onProfilePress={() => setShowProfile(true)}
+            onDismiss={() => setShowAuthBar(false)}
+          />
+        )}
+
+        {/* Expandable Search */}
+        <ExpandableSearch
+          isExpanded={isSearchExpanded}
+          onToggle={() => setIsSearchExpanded(!isSearchExpanded)}
+          onSearchResults={setSearchResults}
         />
-      )}
 
-      {/* Expandable Search */}
-      <ExpandableSearch
-        isExpanded={isSearchExpanded}
-        onToggle={() => setIsSearchExpanded(!isSearchExpanded)}
-        onSearchResults={setSearchResults}
-      />
-
-      {/* Filter Chips */}
-      <FilterChips
-        activeFilter={activeFilter}
-        onFilterChange={setActiveFilter}
-        isAuthenticated={authService.isAuthenticated}
-      />
+        {/* Filter Chips */}
+        <FilterChips
+          activeFilter={activeFilter}
+          onFilterChange={setActiveFilter}
+          isAuthenticated={authService.isAuthenticated}
+        />
+      </View>
 
       {/* Main Content */}
       {shouldUseSections ? (
         <ScrollView
-          contentContainerStyle={styles.listContainer}
+          contentContainerStyle={[styles.listContainer, contentMargins]}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -409,7 +409,7 @@ export const PalsScreen: React.FC = observer(() => {
               onUpdatePress={handleUpdatePress}
             />
           )}
-          contentContainerStyle={styles.listContainer}
+          contentContainerStyle={[styles.listContainer, contentMargins]}
           ListEmptyComponent={renderEmptyState}
           ListFooterComponent={restoreRow}
           refreshControl={

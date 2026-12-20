@@ -1,4 +1,9 @@
-import {View, TouchableWithoutFeedback, Text} from 'react-native';
+import {
+  View,
+  TouchableWithoutFeedback,
+  Text,
+  useWindowDimensions,
+} from 'react-native';
 import React, {
   useState,
   useEffect,
@@ -15,7 +20,9 @@ import {Surface} from '../ui';
 import {useTheme} from '../../hooks';
 import {L10nContext} from '../../utils';
 
-import {createStyles} from './styles';
+import {createStyles, TOOLTIP_WIDTH} from './styles';
+
+const EDGE_MARGIN = 8;
 
 interface MemoryStats {
   totalMemory: number;
@@ -41,6 +48,7 @@ export const UsageStats: React.FC<UsageStatsProps> = ({
   });
   const theme = useTheme();
   const l10n = useContext(L10nContext);
+  const {width: windowWidth} = useWindowDimensions();
 
   const styles = useMemo(() => createStyles(theme), [theme]);
 
@@ -100,7 +108,10 @@ export const UsageStats: React.FC<UsageStatsProps> = ({
             styles.tooltip,
             {
               top: menuPosition.y + height,
-              left: menuPosition.x - 10,
+              left: Math.min(
+                menuPosition.x - 10,
+                windowWidth - TOOLTIP_WIDTH - EDGE_MARGIN,
+              ),
             },
           ]}>
           <Text style={styles.tooltipTitle}>
@@ -127,6 +138,7 @@ export const UsageStats: React.FC<UsageStatsProps> = ({
       styles,
       menuPosition,
       height,
+      windowWidth,
       l10n.components.usageStats.tooltip,
     ],
   );

@@ -2,7 +2,9 @@ import {I18nManager, StyleSheet} from 'react-native';
 
 import type {Theme} from '../../../../utils/types';
 
-export const createStyles = (theme: Theme) =>
+const BAR_MAX_WIDTH = 440;
+
+export const createStyles = (theme: Theme, isShort: boolean) =>
   StyleSheet.create({
     root: {
       flex: 1,
@@ -12,8 +14,25 @@ export const createStyles = (theme: Theme) =>
       // stepper dots (#e5e3e1) to blend into the background.
       backgroundColor: theme.colors.surface,
     },
+    pages: {
+      flexDirection: 'row',
+    },
+    page: {
+      width: '50%',
+    },
+    lowerPage: {
+      flex: 1,
+    },
     body: {
       flex: 1,
+      paddingHorizontal: theme.spacing.sm,
+      paddingVertical: theme.spacing.m,
+    },
+    scroll: {
+      flex: 1,
+    },
+    scrollContent: {
+      flexGrow: 1,
       paddingHorizontal: theme.spacing.sm,
       paddingVertical: theme.spacing.m,
       position: 'relative',
@@ -26,7 +45,7 @@ export const createStyles = (theme: Theme) =>
     bodyTop: {
       alignItems: 'center',
       paddingTop: theme.spacing.xxl,
-      gap: theme.spacing.ml,
+      gap: isShort ? theme.spacing.sm : theme.spacing.ml,
     },
     topLeftSlot: {
       position: 'absolute',
@@ -36,6 +55,8 @@ export const createStyles = (theme: Theme) =>
       zIndex: 2,
     },
     bottom: {
-      paddingHorizontal: 0,
+      width: '100%',
+      maxWidth: BAR_MAX_WIDTH,
+      alignSelf: 'center',
     },
   });

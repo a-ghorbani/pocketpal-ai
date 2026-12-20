@@ -7,7 +7,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {SearchIcon, UserIcon} from '../../../../assets/icons';
 
-import {useTheme} from '../../../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../../../hooks';
 import {L10nContext} from '../../../../utils';
 
 import {createStyles} from './styles';
@@ -57,13 +57,18 @@ export const BottomActionBar: React.FC<BottomActionBarProps> = observer(
     const insets = useSafeAreaInsets();
     const styles = createStyles(theme, insets);
     const l10n = useContext(L10nContext);
+    const {bottomInsets} = useAdaptiveLayout();
 
     const iconSize = 24;
     const iconColor = theme.colors.onSurfaceVariant;
 
     return (
       <View style={styles.container}>
-        <View style={styles.actionBar}>
+        <View
+          style={[
+            styles.actionBar,
+            {marginLeft: bottomInsets.left, marginRight: bottomInsets.right},
+          ]}>
           {/* Search */}
           <ActionButton
             action="search"

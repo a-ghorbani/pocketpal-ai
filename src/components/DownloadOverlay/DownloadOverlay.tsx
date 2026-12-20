@@ -7,7 +7,7 @@ import {reaction} from 'mobx';
 import {modelStore, uiStore} from '../../store';
 import {DownloadBanner} from './DownloadBanner';
 import {overlayStyles as createStyles} from './styles';
-import {useTheme} from '../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../hooks';
 
 /**
  * Mounts the DownloadBanner over the navigator. Persists across navigation
@@ -19,7 +19,7 @@ import {useTheme} from '../../hooks';
 export const DownloadOverlay: React.FC = observer(() => {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
-  const styles = createStyles(theme, insets.top);
+  const styles = createStyles(theme, insets.top, useAdaptiveLayout());
   const previousIds = useRef<Set<string>>(new Set());
 
   // Clear the per-download dismissal when a download disappears (completed

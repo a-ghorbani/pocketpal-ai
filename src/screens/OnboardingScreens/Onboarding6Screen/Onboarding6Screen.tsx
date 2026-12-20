@@ -3,7 +3,7 @@ import {Text, View} from 'react-native';
 import {observer} from 'mobx-react';
 
 import {modelStore, uiStore} from '../../../store';
-import {useTheme} from '../../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../../hooks';
 import {
   entryId,
   resolvePalForTopic,
@@ -14,6 +14,7 @@ import {ItalicAccentTitle} from '../components/ItalicAccentTitle';
 import {DeviceInfoChip} from '../components/DeviceInfoChip';
 import {ModelRadioGroup, type ModelOption} from '../components/ModelRadioGroup';
 import {PipMascot} from '../illustrations/PipMascot';
+import {useIllustrationScale} from '../useIllustrationScale';
 import {useOnboardingHandlers} from '../useOnboardingHandlers';
 import {createStyles} from './styles';
 
@@ -31,8 +32,10 @@ const formatSize = (bytes: number | undefined): string => {
 export const Onboarding6Screen: React.FC = observer(() => {
   const {l10n, goBack, finish, isFinishing} = useOnboardingHandlers(6);
   const theme = useTheme();
-  const styles = createStyles(theme);
+  const {isShort} = useAdaptiveLayout();
+  const styles = createStyles(theme, isShort);
   const t = l10n.onboarding;
+  const scale = useIllustrationScale();
   const topic = uiStore.onboardingState.selectedTopic;
   const pal = resolvePalForTopic(topic);
   const selectedId = uiStore.onboardingState.selectedModelId;
@@ -92,10 +95,10 @@ export const Onboarding6Screen: React.FC = observer(() => {
     <OnboardingScaffold
       step={6}
       layout="top"
-      content={
+      lead={
         <>
           <View style={styles.header}>
-            <PipMascot width={66} />
+            <PipMascot width={66 * scale} />
             <ItalicAccentTitle title={pal.name} align="center" />
             <Text style={styles.palBody}>{palBody}</Text>
           </View>
@@ -103,16 +106,18 @@ export const Onboarding6Screen: React.FC = observer(() => {
             ramSuffix={t.screen6.deviceRamSuffix}
             freeSuffix={t.screen6.deviceFreeSuffix}
           />
-          <View style={styles.options}>
-            <Text style={styles.subtitle}>{subtitle}</Text>
-            <ModelRadioGroup
-              options={options}
-              selectedId={selectedId}
-              recommendedBadgeLabel={t.screen6.recommended}
-              onSelect={id => uiStore.setOnboardingModelId(id)}
-            />
-          </View>
         </>
+      }
+      content={
+        <View style={styles.options}>
+          <Text style={styles.subtitle}>{subtitle}</Text>
+          <ModelRadioGroup
+            options={options}
+            selectedId={selectedId}
+            recommendedBadgeLabel={t.screen6.recommended}
+            onSelect={id => uiStore.setOnboardingModelId(id)}
+          />
+        </View>
       }
       bottomBar={
         <OnboardingBottomBar

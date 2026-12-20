@@ -15,6 +15,7 @@ import {mockPurchaseStore as purchaseStore} from '../../../../__mocks__/stores/p
 import {deviceRam, ensureRamRead} from '../../../services/plus/deviceRam';
 import {dismissPlus, openPlus, plusGate} from '../../../services/plus/gate';
 import {setShipOverride} from '../../../services/plus/shipOverride';
+import {computeAdaptiveLayout} from '../../../utils/adaptiveLayout';
 import {bannerStyles, overlayStyles} from '../../DownloadOverlay/styles';
 import {
   claimPlusReturnFocus,
@@ -149,7 +150,16 @@ describe('PlusHost', () => {
     const root = StyleSheet.flatten(getByTestId('plus-host').props.style);
     const theme = themeFixtures.lightTheme;
 
-    expect(root.zIndex).toBeGreaterThan(overlayStyles(theme, 0).root.zIndex);
+    const layout = computeAdaptiveLayout(
+      {width: 390, height: 844},
+      {top: 0, right: 0, bottom: 0, left: 0},
+      {status: null, fold: null},
+      {sidebarHidden: true, isRTL: false},
+    );
+
+    expect(root.zIndex).toBeGreaterThan(
+      overlayStyles(theme, 0, layout).root.zIndex,
+    );
     expect(root.elevation).toBeGreaterThan(bannerStyles(theme).root.elevation);
     expect(root).toMatchObject({position: 'absolute', top: 0, bottom: 0});
   });

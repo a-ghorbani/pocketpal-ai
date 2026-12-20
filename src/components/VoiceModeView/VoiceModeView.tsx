@@ -1,12 +1,5 @@
 import React, {useCallback, useContext, useEffect, useMemo} from 'react';
-import {
-  BackHandler,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import {BackHandler, Pressable, StyleSheet, Text, View} from 'react-native';
 
 import {observer} from 'mobx-react';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
@@ -22,7 +15,7 @@ import Animated, {
 import {scheduleOnRN} from 'react-native-worklets';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {useTheme} from '../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../hooks';
 import {voiceModeStore} from '../../store';
 import {L10nContext} from '../../utils';
 import {CloseIcon, MicrophoneIcon, MicrophoneOffIcon} from '../../assets/icons';
@@ -32,6 +25,12 @@ import {useVoiceModeControls} from './controls';
 import {useAnnounceVoiceStatus, voiceStatus} from './status';
 
 const CLOUD_SIZE = 280;
+const MIN_CLOUD_SIZE = 140;
+const TOP_HEIGHT = 64;
+// The status under the cloud, with the gap between them.
+const STATUS_HEIGHT = 96;
+// Everything above and below the cloud.
+const CHROME_HEIGHT = 300;
 const CONTROL_SIZE = 64;
 const PULL_DISTANCE = 80;
 /** A downward flick this fast (pt/s) collapses the view whatever the distance. */
@@ -55,7 +54,22 @@ export const VoiceModeView: React.FC = observer(() => {
 
   const collapse = useCallback(() => voiceModeStore.setPresentation('bar'), []);
 
-  const {height} = useWindowDimensions();
+  const {window, crease, sidebarWidth} = useAdaptiveLayout();
+  const {height} = window;
+  // Half open like a laptop, the cloud stands on the upper page and the
+  // controls lie on the lower one. Half open like a book, all keep to one page.
+  const hinge = crease?.runs === 'across' ? crease : null;
+  const spine = crease?.runs === 'down' && sidebarWidth === 0 ? crease : null;
+  const stageHeight = hinge && hinge.start - insets.top - TOP_HEIGHT;
+  const cloudSize = Math.min(
+    CLOUD_SIZE,
+    Math.max(
+      MIN_CLOUD_SIZE,
+      stageHeight === null
+        ? height - CHROME_HEIGHT
+        : stageHeight - STATUS_HEIGHT,
+    ),
+  );
   const reduceMotion = useReducedMotion();
   const offset = useSharedValue(reduceMotion ? 0 : height);
 
@@ -150,6 +164,7 @@ export const VoiceModeView: React.FC = observer(() => {
             paddingTop: insets.top,
             paddingBottom: insets.bottom + theme.spacing.xl,
           },
+          spine && {paddingRight: window.width - spine.start},
         ]}
         accessibilityViewIsModal
         onAccessibilityEscape={collapse}
@@ -176,14 +191,19 @@ export const VoiceModeView: React.FC = observer(() => {
           </Text>
         </Pressable>
 
-        <View style={[styles.center, {gap: theme.spacing.xl}]}>
+        <View
+          style={[
+            styles.center,
+            {gap: theme.spacing.xl},
+            stageHeight !== null && {flex: 0, height: stageHeight},
+          ]}>
           <Pressable
             onPress={tapCloud}
             accessibilityRole="button"
             accessibilityLabel={l10n.voiceMode.cloudLabel}
             accessibilityHint={hint}
             testID="voice-cloud">
-            <VoiceCloud visual={visual} size={CLOUD_SIZE} />
+            <VoiceCloud visual={visual} size={cloudSize} />
           </Pressable>
           <View style={[styles.status, {gap: theme.spacing.xs}]}>
             <Text style={[theme.typography.titleL, {color: theme.colors.text}]}>
@@ -204,7 +224,15 @@ export const VoiceModeView: React.FC = observer(() => {
           </View>
         </View>
 
-        <View style={[styles.controls, {gap: theme.spacing.xxl}]}>
+        <View
+          style={[
+            styles.controls,
+            {gap: theme.spacing.xxl},
+            hinge && [
+              styles.controlsOnLowerPage,
+              {marginTop: hinge.end - hinge.start},
+            ],
+          ]}>
           <Pressable
             onPress={toggleMute}
             accessibilityRole="switch"
@@ -246,7 +274,7 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   top: {
-    height: 64,
+    height: TOP_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -267,6 +295,10 @@ const styles = StyleSheet.create({
   controls: {
     flexDirection: 'row',
     justifyContent: 'center',
+  },
+  controlsOnLowerPage: {
+    flex: 1,
+    alignItems: 'center',
   },
   control: {
     width: CONTROL_SIZE,

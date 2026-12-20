@@ -17,7 +17,7 @@ import {
   REGEX_LINK,
 } from '@flyerhq/react-native-link-preview';
 
-import {useTheme} from '../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../hooks';
 
 import {styles} from './styles';
 import {MarkdownView} from '../MarkdownView';
@@ -85,6 +85,7 @@ export const TextMessage = ({
       ? message.text
       : '';
   const theme = useTheme();
+  const {header, paneInsets} = useAdaptiveLayout();
   const user = React.useContext(UserContext);
   const isUserRow = message.author?.id === user?.id;
   const [previewData, setPreviewData] = React.useState(
@@ -221,7 +222,13 @@ export const TextMessage = ({
             icon="close"
             size={24}
             iconColor="white"
-            style={imagePreviewCloseButton}
+            style={[
+              imagePreviewCloseButton,
+              header && {
+                top: header.top,
+                right: Math.max(paneInsets.right, header.right),
+              },
+            ]}
             onPress={() => setSelectedImageIndex(null)}
           />
           <Image

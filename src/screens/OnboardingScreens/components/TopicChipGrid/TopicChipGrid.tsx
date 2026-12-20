@@ -1,10 +1,12 @@
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
 
-import {useTheme} from '../../../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../../../hooks';
 import {TOPIC_KEYS, type TopicKey} from '../../../../store/onboarding/types';
 import {topicChipGlyphs} from '../../../../assets/onboarding/illustrations';
 import {createStyles} from './styles';
+
+const THREE_COLUMNS_MIN_WIDTH = 600;
 
 export type TopicChipGridProps = {
   selected: TopicKey | null;
@@ -20,7 +22,12 @@ export const TopicChipGrid: React.FC<TopicChipGridProps> = ({
   descriptions,
 }) => {
   const theme = useTheme();
-  const styles = createStyles(theme);
+  const {window, isWide, isShort} = useAdaptiveLayout();
+  const styles = createStyles(theme, {
+    // One page of two facing ones is as narrow as a phone.
+    columns: !isWide && window.width >= THREE_COLUMNS_MIN_WIDTH ? 3 : 2,
+    isShort,
+  });
   return (
     <View accessibilityRole="radiogroup" style={styles.grid}>
       {TOPIC_KEYS.map(key => {
@@ -39,7 +46,11 @@ export const TopicChipGrid: React.FC<TopicChipGridProps> = ({
         const chipBody = (
           <>
             {Glyph ? (
-              <Glyph width={40} height={40} fill={theme.colors.onBackground} />
+              <Glyph
+                width={styles.glyph.width}
+                height={styles.glyph.height}
+                fill={theme.colors.onBackground}
+              />
             ) : null}
             <View style={styles.textBlock}>
               <Text style={styles.label}>{labels[key]}</Text>

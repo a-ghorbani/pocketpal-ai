@@ -9,6 +9,8 @@ export const createStyles = (theme: Theme) =>
     },
     scrollView: {
       flex: 1,
+    },
+    scrollContent: {
       padding: 16,
     },
     card: {

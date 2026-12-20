@@ -8,7 +8,8 @@ export const createStyles = (theme: Theme) => {
     theme.typography.headlineH1.fontFamily === FONT_FAMILIES.FRAUNCES_MEDIUM;
   return StyleSheet.create({
     header: {
-      width: 369,
+      width: '100%',
+      maxWidth: 369,
       alignItems: 'center',
       gap: theme.spacing.sm,
     },
