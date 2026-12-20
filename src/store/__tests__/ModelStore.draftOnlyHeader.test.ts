@@ -747,6 +747,35 @@ describe('records an older build read (real headers)', () => {
     expect((modelStore as any).pendingModelId).toBeNull();
   });
 
+  it('refuses on the stored record when the caller passes a stale copy that claims a trunk', async () => {
+    const stored = await readByOlderBuild(
+      'Qwen3.5-4B-draft-Q4_0.gguf',
+      mtpQwen35_4B,
+      record => record,
+    );
+    expect(stored.ggufMetadata?.has_trunk).toBe(false);
+    const staleCopy: Model = {
+      ...stored,
+      ggufMetadata: {...stored.ggufMetadata!, has_trunk: true},
+    };
+    const activeContext = {
+      release: jest.fn().mockResolvedValue(undefined),
+      isMultimodalEnabled: jest.fn().mockResolvedValue(false),
+    };
+    runInAction(() => {
+      modelStore.context = activeContext as any;
+      modelStore.activeModelId = 'chat-model';
+    });
+    jest.clearAllMocks();
+    expect(isDraftOnlyModel(staleCopy)).toBe(false);
+
+    await modelStore.selectModel(staleCopy);
+
+    expect(initLlama).not.toHaveBeenCalled();
+    expect(activeContext.release).not.toHaveBeenCalled();
+    expect(modelStore.activeModelId).toBe('chat-model');
+  });
+
   it('refuses an mtp- draft that v1.16.1 read until one launch read settles it', async () => {
     serveFile(mtpQwen35_4B);
     const record = asReadByV1161(

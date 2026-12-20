@@ -200,7 +200,23 @@ describe('the CPU rung elsewhere is unchanged', () => {
       'rnllama_jni_v8_2_dotprod',
       {HARDWARE: 'samsungexynos9820', BOARD: 'universal9820'},
     ],
-    ['synthetic-armv9-dotprod-i8mm', 'rnllama_jni_v8_2_dotprod_i8mm', {}],
+    ['oneplus-6', 'rnllama_jni_v8_2', {HARDWARE: 'qcom', BOARD: 'sdm845'}],
+    [
+      'redmi-12c',
+      'rnllama_jni_v8_2_dotprod',
+      {HARDWARE: 'mt6768', BOARD: 'aether'},
+    ],
+    [
+      'pixel-9',
+      'rnllama_jni_v8_2_dotprod_i8mm',
+      {HARDWARE: 'tokay', BOARD: 'tokay'},
+    ],
+    // CPU rung only: the Hexagon/Adreno gate above it picks the hexagon_opencl build there.
+    [
+      'galaxy-s23',
+      'rnllama_jni_v8_2_dotprod_i8mm',
+      {HARDWARE: 'qcom', BOARD: 'kalama'},
+    ],
     // Left open: offline M3 cores and no hint, which MIDR cannot see.
     ['galaxy-s9-global-m3-offline', 'rnllama_jni_v8_2', {}],
   ])('%s stays on %s', (name, rung, hints: Hints) => {

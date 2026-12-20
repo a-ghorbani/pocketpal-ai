@@ -2,7 +2,8 @@
 
 Read by `llamarn-armv82-ladder.test.ts`.
 
-- `synthetic-*.cpuinfo.log`: written for the test. `synthetic-exynos-m4-m5` has Exynos M4 (part `0x003`) and M5 (part `0x004`) cores, which are ARMv8.2. `synthetic-armv9-dotprod-i8mm` is a Cortex-A510/A715/X3 phone with dotprod and i8mm.
+- `synthetic-exynos-m4-m5.cpuinfo.log`: written for the test. It has Exynos M4 (part `0x003`) and M5 (part `0x004`) cores, which are ARMv8.2.
+- `oneplus-6`, `redmi-12c`, `pixel-9`, `galaxy-s23`: `adb shell cat /proc/cpuinfo` on those phones, unedited.
 - `galaxy-s9-global-m3-offline.cpuinfo.log`: `galaxy-s9-global` with processors 4-7 (the Exynos M3 cluster) removed, which is how `/proc/cpuinfo` prints with those cores offline.
 - All other files: copied unchanged from [pytorch/cpuinfo](https://github.com/pytorch/cpuinfo) `test/cpuinfo/<name>.log`, under this license:
 
