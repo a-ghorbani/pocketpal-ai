@@ -42,6 +42,18 @@ def exclude_x86_64_simulator(project)
   end
 end
 
+# Some pods still declare iOS 9-13 targets, below the minimum current Xcode
+# versions support. Raise those to the app's minimum; never lower a higher one.
+def raise_pod_deployment_targets(installer, minimum)
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      current = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+      next if current.nil? || Gem::Version.new(current) >= Gem::Version.new(minimum)
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = minimum
+    end
+  end
+end
+
 # The AppIntents wrapper includes llama.rn's core headers, which only the
 # llama-rn pod's own header paths resolve (common.h before ggml-cpu/common.h).
 def add_llama_rn_headers_to_wrapper(installer, user_project)
@@ -248,6 +260,7 @@ target 'PocketPal' do
       end
     end
 
+    raise_pod_deployment_targets(installer, ios_version)
     resolve_ggml_headers_by_search_path(installer)
     exclude_x86_64_simulator(installer.pods_project)
     installer.aggregate_targets.map(&:user_project).uniq(&:path).each do |user_project|
