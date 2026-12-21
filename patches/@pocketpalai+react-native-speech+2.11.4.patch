@@ -1,8 +1,8 @@
 diff --git a/node_modules/@pocketpalai/react-native-speech/android/src/main/java/com/pocketpalai/speech/RNSpeechModule.kt b/node_modules/@pocketpalai/react-native-speech/android/src/main/java/com/pocketpalai/speech/RNSpeechModule.kt
-index 30fdceb..8c3ef67 100644
+index 30fdceb..2f813ac 100644
 --- a/node_modules/@pocketpalai/react-native-speech/android/src/main/java/com/pocketpalai/speech/RNSpeechModule.kt
 +++ b/node_modules/@pocketpalai/react-native-speech/android/src/main/java/com/pocketpalai/speech/RNSpeechModule.kt
-@@ -2,8 +2,12 @@ package com.pocketpalai.speech
+@@ -2,14 +2,19 @@ package com.pocketpalai.speech
  
  import java.util.UUID
  import java.util.Locale
@@ -15,7 +15,14 @@ index 30fdceb..8c3ef67 100644
  import android.os.Build
  import android.os.Bundle
  import android.os.Handler
-@@ -44,8 +48,6 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+ import android.os.Looper
+ import android.content.Intent
+ import android.content.Context
++import android.content.pm.PackageManager
+ import android.speech.tts.Voice
+ import android.media.AudioFormat
+ import android.media.AudioTrack
+@@ -44,8 +49,6 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
  
    companion object {
      const val NAME = "RNSpeech"
@@ -24,7 +31,7 @@ index 30fdceb..8c3ef67 100644
      private const val DUCKED_VOLUME = 0.2f
      // Covers synthesis and LLM waits between chunks without taking focus again.
      private const val HELD_FOCUS_IDLE_MS = 5000L
-@@ -58,32 +60,51 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -58,32 +61,51 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
        "language" to Locale.getDefault().toLanguageTag()
      )
    }
@@ -89,7 +96,7 @@ index 30fdceb..8c3ef67 100644
  
    private var isDucking = false
  
-@@ -155,25 +176,27 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -155,25 +177,27 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
  
    // OS speech (TextToSpeech) holds focus only with `ducking`, for the whole queue: released
    // HELD_FOCUS_IDLE_MS after it goes idle, so other audio does not swell between utterances.
@@ -125,7 +132,7 @@ index 30fdceb..8c3ef67 100644
              // Don't auto-resume; let JS decide based on the event. Speech the app paused stays paused.
              emitOnAudioInterruption(
                Arguments.createMap().apply {
-@@ -190,7 +213,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -190,7 +214,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    }
  
    private val osIdleFocusRelease = IdleFocusRelease(
@@ -134,7 +141,7 @@ index 30fdceb..8c3ef67 100644
      HELD_FOCUS_IDLE_MS,
      { delayMs, task -> mainHandler.postDelayed(task, delayMs) },
      { osFocusManager.abandonFocus() }
-@@ -201,7 +224,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -201,7 +225,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
     * regain; during a loss (also after a stop() during it) what is queued is held until [resume].
     */
    private fun holdOsFocus() {
@@ -143,7 +150,7 @@ index 30fdceb..8c3ef67 100644
        if (osFocusManager.isLost && !isPaused) {
          isPaused = true
          heldWhileIdle = true
-@@ -220,7 +243,8 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -220,7 +244,8 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    private fun pauseOsSpeech() {
      synchronized(queueLock) {
        osIdleFocusRelease.arm()
@@ -153,7 +160,7 @@ index 30fdceb..8c3ef67 100644
        if (!isSupportedPausing) {
          // Before Android 8 TextToSpeech cannot pause: stop rather than talk over the call.
          stopOsSpeech()
-@@ -230,7 +254,15 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -230,7 +255,15 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
          it.status == SpeechStatus.PENDING || it.status == SpeechStatus.SPEAKING
        }
        isPaused = true
@@ -170,7 +177,7 @@ index 30fdceb..8c3ef67 100644
      }
    }
  
-@@ -245,49 +277,26 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -245,49 +278,26 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
        synchronized(queueLock) {
          if (currentQueueIndex in speechQueue.indices) {
            val item = speechQueue[currentQueueIndex]
@@ -226,7 +233,7 @@ index 30fdceb..8c3ef67 100644
    private fun getSpeechParams(): Bundle {
      val params = Bundle()
      val volume = (globalOptions["volume"] as? Number)?.toFloat() ?: 1.0f
-@@ -331,160 +340,97 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -331,160 +341,97 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
      }
    }
  
@@ -463,7 +470,7 @@ index 30fdceb..8c3ef67 100644
    private fun applyGlobalOptions() {
      globalOptions["language"]?.let {
        val locale = Locale.forLanguageTag(it as String)
-@@ -592,15 +538,12 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -592,15 +539,12 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    }
  
    override fun initialize(options: ReadableMap) {
@@ -482,7 +489,7 @@ index 30fdceb..8c3ef67 100644
    }
  
    override fun getAvailableVoices(language: String?, promise: Promise) {
-@@ -631,12 +574,22 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -631,12 +575,22 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    }
  
    override fun isSpeaking(promise: Promise) {
@@ -505,7 +512,7 @@ index 30fdceb..8c3ef67 100644
      ensureInitialized(promise) {
        stopOsSpeech()
        promise.resolve(null)
-@@ -644,6 +597,10 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -644,6 +598,10 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    }
  
    override fun pause(promise: Promise) {
@@ -516,7 +523,7 @@ index 30fdceb..8c3ef67 100644
      ensureInitialized(promise) {
        synchronized(queueLock) {
          if (!isSupportedPausing || isPaused || !synthesizer.isSpeaking || speechQueue.isEmpty()) {
-@@ -660,6 +617,10 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -660,6 +618,10 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    }
  
    override fun resume(promise: Promise) {
@@ -527,7 +534,7 @@ index 30fdceb..8c3ef67 100644
      ensureInitialized(promise) {
        synchronized(queueLock) {
          // Without pause support (before Android 8) nothing is PAUSED, but a held queue still resumes.
-@@ -708,7 +669,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -708,7 +670,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
        )
        return
      }
@@ -536,7 +543,7 @@ index 30fdceb..8c3ef67 100644
        isDucking = globalOptions["ducking"] as? Boolean ?: false
        if (isDucking) holdOsFocus()
        val utteranceId = getUniqueID()
-@@ -737,7 +698,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -737,7 +699,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
        )
        return
      }
@@ -545,7 +552,21 @@ index 30fdceb..8c3ef67 100644
        val validatedOptions = getValidatedOptions(options)
        isDucking = validatedOptions["ducking"] as? Boolean ?: false
        if (isDucking) holdOsFocus()
-@@ -776,20 +737,15 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -771,25 +733,28 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+     }
+   }
+ 
++  /** Before the first start. Without it the framework would quietly use the default engine instead. */
++  private fun isEngineInstalled(name: String): Boolean {
++    val service = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE).setPackage(name)
++    return reactApplicationContext.packageManager
++      .queryIntentServices(service, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
++  }
++
+   override fun setEngine(engineName: String, promise: Promise) {
+-    if (cachedEngines?.any { it.name == engineName } == false) {
++    val available = cachedEngines?.any { it.name == engineName } ?: isEngineInstalled(engineName)
++    if (!available) {
        promise.reject("engine_error", "Engine '$engineName' is not available")
        return
      }
@@ -570,7 +591,7 @@ index 30fdceb..8c3ef67 100644
    }
  
     override fun openVoiceDataInstaller(promise: Promise) {
-@@ -802,7 +758,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -802,7 +767,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
        val packageManager = activity.packageManager
        val enginePackage = VoiceInstallerTarget.enginePackage(
          selected = selectedEngine,
@@ -579,7 +600,7 @@ index 30fdceb..8c3ef67 100644
          hasInstaller = { pkg ->
            Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage(pkg).resolveActivity(packageManager) != null
          }
-@@ -1087,18 +1043,14 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -1087,18 +1052,14 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
      }
    }
  
