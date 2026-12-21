@@ -1,5 +1,5 @@
 diff --git a/node_modules/@pocketpalai/react-native-speech/android/src/main/java/com/pocketpalai/speech/RNSpeechModule.kt b/node_modules/@pocketpalai/react-native-speech/android/src/main/java/com/pocketpalai/speech/RNSpeechModule.kt
-index 30fdceb..2f813ac 100644
+index 30fdceb..bae06f6 100644
 --- a/node_modules/@pocketpalai/react-native-speech/android/src/main/java/com/pocketpalai/speech/RNSpeechModule.kt
 +++ b/node_modules/@pocketpalai/react-native-speech/android/src/main/java/com/pocketpalai/speech/RNSpeechModule.kt
 @@ -2,14 +2,19 @@ package com.pocketpalai.speech
@@ -31,7 +31,7 @@ index 30fdceb..2f813ac 100644
      private const val DUCKED_VOLUME = 0.2f
      // Covers synthesis and LLM waits between chunks without taking focus again.
      private const val HELD_FOCUS_IDLE_MS = 5000L
-@@ -58,32 +61,51 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -58,32 +61,49 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
        "language" to Locale.getDefault().toLanguageTag()
      )
    }
@@ -84,19 +84,19 @@ index 30fdceb..2f813ac 100644
    private var globalOptions: MutableMap<String, Any> = defaultOptions.toMutableMap()
  
 -  private var isPaused = false
+-  private var isResuming = false
 +  @Volatile private var isPaused = false
-   private var isResuming = false
    // Why OS speech is on hold: the app's pause(), or a focus loss while nothing was playing.
 -  private var pausedByApp = false
 +  @Volatile private var pausedByApp = false
    private var heldWhileIdle = false
-   private var currentQueueIndex = -1
+-  private var currentQueueIndex = -1
 -  private val speechQueue = mutableListOf<SpeechQueueItem>()
 +  private val speechQueue = CopyOnWriteArrayList<SpeechQueueItem>()
  
    private var isDucking = false
  
-@@ -155,25 +177,27 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -155,25 +175,27 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
  
    // OS speech (TextToSpeech) holds focus only with `ducking`, for the whole queue: released
    // HELD_FOCUS_IDLE_MS after it goes idle, so other audio does not swell between utterances.
@@ -132,7 +132,7 @@ index 30fdceb..2f813ac 100644
              // Don't auto-resume; let JS decide based on the event. Speech the app paused stays paused.
              emitOnAudioInterruption(
                Arguments.createMap().apply {
-@@ -190,7 +214,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -190,7 +212,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    }
  
    private val osIdleFocusRelease = IdleFocusRelease(
@@ -141,7 +141,7 @@ index 30fdceb..2f813ac 100644
      HELD_FOCUS_IDLE_MS,
      { delayMs, task -> mainHandler.postDelayed(task, delayMs) },
      { osFocusManager.abandonFocus() }
-@@ -201,7 +225,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -201,7 +223,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
     * regain; during a loss (also after a stop() during it) what is queued is held until [resume].
     */
    private fun holdOsFocus() {
@@ -150,7 +150,7 @@ index 30fdceb..2f813ac 100644
        if (osFocusManager.isLost && !isPaused) {
          isPaused = true
          heldWhileIdle = true
-@@ -220,7 +244,8 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -220,74 +242,52 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    private fun pauseOsSpeech() {
      synchronized(queueLock) {
        osIdleFocusRelease.arm()
@@ -160,9 +160,12 @@ index 30fdceb..2f813ac 100644
        if (!isSupportedPausing) {
          // Before Android 8 TextToSpeech cannot pause: stop rather than talk over the call.
          stopOsSpeech()
-@@ -230,7 +255,15 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
-         it.status == SpeechStatus.PENDING || it.status == SpeechStatus.SPEAKING
+         return
        }
+-      val active = synthesizer.isSpeaking || speechQueue.any {
+-        it.status == SpeechStatus.PENDING || it.status == SpeechStatus.SPEAKING
+-      }
++      val active = isSpeechLeft()
        isPaused = true
 -      if (active) synthesizer.stop() else heldWhileIdle = true
 +      heldWhileIdle = !active
@@ -177,13 +180,22 @@ index 30fdceb..2f813ac 100644
      }
    }
  
-@@ -245,49 +278,26 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+   /** Stops OS speech and drops its queue; releases its focus (after the regain, during a transient loss). */
+   private fun stopOsSpeech() {
+-    // isSpeaking is false between two queued utterances; the queue still has one to speak.
+-    val queued = synchronized(queueLock) {
+-      speechQueue.any { it.status == SpeechStatus.PENDING || it.status == SpeechStatus.SPEAKING }
+-    }
+-    if (synthesizer.isSpeaking || isPaused || queued) {
++    if (isPaused || isSpeechLeft()) {
+       synthesizer.stop()
        synchronized(queueLock) {
-         if (currentQueueIndex in speechQueue.indices) {
-           val item = speechQueue[currentQueueIndex]
+-        if (currentQueueIndex in speechQueue.indices) {
+-          val item = speechQueue[currentQueueIndex]
 -          emitOnStopped(getEventData(item.utteranceId))
-+          emitOsEvent { emitOnStopped(getEventData(item.utteranceId)) }
-         }
+-        }
++        speechQueue.firstOrNull { it.status == SpeechStatus.SPEAKING || it.status == SpeechStatus.PAUSED }
++          ?.let { item -> emitOsEvent { emitOnStopped(getEventData(item.utteranceId)) } }
          resetQueueState()
        }
      }
@@ -233,7 +245,15 @@ index 30fdceb..2f813ac 100644
    private fun getSpeechParams(): Bundle {
      val params = Bundle()
      val volume = (globalOptions["volume"] as? Number)?.toFloat() ?: 1.0f
-@@ -331,160 +341,97 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -323,168 +323,93 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+   private fun resetQueueState() {
+     synchronized(queueLock) {
+       speechQueue.clear()
+-      currentQueueIndex = -1
+       isPaused = false
+-      isResuming = false
+       pausedByApp = false
+       heldWhileIdle = false
      }
    }
  
@@ -312,10 +332,12 @@ index 30fdceb..2f813ac 100644
 +        systemTts.post {
 +          speechQueue.find { it.utteranceId == utteranceId }?.let { item ->
 +            osIdleFocusRelease.cancel()
-+            item.status = SpeechStatus.SPEAKING
-+            if (isResuming && item.position > 0) {
++            // Playback is in order: what the engine had before this one ended without a report.
++            speechQueue.takeWhile { it !== item }
++              .filter { it.status == SpeechStatus.SPEAKING }
++              .forEach(::failItem)
++            if (item.offset > 0) {
 +              emitOsEvent { emitOnResume(getEventData(utteranceId)) }
-+              isResuming = false
 +            } else {
 +              emitOsEvent { emitOnStart(getEventData(utteranceId)) }
              }
@@ -331,18 +353,14 @@ index 30fdceb..2f813ac 100644
 -                  if (currentQueueIndex < 0) osIdleFocusRelease.arm()
 -                }
 -              }
+-            }
 +        }
 +      }
 +      override fun onDone(utteranceId: String) {
 +        systemTts.post {
 +          speechQueue.find { it.utteranceId == utteranceId }?.let { item ->
-+            item.status = SpeechStatus.COMPLETED
 +            emitOsEvent { emitOnFinish(getEventData(utteranceId)) }
-+            if (!isPaused) {
-+              currentQueueIndex++
-+              processNextQueueItem()
-+              if (currentQueueIndex < 0) osIdleFocusRelease.arm()
-             }
++            endItem(item, SpeechStatus.COMPLETED)
            }
 -          override fun onError(utteranceId: String) {
 -            synchronized(queueLock) {
@@ -355,18 +373,14 @@ index 30fdceb..2f813ac 100644
 -                  if (currentQueueIndex < 0) osIdleFocusRelease.arm()
 -                }
 -              }
+-            }
 +        }
 +      }
 +      override fun onError(utteranceId: String) {
 +        systemTts.post {
 +          speechQueue.find { it.utteranceId == utteranceId }?.let { item ->
-+            item.status = SpeechStatus.ERROR
 +            emitOsEvent { emitOnError(getEventData(utteranceId)) }
-+            if (!isPaused) {
-+              currentQueueIndex++
-+              processNextQueueItem()
-+              if (currentQueueIndex < 0) osIdleFocusRelease.arm()
-             }
++            endItem(item, SpeechStatus.ERROR)
            }
 -          override fun onStop(utteranceId: String, interrupted: Boolean) {
 -            synchronized(queueLock) {
@@ -386,10 +400,11 @@ index 30fdceb..2f813ac 100644
 +          speechQueue.find { it.utteranceId == utteranceId }?.let { item ->
 +            if (isPaused) {
 +              item.status = SpeechStatus.PAUSED
-+              emitOsEvent { emitOnPause(getEventData(utteranceId)) }
++              reportPause()
 +            } else {
-+              item.status = SpeechStatus.COMPLETED
++              // Not our stop(), which clears the queue: another app flushed the engine.
 +              emitOsEvent { emitOnStopped(getEventData(utteranceId)) }
++              endItem(item, SpeechStatus.COMPLETED)
              }
            }
 -          override fun onRangeStart(utteranceId: String, start: Int, end: Int, frame: Int) {
@@ -462,15 +477,112 @@ index 30fdceb..2f813ac 100644
  
 +  /** No OS speech is queued, playing or on hold, so stop, pause and resume need no engine. */
 +  private fun isOsSpeechIdle(): Boolean =
-+    !systemTts.hasUnfinishedSpeech && (systemTts.engine == null || !isPaused && speechQueue.none {
-+      it.status == SpeechStatus.PENDING || it.status == SpeechStatus.SPEAKING ||
-+        it.status == SpeechStatus.PAUSED
-+    })
++    !systemTts.hasUnfinishedSpeech && (systemTts.engine == null || !isPaused && !isSpeechLeft())
 +
    private fun applyGlobalOptions() {
      globalOptions["language"]?.let {
        val locale = Locale.forLanguageTag(it as String)
-@@ -592,15 +539,12 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -555,52 +480,83 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+     return validated
+   }
+ 
+-  private fun processNextQueueItem() {
++  /**
++   * Only [item] is over: the engine reports an error or an empty utterance at once, while an earlier
++   * one still plays.
++   */
++  private fun endItem(item: SpeechQueueItem, status: SpeechStatus) {
+     synchronized(queueLock) {
+-      if (isPaused) return
++      item.status = status
++      if (!isSpeechLeft()) {
++        // A hold with nothing left to resume would hold the next speak() for good.
++        isPaused = false
++        pausedByApp = false
++        heldWhileIdle = false
++      }
++      speakNextItem()
++      if (isPaused) reportPause()
++    }
++  }
+ 
+-      if (currentQueueIndex in 0 until speechQueue.size) {
+-        val item = speechQueue[currentQueueIndex]
+-        if (item.status == SpeechStatus.PENDING || item.status == SpeechStatus.PAUSED) {
+-          applyOptions(item.options)
+-          val params = getSpeechParams()
+-          val textToSpeak: String
+-
+-          if (item.status == SpeechStatus.PAUSED) {
+-            item.offset = item.position
+-            textToSpeak = item.text.substring(item.offset)
+-            isResuming = true
+-          } else {
+-            item.offset = 0
+-            textToSpeak = item.text
+-          }
+-          val queueMode = if (isResuming) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+-          synthesizer.speak(textToSpeak, queueMode, params, item.utteranceId)
++  /** The engine will not report on [item]. Posted, so that speak() resolves before its event. */
++  private fun failItem(item: SpeechQueueItem) {
++    item.status = SpeechStatus.ERROR
++    systemTts.post { emitOsEvent { emitOnError(getEventData(item.utteranceId)) } }
++  }
+ 
+-          if (currentQueueIndex == speechQueue.size - 1) {
+-            applyGlobalOptions()
+-          }
+-        } else {
+-          currentQueueIndex++
+-          processNextQueueItem()
+-        }
+-      } else {
+-        currentQueueIndex = -1
+-        applyGlobalOptions()
++  private fun reportPause() {
++    if (speechQueue.any { it.status == SpeechStatus.SPEAKING }) return
++    speechQueue.firstOrNull { it.status == SpeechStatus.PAUSED }
++      ?.let { emitOsEvent { emitOnPause(getEventData(it.utteranceId)) } }
++  }
++
++  private fun isSpeechLeft(): Boolean = speechQueue.any {
++    it.status == SpeechStatus.PENDING || it.status == SpeechStatus.SPEAKING ||
++      it.status == SpeechStatus.PAUSED
++  }
++
++  /**
++   * Gives the engine the first item it does not have yet. Always the first, and SPEAKING from here
++   * on: a callback may still be waiting for the worker, and the engine's own queue keeps this order.
++   */
++  private fun speakNextItem() {
++    synchronized(queueLock) {
++      if (isPaused) return
++      while (true) {
++        val item = speechQueue.firstOrNull {
++          it.status == SpeechStatus.PENDING || it.status == SpeechStatus.PAUSED
++        } ?: break
++        item.offset = item.position
++        item.status = SpeechStatus.SPEAKING
++        applyOptions(item.options)
++        val text = item.text.substring(item.offset)
++        val result = synthesizer.speak(text, TextToSpeech.QUEUE_ADD, getSpeechParams(), item.utteranceId)
++        if (result == TextToSpeech.SUCCESS) break
++        failItem(item)
++      }
++      if (speechQueue.none { it.status == SpeechStatus.PENDING }) applyGlobalOptions()
++      if (!isSpeechLeft()) osIdleFocusRelease.arm()
++    }
++  }
++
++  private fun enqueue(item: SpeechQueueItem) {
++    synchronized(queueLock) {
++      speechQueue.add(item)
++      // Our own state decides: isSpeaking is also true while the engine loads a voice, just after
++      // stop(), and for other apps. It only tells that an engine which died has lost what it had.
++      if (speechQueue.none { it.status == SpeechStatus.SPEAKING } || !synthesizer.isSpeaking) {
++        speakNextItem()
+       }
+     }
    }
  
    override fun initialize(options: ReadableMap) {
@@ -489,7 +601,7 @@ index 30fdceb..2f813ac 100644
    }
  
    override fun getAvailableVoices(language: String?, promise: Promise) {
-@@ -631,12 +575,22 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -631,12 +587,25 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    }
  
    override fun isSpeaking(promise: Promise) {
@@ -498,7 +610,11 @@ index 30fdceb..2f813ac 100644
 +      return
 +    }
      ensureInitialized(promise) {
-       promise.resolve(synthesizer.isSpeaking || isPaused)
+-      promise.resolve(synthesizer.isSpeaking || isPaused)
++      // Between two utterances the engine is silent, but the next one is waiting.
++      promise.resolve(
++        synthesizer.isSpeaking || isPaused || speechQueue.any { it.status == SpeechStatus.PENDING }
++      )
      }
    }
  
@@ -512,7 +628,7 @@ index 30fdceb..2f813ac 100644
      ensureInitialized(promise) {
        stopOsSpeech()
        promise.resolve(null)
-@@ -644,6 +598,10 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -644,9 +613,13 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    }
  
    override fun pause(promise: Promise) {
@@ -522,8 +638,12 @@ index 30fdceb..2f813ac 100644
 +    }
      ensureInitialized(promise) {
        synchronized(queueLock) {
-         if (!isSupportedPausing || isPaused || !synthesizer.isSpeaking || speechQueue.isEmpty()) {
-@@ -660,6 +618,10 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+-        if (!isSupportedPausing || isPaused || !synthesizer.isSpeaking || speechQueue.isEmpty()) {
++        if (!isSupportedPausing || isPaused || !isSpeechLeft()) {
+           promise.resolve(false)
+         } else {
+           isPaused = true
+@@ -660,6 +633,10 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    }
  
    override fun resume(promise: Promise) {
@@ -534,7 +654,29 @@ index 30fdceb..2f813ac 100644
      ensureInitialized(promise) {
        synchronized(queueLock) {
          // Without pause support (before Android 8) nothing is PAUSED, but a held queue still resumes.
-@@ -708,7 +670,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -667,10 +644,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+           promise.resolve(false)
+           return@ensureInitialized
+         }
+-        // The paused utterance, else the first one queued during the hold.
+-        val index = speechQueue.indexOfFirst { it.status == SpeechStatus.PAUSED }
+-          .takeIf { it >= 0 } ?: speechQueue.indexOfFirst { it.status == SpeechStatus.PENDING }
+-        if (index < 0) {
++        if (speechQueue.none { it.status == SpeechStatus.PAUSED || it.status == SpeechStatus.PENDING }) {
+           isPaused = false
+           pausedByApp = false
+           heldWhileIdle = false
+@@ -689,8 +663,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+         isPaused = false
+         pausedByApp = false
+         heldWhileIdle = false
+-        currentQueueIndex = index
+-        processNextQueueItem()
++        speakNextItem()
+         promise.resolve(true)
+       }
+     }
+@@ -708,18 +681,12 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
        )
        return
      }
@@ -543,7 +685,19 @@ index 30fdceb..2f813ac 100644
        isDucking = globalOptions["ducking"] as? Boolean ?: false
        if (isDucking) holdOsFocus()
        val utteranceId = getUniqueID()
-@@ -737,7 +699,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+       val queueItem = SpeechQueueItem(text = text, options = emptyMap(), utteranceId = utteranceId)
+-      synchronized(queueLock) {
+-        speechQueue.add(queueItem)
+-        if (!synthesizer.isSpeaking && !isPaused) {
+-          currentQueueIndex = speechQueue.size - 1
+-          processNextQueueItem()
+-        }
+-      }
++      enqueue(queueItem)
+       // The id its onStart/onFinish/onStopped/onError events carry.
+       promise.resolve(utteranceId.hashCode())
+     }
+@@ -737,19 +704,13 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
        )
        return
      }
@@ -552,7 +706,20 @@ index 30fdceb..2f813ac 100644
        val validatedOptions = getValidatedOptions(options)
        isDucking = validatedOptions["ducking"] as? Boolean ?: false
        if (isDucking) holdOsFocus()
-@@ -771,25 +733,28 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+       val utteranceId = getUniqueID()
+       val queueItem = SpeechQueueItem(text = text, options = validatedOptions, utteranceId = utteranceId)
+-      synchronized(queueLock) {
+-        speechQueue.add(queueItem)
+-        if (!synthesizer.isSpeaking && !isPaused) {
+-          currentQueueIndex = speechQueue.size - 1
+-          processNextQueueItem()
+-        }
+-      }
++      enqueue(queueItem)
+       // The id its onStart/onFinish/onStopped/onError events carry.
+       promise.resolve(utteranceId.hashCode())
+     }
+@@ -771,25 +732,28 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
      }
    }
  
@@ -591,7 +758,7 @@ index 30fdceb..2f813ac 100644
    }
  
     override fun openVoiceDataInstaller(promise: Promise) {
-@@ -802,7 +767,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -802,7 +766,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
        val packageManager = activity.packageManager
        val enginePackage = VoiceInstallerTarget.enginePackage(
          selected = selectedEngine,
@@ -600,7 +767,7 @@ index 30fdceb..2f813ac 100644
          hasInstaller = { pkg ->
            Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage(pkg).resolveActivity(packageManager) != null
          }
-@@ -1087,18 +1052,14 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -1087,18 +1051,14 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
      }
    }
  
