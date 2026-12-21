@@ -1,6 +1,7 @@
 jest.unmock('../../store');
 import {initLlama, loadLlamaModelInfo} from 'llama.rn';
 import {runInAction} from 'mobx';
+import {Platform} from 'react-native';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 
 import {createModel} from '../../../jest/fixtures/models';
@@ -310,14 +311,15 @@ describe('loading a draft-only GGUF (real headers)', () => {
       'Qwen3.5-4B-draft-Q4_0.gguf',
     );
     modelStore.models = [model];
+    const stored = modelStore.models[0];
     runInAction(() => {
       modelStore.context = activeContext as any;
       modelStore.activeModelId = 'chat-model';
     });
 
-    await expect(modelStore.initContext(model)).resolves.toBeNull();
+    await expect(modelStore.initContext(stored)).resolves.toBeNull();
 
-    expect(model.ggufMetadata?.has_trunk).toBe(false);
+    expect(stored.ggufMetadata?.has_trunk).toBe(false);
     expectRefused();
     expect(activeContext.release).not.toHaveBeenCalled();
     expect(modelStore.activeModelId).toBe('chat-model');
@@ -331,10 +333,11 @@ describe('loading a draft-only GGUF (real headers)', () => {
       qwen35_08B.source.file,
     );
     modelStore.models = [model];
+    const stored = modelStore.models[0];
 
-    await modelStore.initContext(model);
+    await modelStore.initContext(stored);
 
-    expect(model.ggufMetadata?.has_trunk).toBe(true);
+    expect(stored.ggufMetadata?.has_trunk).toBe(true);
     expect(initLlama).toHaveBeenCalledTimes(1);
   });
 
@@ -485,7 +488,7 @@ describe('a tensor-name read that fails (real headers)', () => {
   );
 
   it.each(['rejected', 'short'] as const)(
-    'holds a normally named chat model with MTP layers as draft-only while the read is %s',
+    'lists a normally named chat model with MTP layers while the read is %s, and loads it once a read succeeds',
     async failure => {
       const model = hfRecord(
         'unsloth',
@@ -497,8 +500,8 @@ describe('a tensor-name read that fails (real headers)', () => {
       const record = await readFailing(model, qwen35_08B, failure);
 
       expect(record.ggufMetadata?.has_trunk).toBeUndefined();
-      expect(isDraftOnlyModel(record)).toBe(true);
-      expect(modelStore.isModelAvailable(record.id)).toBe(false);
+      expect(isDraftOnlyModel(record)).toBe(false);
+      expect(modelStore.isModelAvailable(record.id)).toBe(true);
       await expect(modelStore.initContext(record)).resolves.toBeNull();
       expect(loadLlamaModelInfo).toHaveBeenCalledTimes(2);
       expect(initLlama).not.toHaveBeenCalled();
@@ -512,21 +515,33 @@ describe('a tensor-name read that fails (real headers)', () => {
     },
   );
 
-  it('refuses a draft under a chat-like name whose read keeps failing', async () => {
-    const model = hfRecord(
-      'ggml-org',
-      'Qwen3.5-4B-GGUF',
-      'Qwen3.5-4B-Q4_0.gguf',
-    );
-    resetLoad();
+  it.each(['rejected', 'short'] as const)(
+    'refuses a draft under a chat-like name before the memory check when the read is still %s',
+    async failure => {
+      const model = hfRecord(
+        'ggml-org',
+        'Qwen3.5-4B-GGUF',
+        'Qwen3.5-4B-Q4_0.gguf',
+      );
+      resetLoad();
+      const activeContext = {release: jest.fn().mockResolvedValue(undefined)};
+      runInAction(() => {
+        modelStore.context = activeContext as any;
+        modelStore.activeModelId = 'chat-model';
+      });
 
-    const record = await readFailing(model, mtpQwen35_4B, 'rejected');
+      const record = await readFailing(model, mtpQwen35_4B, failure);
 
-    expect(isDraftOnlyModel(record)).toBe(true);
-    await expect(modelStore.initContext(record)).resolves.toBeNull();
-    expect(loadLlamaModelInfo).toHaveBeenCalledTimes(2);
-    expect(initLlama).not.toHaveBeenCalled();
-  });
+      expect(isDraftOnlyModel(record)).toBe(false);
+      await expect(modelStore.initContext(record)).resolves.toBeNull();
+      expect(loadLlamaModelInfo).toHaveBeenCalledTimes(2);
+      expect(checkNow).not.toHaveBeenCalled();
+      expect(initLlama).not.toHaveBeenCalled();
+      expect(activeContext.release).not.toHaveBeenCalled();
+      expect(modelStore.activeModelId).toBe('chat-model');
+      expect((modelStore as any).pendingModelId).toBeNull();
+    },
+  );
 
   it('leaves the vision pairing of a deleted record whose trunk was never read', async () => {
     const model = hfRecord(
@@ -848,7 +863,7 @@ describe('records an older build read (real headers)', () => {
       },
     ],
   ])(
-    'shows a chat model with MTP layers that v1.24.0 read as draft-only until read, and %s reads it and loads',
+    'lists a chat model with MTP layers that v1.24.0 read, and %s reads its trunk and loads it',
     async (_entry, load) => {
       const model = hfRecord(
         'unsloth',
@@ -862,8 +877,8 @@ describe('records an older build read (real headers)', () => {
       jest.clearAllMocks();
 
       expect(isDraftVerdictPending(record)).toBe(true);
-      expect(isDraftOnlyModel(record)).toBe(true);
-      expect(modelStore.availableModels).toEqual([]);
+      expect(isDraftOnlyModel(record)).toBe(false);
+      expect(modelStore.availableModels.map(m => m.id)).toEqual([record.id]);
 
       await load(record);
 
@@ -907,5 +922,171 @@ describe('records an older build read (real headers)', () => {
     expect(modelStore.availableModels.map(m => m.id)).toEqual([record.id]);
     expect(await runLaunchBackfill()).toEqual([]);
     await expectLoads(record);
+  });
+
+  describe('while another model is active', () => {
+    const activeContext = {release: jest.fn().mockResolvedValue(undefined)};
+
+    beforeEach(() => {
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+      runInAction(() => {
+        modelStore.context = activeContext as any;
+        modelStore.activeModelId = 'chat-model';
+      });
+    });
+
+    afterEach(() => {
+      (console.warn as jest.Mock).mockRestore();
+    });
+
+    const failReads = () =>
+      (RNFS.read as jest.Mock).mockRejectedValue(new Error('EIO'));
+
+    const draftReadByV1161 = async () => {
+      const record = await readByOlderBuild(
+        'Qwen3.5-4B-draft-Q4_0.gguf',
+        mtpQwen35_4B,
+        asReadByV1161,
+      );
+      record.ggufMetadata!.metadataVersion = GGUF_METADATA_VERSION - 1;
+      jest.clearAllMocks();
+      return record;
+    };
+
+    const chatReadByV1240 = async () => {
+      const model = hfRecord(
+        'unsloth',
+        'Qwen3.5-0.8B-MTP-GGUF',
+        qwen35_08B.source.file,
+      );
+      await readHeader(model, qwen35_08B);
+      modelStore.models = [asReadByV1240(model)];
+      const record = modelStore.models[0];
+      record.ggufMetadata!.metadataVersion = GGUF_METADATA_VERSION - 1;
+      jest.clearAllMocks();
+      return record;
+    };
+
+    const savedCopy = (record: Model): Model =>
+      JSON.parse(JSON.stringify(record));
+
+    const expectActiveModelKept = () => {
+      expect(initLlama).not.toHaveBeenCalled();
+      expect(activeContext.release).not.toHaveBeenCalled();
+      expect(modelStore.activeModelId).toBe('chat-model');
+      expect((modelStore as any).pendingModelId).toBeNull();
+    };
+
+    it('refuses a chat-named draft that v1.16.1 read when the refresh finds MTP layers but cannot read the trunk', async () => {
+      const record = await draftReadByV1161();
+      failReads();
+      expect(isDraftVerdictPending(record)).toBe(false);
+
+      await modelStore.selectModel(record);
+
+      expect(checkNow).toHaveBeenCalledTimes(1);
+      expect(record.ggufMetadata?.nextn_predict_layers).toBe(1);
+      expect(record.ggufMetadata?.has_trunk).toBeUndefined();
+      expect(isDraftOnlyModel(record)).toBe(false);
+      expectActiveModelKept();
+    });
+
+    it.each([
+      ['succeeds', () => {}, false],
+      ['fails', failReads, undefined],
+    ])(
+      'refuses a saved copy of a draft that v1.16.1 read when the trunk read %s',
+      async (_case, arrange, hasTrunk) => {
+        const stored = await draftReadByV1161();
+        arrange();
+
+        await modelStore.selectModel(savedCopy(stored));
+
+        expectActiveModelKept();
+        expect(stored.ggufMetadata?.nextn_predict_layers).toBe(1);
+        expect(stored.ggufMetadata?.has_trunk).toBe(hasTrunk);
+      },
+    );
+
+    it('loads a saved copy of a chat model that v1.24.0 read, storing the trunk it reads', async () => {
+      const stored = await chatReadByV1240();
+
+      await modelStore.selectModel(savedCopy(stored));
+
+      expect(initLlama).toHaveBeenCalledTimes(1);
+      expect(modelStore.activeModelId).toBe(stored.id);
+      expect(stored.ggufMetadata?.has_trunk).toBe(true);
+    });
+
+    it('loads a saved copy without a trunk answer on the stored one, with no read', async () => {
+      const stored = await chatReadByV1240();
+      const copy = savedCopy(stored);
+      stored.ggufMetadata = {
+        ...stored.ggufMetadata!,
+        has_trunk: true,
+        metadataVersion: GGUF_METADATA_VERSION,
+      };
+      failReads();
+
+      await modelStore.selectModel(copy);
+
+      expect(initLlama).toHaveBeenCalledTimes(1);
+      expect(modelStore.activeModelId).toBe(stored.id);
+      expect(loadLlamaModelInfo).not.toHaveBeenCalled();
+    });
+
+    it('loads the given model when the store has no record of it', async () => {
+      const model = savedCopy(await chatReadByV1240());
+      modelStore.models = [];
+
+      await modelStore.selectModel(model);
+
+      expect(model.ggufMetadata?.has_trunk).toBe(true);
+      expect(initLlama).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the trunk a load read when an overlapping refresh whose read failed is written last', async () => {
+      const record = await chatReadByV1240();
+      const originalOS = Platform.OS;
+      Platform.OS = 'android';
+      const serve = (RNFS.read as jest.Mock).getMockImplementation()!;
+      let finishTailScan: (() => void) | undefined;
+      (RNFS.read as jest.Mock)
+        .mockRejectedValueOnce(new Error('EIO'))
+        .mockImplementationOnce(async (...args: unknown[]) => {
+          await new Promise<void>(resolve => {
+            finishTailScan = resolve;
+          });
+          return serve(...args);
+        });
+
+      try {
+        const backfill = modelStore.fetchAndPersistGGUFMetadata(record);
+        while (!finishTailScan) {
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        (checkNow as jest.Mock).mockImplementationOnce(async () => {
+          expect(record.ggufMetadata?.has_trunk).toBe(true);
+          finishTailScan!();
+          await backfill;
+          return {
+            kind: 'checked',
+            status: 'fits',
+            needBytes: 0,
+            fitBytes: 0,
+            totalBytes: 0,
+            rows: [],
+          };
+        });
+
+        await modelStore.selectModel(record);
+      } finally {
+        Platform.OS = originalOS;
+      }
+
+      expect(loadLlamaModelInfo).toHaveBeenCalledTimes(2);
+      expect(initLlama).toHaveBeenCalledTimes(1);
+      expect(record.ggufMetadata?.has_trunk).toBe(true);
+    });
   });
 });

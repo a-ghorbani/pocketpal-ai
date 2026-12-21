@@ -49,9 +49,9 @@ import {getRecommendedProjectionModel} from '../utils/multimodalHelpers';
 import {isModelFilePath} from '../utils/pathGuard';
 import {excludeModelsFromBackup} from '../utils/backupExclusion';
 import {
-  isDraftOnlyFilename,
   isDraftOnlyModel,
   isDraftVerdictPending,
+  isUnsafeToLoad,
 } from '../utils/mtp';
 import {getOriginalModelName} from '../utils/formatters';
 import {stopQuietly} from '../utils/stopQuietly';
@@ -205,13 +205,6 @@ const isRegularFile = async (path: string): Promise<boolean> => {
 
 const pairedDraftModel = (config?: DraftConfig): Model | undefined =>
   config?.mode === 'paired' ? config.draftModel : undefined;
-
-// Until a header re-read, an unanswered header falls back to the filename, so
-// a load can read the trunk first and the heal never acts on a guess.
-const isDraftOnlyBeforeRead = (model: Model): boolean =>
-  isDraftVerdictPending(model)
-    ? isDraftOnlyFilename(model.filename)
-    : isDraftOnlyModel(model);
 
 const readTensorTailBytes = async (
   filePath: string,
@@ -807,7 +800,7 @@ class ModelStore {
         if (model.isDownloaded && isDraftVerdictPending(model)) {
           return;
         }
-        if (model.supportsMultimodal && isDraftOnlyBeforeRead(model)) {
+        if (model.supportsMultimodal && isDraftOnlyModel(model)) {
           const cleared = new Set(this.pendingProjectionCleanupIds);
           model.compatibleProjectionModels?.forEach(id => cleared.add(id));
           if (model.defaultProjectionModel) {
@@ -2104,9 +2097,8 @@ class ModelStore {
       if (!metadata) {
         return;
       }
-      const has_trunk = metadata.nextn_predict_layers
-        ? ((await this.readHasTrunk(model, filePath, modelInfo)) ??
-          model.ggufMetadata?.has_trunk)
+      const freshHasTrunk = metadata.nextn_predict_layers
+        ? await this.readHasTrunk(model, filePath, modelInfo)
         : undefined;
       const {tied_embd_bytes, lazy_bytes} = await readTensorTailBytes(
         filePath,
@@ -2122,7 +2114,9 @@ class ModelStore {
       runInAction(() => {
         model.ggufMetadata = {
           ...metadata,
-          has_trunk,
+          has_trunk: metadata.nextn_predict_layers
+            ? (freshHasTrunk ?? model.ggufMetadata?.has_trunk)
+            : undefined,
           tied_embd_bytes,
           lazy_bytes,
         };
@@ -2400,11 +2394,11 @@ class ModelStore {
    * Note: "last-one-wins" not always loading the last tapped model, but it's ok, as
    * long as it is not leading the deadlock or mem leak.
    *
-   * @param model The main LLM model to initialize
+   * @param requested The main LLM model to initialize
    * @param mmProjPath Optional path to a projection model for multimodal support
    * @returns The initialized LlamaContext, or null if cancelled/skipped
    */
-  initContext = async (model: Model, mmProjPath?: string) => {
+  initContext = async (requested: Model, mmProjPath?: string) => {
     // Benchmark mode owns the native context lifecycle end-to-end.
     // Reject synchronously so any racing caller (ChatView auto-load, header,
     // sheet) fails fast instead of silently shadowing the matrix's per-cell
@@ -2415,7 +2409,10 @@ class ModelStore {
       );
     }
 
-    if (isDraftOnlyBeforeRead(model)) {
+    // A caller may hold a saved copy, which no metadata refresh reaches.
+    const model = this.models.find(m => m.id === requested.id) ?? requested;
+
+    if (isDraftOnlyModel(model)) {
       this.logDraftOnlyRefusal(model);
       return null;
     }
@@ -2436,7 +2433,7 @@ class ModelStore {
     try {
       if (isDraftVerdictPending(model)) {
         await this.fetchAndPersistGGUFMetadata(model);
-        if (isDraftOnlyModel(model)) {
+        if (isUnsafeToLoad(model)) {
           this.logDraftOnlyRefusal(model);
           if (this.pendingModelId === model.id) {
             this.pendingModelId = null;
@@ -2502,9 +2499,8 @@ class ModelStore {
           return this.context;
         }
 
-        const current = this.models.find(m => m.id === model.id) ?? model;
-        if (isDraftOnlyModel(current)) {
-          this.logDraftOnlyRefusal(current);
+        if (isUnsafeToLoad(model)) {
+          this.logDraftOnlyRefusal(model);
           this.pendingModelId = null;
           return null;
         }

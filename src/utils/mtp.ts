@@ -60,11 +60,13 @@ const headerDraftVerdict = ({
 export const isDraftVerdictPending = (model: DraftCheckable): boolean =>
   headerDraftVerdict(model) === undefined;
 
-// A filename never overrides what the header proves, and MTP layers whose
-// trunk was never read count as a draft.
+// A filename never overrides what the header proves.
 export const isDraftOnlyModel = (model: DraftCheckable): boolean =>
-  headerDraftVerdict(model) ??
-  (isMTPCapable(model) || isDraftOnlyFilename(model.filename));
+  headerDraftVerdict(model) ?? isDraftOnlyFilename(model.filename);
+
+export const isUnsafeToLoad = (model: DraftCheckable): boolean =>
+  isDraftOnlyModel(model) ||
+  (isMTPCapable(model) && isDraftVerdictPending(model));
 
 // Width the native paired assert compares: n_embd_out(draft) == n_embd(target).
 export const nEmbdOut = (meta?: GGUFMetadata): number | undefined =>

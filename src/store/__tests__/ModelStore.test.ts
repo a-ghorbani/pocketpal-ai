@@ -3513,6 +3513,30 @@ describe('ModelStore', () => {
         expect(record.defaultProjectionModel).toBeUndefined();
       });
 
+      it('upgrades a deleted record with MTP layers and an unread trunk', async () => {
+        const hfModel = searchModel(ios.repo);
+        const modelFile = fileOf(hfModel, ios.filename);
+        const record = seedRecord({
+          ...hfAsModel({...hfModel, siblings: []}, modelFile),
+          modelType: undefined,
+          isDownloaded: false,
+          ggufMetadata: {
+            architecture: 'gemma3',
+            n_layers: 35,
+            nextn_predict_layers: 1,
+          } as GGUFMetadata,
+        });
+        expect(record.supportsMultimodal).toBeFalsy();
+
+        await modelStore.addHFModel(hfModel, modelFile);
+
+        expect(record).toMatchObject({
+          supportsMultimodal: true,
+          modelType: ModelType.VISION,
+          defaultProjectionModel: ios.projector,
+        });
+      });
+
       it('writes no projector fields onto a DRAFT stub', async () => {
         const hfModel = searchModel(ios.repo);
         const modelFile = fileOf(hfModel, ios.filename);

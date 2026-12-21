@@ -838,12 +838,7 @@ describe('ModelCard', () => {
       id: 'mtp-model',
       name: 'mtp model',
       isDownloaded: true,
-      ggufMetadata: {
-        architecture: 'qwen35',
-        n_layers: 25,
-        nextn_predict_layers: 1,
-        has_trunk: true,
-      },
+      ggufMetadata: {nextn_predict_layers: 1},
     });
 
     const plainModel = createModel({
@@ -891,7 +886,7 @@ describe('ModelCard', () => {
     it.each([
       ['without trunk tensors', false, true, 'mtp-Qwen3.5-4B-Q4_0'],
       ['with trunk tensors', true, false, 'mtp-Qwen3.5-4B-Q4_0'],
-      ['whose trunk was never read', undefined, true, 'Qwen3.5-4B-Q4_0'],
+      ['whose trunk was never read', undefined, false, 'Qwen3.5-4B-Q4_0'],
     ])(
       'disables Load for a downloaded MTP header %s only when it is draft-only',
       (_case, hasTrunk, draftOnly, name) => {
