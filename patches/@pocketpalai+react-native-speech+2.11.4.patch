@@ -1,5 +1,5 @@
 diff --git a/node_modules/@pocketpalai/react-native-speech/android/src/main/java/com/pocketpalai/speech/RNSpeechModule.kt b/node_modules/@pocketpalai/react-native-speech/android/src/main/java/com/pocketpalai/speech/RNSpeechModule.kt
-index 30fdceb..bae06f6 100644
+index 30fdceb..77892c7 100644
 --- a/node_modules/@pocketpalai/react-native-speech/android/src/main/java/com/pocketpalai/speech/RNSpeechModule.kt
 +++ b/node_modules/@pocketpalai/react-native-speech/android/src/main/java/com/pocketpalai/speech/RNSpeechModule.kt
 @@ -2,14 +2,19 @@ package com.pocketpalai.speech
@@ -245,7 +245,7 @@ index 30fdceb..bae06f6 100644
    private fun getSpeechParams(): Bundle {
      val params = Bundle()
      val volume = (globalOptions["volume"] as? Number)?.toFloat() ?: 1.0f
-@@ -323,168 +323,93 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -323,168 +323,94 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    private fun resetQueueState() {
      synchronized(queueLock) {
        speechQueue.clear()
@@ -331,7 +331,8 @@ index 30fdceb..bae06f6 100644
 +      override fun onStart(utteranceId: String) {
 +        systemTts.post {
 +          speechQueue.find { it.utteranceId == utteranceId }?.let { item ->
-+            osIdleFocusRelease.cancel()
++            // A hold has armed it, and nothing would arm it again.
++            if (!isPaused) osIdleFocusRelease.cancel()
 +            // Playback is in order: what the engine had before this one ended without a report.
 +            speechQueue.takeWhile { it !== item }
 +              .filter { it.status == SpeechStatus.SPEAKING }
@@ -482,7 +483,7 @@ index 30fdceb..bae06f6 100644
    private fun applyGlobalOptions() {
      globalOptions["language"]?.let {
        val locale = Locale.forLanguageTag(it as String)
-@@ -555,52 +480,83 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -555,52 +481,86 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
      return validated
    }
  
@@ -523,9 +524,12 @@ index 30fdceb..bae06f6 100644
 -          }
 -          val queueMode = if (isResuming) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
 -          synthesizer.speak(textToSpeak, queueMode, params, item.utteranceId)
-+  /** The engine will not report on [item]. Posted, so that speak() resolves before its event. */
++  /**
++   * The engine refused [item] or lost it. Removed, because after a refusal the engine may report the
++   * same error too. Posted, so that speak() resolves before the event.
++   */
 +  private fun failItem(item: SpeechQueueItem) {
-+    item.status = SpeechStatus.ERROR
++    speechQueue.remove(item)
 +    systemTts.post { emitOsEvent { emitOnError(getEventData(item.utteranceId)) } }
 +  }
  
@@ -601,7 +605,7 @@ index 30fdceb..bae06f6 100644
    }
  
    override fun getAvailableVoices(language: String?, promise: Promise) {
-@@ -631,12 +587,25 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -631,12 +591,25 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    }
  
    override fun isSpeaking(promise: Promise) {
@@ -628,7 +632,7 @@ index 30fdceb..bae06f6 100644
      ensureInitialized(promise) {
        stopOsSpeech()
        promise.resolve(null)
-@@ -644,9 +613,13 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -644,9 +617,13 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    }
  
    override fun pause(promise: Promise) {
@@ -643,7 +647,7 @@ index 30fdceb..bae06f6 100644
            promise.resolve(false)
          } else {
            isPaused = true
-@@ -660,6 +633,10 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -660,6 +637,10 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
    }
  
    override fun resume(promise: Promise) {
@@ -654,7 +658,7 @@ index 30fdceb..bae06f6 100644
      ensureInitialized(promise) {
        synchronized(queueLock) {
          // Without pause support (before Android 8) nothing is PAUSED, but a held queue still resumes.
-@@ -667,10 +644,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -667,10 +648,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
            promise.resolve(false)
            return@ensureInitialized
          }
@@ -666,7 +670,7 @@ index 30fdceb..bae06f6 100644
            isPaused = false
            pausedByApp = false
            heldWhileIdle = false
-@@ -689,8 +663,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -689,8 +667,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
          isPaused = false
          pausedByApp = false
          heldWhileIdle = false
@@ -676,7 +680,7 @@ index 30fdceb..bae06f6 100644
          promise.resolve(true)
        }
      }
-@@ -708,18 +681,12 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -708,18 +685,12 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
        )
        return
      }
@@ -697,7 +701,7 @@ index 30fdceb..bae06f6 100644
        // The id its onStart/onFinish/onStopped/onError events carry.
        promise.resolve(utteranceId.hashCode())
      }
-@@ -737,19 +704,13 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -737,19 +708,13 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
        )
        return
      }
@@ -719,7 +723,7 @@ index 30fdceb..bae06f6 100644
        // The id its onStart/onFinish/onStopped/onError events carry.
        promise.resolve(utteranceId.hashCode())
      }
-@@ -771,25 +732,28 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -771,25 +736,28 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
      }
    }
  
@@ -758,7 +762,7 @@ index 30fdceb..bae06f6 100644
    }
  
     override fun openVoiceDataInstaller(promise: Promise) {
-@@ -802,7 +766,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -802,7 +770,7 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
        val packageManager = activity.packageManager
        val enginePackage = VoiceInstallerTarget.enginePackage(
          selected = selectedEngine,
@@ -767,7 +771,7 @@ index 30fdceb..bae06f6 100644
          hasInstaller = { pkg ->
            Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage(pkg).resolveActivity(packageManager) != null
          }
-@@ -1087,18 +1051,14 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
+@@ -1087,18 +1055,14 @@ class RNSpeechModule(reactContext: ReactApplicationContext) :
      }
    }
  
