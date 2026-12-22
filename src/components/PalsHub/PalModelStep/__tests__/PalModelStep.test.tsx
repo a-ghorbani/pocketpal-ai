@@ -222,6 +222,35 @@ describe('PalModelStep', () => {
       });
     });
 
+    it.each([
+      ['a deleted store record', true],
+      ['only the copy the Pal saved', false],
+    ])(
+      'offers to download a default with MTP layers and an unread trunk from %s',
+      async (_case, inStore) => {
+        const unread = createModel({
+          id: 'unsloth/Qwen3.5-0.8B-MTP-GGUF/Qwen3.5-0.8B-Q4_0.gguf',
+          filename: 'Qwen3.5-0.8B-Q4_0.gguf',
+          size: 0.6 * GB,
+          isDownloaded: false,
+          ggufMetadata: {
+            architecture: 'qwen35',
+            n_layers: 25,
+            nextn_predict_layers: 1,
+          },
+        });
+        runInAction(() => {
+          modelStore.models = inStore ? [unread] : [];
+        });
+        fits([unread.id]);
+
+        await expect(resolveModelOffer(pal(unread))).resolves.toMatchObject({
+          kind: 'download',
+          model: {id: unread.id},
+        });
+      },
+    );
+
     describe('with the real memory check (5 GB line)', () => {
       const projector = createModel({id: 'mmproj', size: 1 * GB});
       const draft = createModel({

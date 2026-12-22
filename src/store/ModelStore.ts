@@ -48,7 +48,11 @@ import {
 import {getRecommendedProjectionModel} from '../utils/multimodalHelpers';
 import {isModelFilePath} from '../utils/pathGuard';
 import {excludeModelsFromBackup} from '../utils/backupExclusion';
-import {isDraftOnlyModel, isDraftVerdictPending} from '../utils/mtp';
+import {
+  isDraftOnlyModel,
+  isDraftVerdictPending,
+  isUnsafeToLoad,
+} from '../utils/mtp';
 import {getOriginalModelName} from '../utils/formatters';
 import {stopQuietly} from '../utils/stopQuietly';
 import type {OnboardingPalModelEntry} from './onboarding/onboardingPals';
@@ -2093,7 +2097,7 @@ class ModelStore {
       if (!metadata) {
         return;
       }
-      const has_trunk = metadata.nextn_predict_layers
+      const freshHasTrunk = metadata.nextn_predict_layers
         ? await this.readHasTrunk(model, filePath, modelInfo)
         : undefined;
       const {tied_embd_bytes, lazy_bytes} = await readTensorTailBytes(
@@ -2110,7 +2114,9 @@ class ModelStore {
       runInAction(() => {
         model.ggufMetadata = {
           ...metadata,
-          has_trunk,
+          has_trunk: metadata.nextn_predict_layers
+            ? (freshHasTrunk ?? model.ggufMetadata?.has_trunk)
+            : undefined,
           tied_embd_bytes,
           lazy_bytes,
         };
@@ -2388,11 +2394,11 @@ class ModelStore {
    * Note: "last-one-wins" not always loading the last tapped model, but it's ok, as
    * long as it is not leading the deadlock or mem leak.
    *
-   * @param model The main LLM model to initialize
+   * @param requested The main LLM model to initialize
    * @param mmProjPath Optional path to a projection model for multimodal support
    * @returns The initialized LlamaContext, or null if cancelled/skipped
    */
-  initContext = async (model: Model, mmProjPath?: string) => {
+  initContext = async (requested: Model, mmProjPath?: string) => {
     // Benchmark mode owns the native context lifecycle end-to-end.
     // Reject synchronously so any racing caller (ChatView auto-load, header,
     // sheet) fails fast instead of silently shadowing the matrix's per-cell
@@ -2402,6 +2408,9 @@ class ModelStore {
         '[ModelStore] initContext rejected: benchmark mode is active',
       );
     }
+
+    // A caller may hold a saved copy, which no metadata refresh reaches.
+    const model = this.models.find(m => m.id === requested.id) ?? requested;
 
     if (isDraftOnlyModel(model)) {
       this.logDraftOnlyRefusal(model);
@@ -2424,7 +2433,7 @@ class ModelStore {
     try {
       if (isDraftVerdictPending(model)) {
         await this.fetchAndPersistGGUFMetadata(model);
-        if (isDraftOnlyModel(model)) {
+        if (isUnsafeToLoad(model)) {
           this.logDraftOnlyRefusal(model);
           if (this.pendingModelId === model.id) {
             this.pendingModelId = null;
@@ -2488,6 +2497,12 @@ class ModelStore {
             `[ModelStore] Model "${model.name}" is already loaded, skipping`,
           );
           return this.context;
+        }
+
+        if (isUnsafeToLoad(model)) {
+          this.logDraftOnlyRefusal(model);
+          this.pendingModelId = null;
+          return null;
         }
 
         // Release existing context

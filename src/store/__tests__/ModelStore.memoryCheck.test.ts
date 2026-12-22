@@ -253,10 +253,10 @@ describe('load memory check', () => {
     });
 
     try {
-      await modelStore.initContext(model);
+      await modelStore.initContext(modelStore.models[0]);
 
       expect(requirement.mock.calls[0]).toEqual([
-        model,
+        modelStore.models[0],
         projector,
         modelStore.memoryEstimateSettings,
         undefined,

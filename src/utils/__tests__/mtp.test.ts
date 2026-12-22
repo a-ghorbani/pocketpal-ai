@@ -6,6 +6,7 @@ import {
   isDraftOnlyFilename,
   isDraftOnlyModel,
   isDraftVerdictPending,
+  isUnsafeToLoad,
 } from '../mtp';
 import {GGUFMetadata} from '../types';
 import {FixtureType, GGUFFixture, rangeFetchFor} from './ggufFixture';
@@ -286,6 +287,20 @@ describe('draft-only detection for MTP headers', () => {
       const model = {ggufMetadata: mtpMeta(), filename};
       expect(isDraftOnlyModel(model)).toBe(expected);
       expect(isDraftVerdictPending(model)).toBe(true);
+    },
+  );
+
+  it.each([
+    ['MTP layers and an unread trunk', mtpMeta(), true],
+    ['MTP layers and no trunk', mtpMeta({has_trunk: false}), true],
+    ['MTP layers and a trunk', mtpMeta({has_trunk: true}), false],
+    ['no MTP layers', mtpMeta({nextn_predict_layers: 0}), false],
+    ['no header', undefined, false],
+  ])(
+    'judges whether a chat-named file with %s is unsafe to load',
+    (_case, ggufMetadata, expected) => {
+      const model = {ggufMetadata, filename: 'Qwen3.5-4B-Q4_0.gguf'};
+      expect(isUnsafeToLoad(model)).toBe(expected);
     },
   );
 

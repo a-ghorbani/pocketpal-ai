@@ -64,6 +64,10 @@ export const isDraftVerdictPending = (model: DraftCheckable): boolean =>
 export const isDraftOnlyModel = (model: DraftCheckable): boolean =>
   headerDraftVerdict(model) ?? isDraftOnlyFilename(model.filename);
 
+export const isUnsafeToLoad = (model: DraftCheckable): boolean =>
+  isDraftOnlyModel(model) ||
+  (isMTPCapable(model) && isDraftVerdictPending(model));
+
 // Width the native paired assert compares: n_embd_out(draft) == n_embd(target).
 export const nEmbdOut = (meta?: GGUFMetadata): number | undefined =>
   meta?.embedding_length_out ?? meta?.n_embd;
