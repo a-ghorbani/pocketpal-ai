@@ -193,10 +193,32 @@ describe('ChatPalModelPickerSheet', () => {
     // Simulate keyboard opening
     const keyboardDidShowListener = (Keyboard.addListener as jest.Mock).mock
       .calls[0][1];
-    keyboardDidShowListener();
+    keyboardDidShowListener({endCoordinates: {height: 300}});
 
     // Sheet should be closed
     expect(mockOnClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays open when a resized window reports a hidden keyboard', () => {
+    const mockOnClose = jest.fn();
+    (Keyboard.addListener as jest.Mock).mockClear();
+    render(
+      <UserContext.Provider value={user}>
+        <L10nContext.Provider value={l10n.en}>
+          <ChatPalModelPickerSheet
+            {...defaultProps}
+            isVisible={true}
+            onClose={mockOnClose}
+          />
+        </L10nContext.Provider>
+      </UserContext.Provider>,
+    );
+
+    const keyboardDidShowListener = (Keyboard.addListener as jest.Mock).mock
+      .calls[0][1];
+    keyboardDidShowListener({endCoordinates: {height: 0}});
+
+    expect(mockOnClose).not.toHaveBeenCalled();
   });
 
   it('displays models and pals tabs', () => {

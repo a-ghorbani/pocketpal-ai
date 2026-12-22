@@ -1,8 +1,16 @@
 import React, {useContext, useEffect} from 'react';
-import {Modal, TextInput, TouchableOpacity, View} from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import {Text, useTheme} from 'react-native-paper';
 
 import {createStyles} from './styles';
+import {useAdaptiveLayout} from '../../hooks';
 import {L10nContext} from '../../utils';
 import {chatSessionStore, SessionMetaData} from '../../store';
 
@@ -20,6 +28,7 @@ export const RenameModal: React.FC<RenameModalProps> = ({
   const [newTitle, setNewTitle] = React.useState(session?.title || '');
   const theme = useTheme();
   const styles = createStyles(theme);
+  const {dialog} = useAdaptiveLayout();
   const l10n = useContext(L10nContext);
 
   useEffect(() => {
@@ -46,8 +55,20 @@ export const RenameModal: React.FC<RenameModalProps> = ({
       visible={visible}
       onRequestClose={handleClose}
       animationType="fade">
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+      {/* A short window has no room for the keyboard under a centred box, and a
+          half-open one has its crease there. */}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalContent,
+            {
+              maxWidth: dialog.width,
+              marginLeft: dialog.left,
+              marginRight: dialog.right,
+            },
+          ]}>
           <Text style={styles.modalTitle}>{l10n.common.rename}</Text>
           <TextInput
             style={styles.textInput}
@@ -75,7 +96,7 @@ export const RenameModal: React.FC<RenameModalProps> = ({
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };

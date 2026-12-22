@@ -5,14 +5,18 @@ import {v4 as uuidv4} from 'uuid';
 import {observer} from 'mobx-react';
 import RNDeviceInfo from 'react-native-device-info';
 import {Slider} from '../../components/libraryViews';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Text, Button, Card, ActivityIndicator, Icon} from 'react-native-paper';
 
 import {submitBenchmark} from '../../api/benchmark';
 
 import {Menu, Dialog, Checkbox} from '../../components';
 
-import {useTheme} from '../../hooks';
+import {
+  useContentMargins,
+  useScrollIndicatorProps,
+  useTheme,
+} from '../../hooks';
 import {L10nContext} from '../../utils';
 import {t} from '../../locales';
 
@@ -88,7 +92,10 @@ export const BenchmarkScreen: React.FC = observer(() => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const theme = useTheme();
+  const {bottom} = useSafeAreaInsets();
   const styles = createStyles(theme);
+  const contentMargins = useContentMargins();
+  const scrollIndicator = useScrollIndicatorProps();
   const l10n = useContext(L10nContext);
 
   const handleSliderChange = (name: string, value: number) => {
@@ -537,8 +544,15 @@ export const BenchmarkScreen: React.FC = observer(() => {
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
-      <ScrollView style={styles.scrollView}>
+    <View style={styles.container}>
+      <ScrollView
+        {...scrollIndicator}
+        style={styles.scrollView}
+        contentContainerStyle={[
+          styles.scrollContent,
+          contentMargins,
+          {paddingBottom: theme.spacing.default + bottom},
+        ]}>
         <Card elevation={0} style={styles.card}>
           <Card.Content>
             <DeviceInfoCard onDeviceInfo={handleDeviceInfo} />
@@ -680,6 +694,6 @@ export const BenchmarkScreen: React.FC = observer(() => {
           </Card.Content>
         </Card>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 });

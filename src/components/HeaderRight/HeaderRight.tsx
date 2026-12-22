@@ -31,11 +31,12 @@ import {
   exportAllChatSessions,
 } from '../../utils/exportUtils';
 
-import {RenameModal, UsageStats} from '..';
+import {RenameModal, UsageStats, useHeaderRailStyles} from '..';
 import {ChatGenerationSettingsSheet} from '..';
 
 export const HeaderRight: React.FC = observer(() => {
   const theme = useTheme();
+  const railStyles = useHeaderRailStyles();
   const [menuVisible, setMenuVisible] = React.useState(false);
   const [renameModalVisible, setRenameModalVisible] = React.useState(false);
   const [chatGenerationSettingsVisible, setChatGenerationSettingsVisible] =
@@ -156,12 +157,12 @@ export const HeaderRight: React.FC = observer(() => {
   };
 
   return (
-    <View style={styles.headerRightContainer}>
+    <View style={[styles.headerRightContainer, railStyles?.container]}>
       {uiStore.displayMemUsage && <UsageStats width={40} height={20} />}
       <IconButton
         icon={() => <EditBoxIcon stroke={theme.colors.primary} />}
         testID="reset-button"
-        style={styles.chatBtn}
+        style={[styles.chatBtn, railStyles?.button]}
         onPress={() => {
           chatSessionStore.resetActiveSession();
         }}
@@ -173,7 +174,7 @@ export const HeaderRight: React.FC = observer(() => {
         anchor={
           <IconButton
             icon={() => <DotsVerticalIcon fill={theme.colors.primary} />}
-            style={styles.menuBtn}
+            style={[styles.menuBtn, railStyles?.button]}
             onPress={openMenu}
             testID="menu-button"
           />

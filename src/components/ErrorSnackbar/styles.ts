@@ -1,5 +1,6 @@
 import {StyleSheet} from 'react-native';
 import {Theme} from '../../utils/types';
+import {SNACKBAR_MAX_WIDTH} from '../../utils/adaptiveLayout';
 
 export const createStyles = (theme: Theme) =>
   StyleSheet.create({
@@ -25,5 +26,7 @@ export const createStyles = (theme: Theme) =>
     },
     wrapper: {
       zIndex: 9999,
+      alignSelf: 'center',
+      maxWidth: SNACKBAR_MAX_WIDTH,
     },
   });

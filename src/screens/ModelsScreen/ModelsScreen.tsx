@@ -9,7 +9,11 @@ import * as RNFS from '@dr.pogodin/react-native-fs';
 import {pick, types} from '@react-native-documents/picker';
 import {Portal, Snackbar} from 'react-native-paper';
 
-import {useTheme} from '../../hooks';
+import {
+  useContentMargins,
+  useScrollIndicatorProps,
+  useTheme,
+} from '../../hooks';
 
 import {FABGroup} from './FABGroup';
 import {ModelCard} from './ModelCard';
@@ -57,6 +61,8 @@ export const ModelsScreen: React.FC = observer(() => {
 
   const theme = useTheme();
   const styles = createStyles(theme);
+  const contentMargins = useContentMargins();
+  const scrollIndicator = useScrollIndicatorProps();
 
   const filters = uiStore.pageStates.modelsScreen.filters;
   const expandedGroups = uiStore.pageStates.modelsScreen.expandedGroups;
@@ -398,10 +404,11 @@ export const ModelsScreen: React.FC = observer(() => {
       )}
 
       <FlatList
+        {...scrollIndicator}
         testID="flat-list"
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.listContainer}
+        contentContainerStyle={[styles.listContainer, contentMargins]}
         data={flatListModels}
         keyExtractor={item => item.type}
         extraData={activeModelId}

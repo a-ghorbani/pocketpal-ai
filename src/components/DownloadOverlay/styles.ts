@@ -1,17 +1,34 @@
 import {StyleSheet} from 'react-native';
 
 import type {Theme} from '../../utils/types';
+import type {AdaptiveLayout} from '../../utils/adaptiveLayout';
 
-export const overlayStyles = (theme: Theme, topInset: number) =>
-  StyleSheet.create({
+const BANNER_MAX_WIDTH = 440;
+
+// Covers the title of the screen, between the menu button and the status items.
+export const overlayStyles = (
+  theme: Theme,
+  topInset: number,
+  {header, paneWidth, sidebarWidth, paneInsets}: AdaptiveLayout,
+) => {
+  const left = Math.max(paneInsets.left, header?.left ?? 0) + 50;
+  const right = Math.max(paneInsets.right, header?.right ?? 0) + 45;
+
+  return StyleSheet.create({
     root: {
       position: 'absolute',
-      top: topInset - 4,
-      left: 50,
-      right: 45,
+      top: (header?.top ?? topInset) - 4,
+      left: left + sidebarWidth,
+      right,
       zIndex: 100,
+      // Stays next to the menu button when the pane is wider than the banner.
+      ...(paneWidth - left - right > BANNER_MAX_WIDTH && {
+        right: undefined,
+        width: BANNER_MAX_WIDTH,
+      }),
     },
   });
+};
 
 export const bannerStyles = (theme: Theme) =>
   StyleSheet.create({

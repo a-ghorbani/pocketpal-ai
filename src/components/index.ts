@@ -24,6 +24,7 @@ export * from './RouterLoadStatus';
 export * from './FileMessage';
 export * from './HeaderRight';
 export * from './HeaderLeft';
+export * from './HeaderRail';
 export * from './HFTokenSheet';
 export * from './SearchProviderKeySheet';
 export * from './IncreaseContextSheet';

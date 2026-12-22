@@ -35,7 +35,9 @@ import {
   useMessageActions,
   usePrevious,
   usePalLoadHint,
+  useAdaptiveLayout,
 } from '../../hooks';
+import {CHAT_MAX_WIDTH, readableMargins} from '../../utils/adaptiveLayout';
 
 import ImageView from './ImageView';
 import {BannerRow} from './BannerRow';
@@ -389,6 +391,16 @@ export const ChatView = observer(
     const {onLayout: onLayoutChatInput, size: chatInputHeight} =
       useComponentSize();
 
+    // The conversation keeps a readable line length, clear of the status items.
+    // Computed with the size of the pane rather than measured after it, which
+    // would show one frame of the old margins at the new width.
+    const layout = useAdaptiveLayout();
+    const {window, paneWidth, bottomInsets, crease} = layout;
+    const column = readableMargins(layout, CHAT_MAX_WIDTH);
+    const columnWidth = paneWidth - column.left - column.right;
+    // Lines up with a conversation that is narrower than the screen.
+    const composer = columnWidth < CHAT_MAX_WIDTH ? bottomInsets : column;
+
     const bottomComponentHeight = React.useMemo(() => {
       const height = chatInputHeight.height;
       return height;
@@ -467,6 +479,15 @@ export const ChatView = observer(
     // bottom spacer all derive from THIS value so they never disagree.
     const keyboardOcclusion = useDerivedValue(() =>
       Math.max(0, Math.abs(keyboard.height.value) - insets.bottom),
+    );
+
+    // What rises from the bottom: the picker sheet, or else the composer.
+    const coveredFrom = useDerivedValue(
+      () =>
+        isPickerVisible
+          ? 0
+          : window.height - bottomComponentHeight - keyboardOcclusion.value,
+      [isPickerVisible, window.height, bottomComponentHeight],
     );
 
     // Shared value to track if keyboard is visible (height > 0)
@@ -908,8 +929,8 @@ export const ChatView = observer(
           showUserAvatars &&
           message.type !== 'dateHeader' &&
           message.author?.id !== user.id
-            ? Math.floor(Math.min(size.width * 0.9, 900))
-            : Math.floor(Math.min(size.width * 0.92, 900));
+            ? Math.floor(columnWidth * 0.9)
+            : Math.floor(columnWidth * 0.92);
 
         const roundBorder =
           message.type !== 'dateHeader' && message.nextMessageInGroup;
@@ -967,7 +988,7 @@ export const ChatView = observer(
         renderImageMessage,
         renderTextMessage,
         showUserAvatars,
-        size.width,
+        columnWidth,
         usePreviewData,
         user.id,
         isAgentActive,
@@ -1061,6 +1082,8 @@ export const ChatView = observer(
                 {
                   justifyContent:
                     chatMessages.length !== 0 ? undefined : 'center',
+                  paddingLeft: column.left,
+                  paddingRight: column.right,
                 },
               ]}
               initialNumToRender={10}
@@ -1109,7 +1132,7 @@ export const ChatView = observer(
               // eslint-disable-next-line react-native/no-inline-styles
               {
                 // position: 'absolute',
-                right: 8,
+                right: 8 + column.right,
                 bottom:
                   bottomComponentHeight +
                   40 /* button height */ +
@@ -1139,6 +1162,8 @@ export const ChatView = observer(
         renderListFooterComponent,
         renderListHeaderComponent,
         bottomComponentHeight,
+        column.left,
+        column.right,
         handleScroll,
         flatListProps,
         keyExtractor,
@@ -1200,7 +1225,7 @@ export const ChatView = observer(
           onLayout={onLayout}>
           {/* Header */}
           <View style={styles.headerWrapper}>
-            <ChatHeader />
+            <ChatHeader coveredFrom={coveredFrom} />
           </View>
 
           {/* Main chat container */}
@@ -1214,7 +1239,11 @@ export const ChatView = observer(
               style={[
                 styles.inputContainer,
                 inputContainerAnimatedStyle,
-                {backgroundColor: inputBackgroundColor},
+                {
+                  backgroundColor: inputBackgroundColor,
+                  paddingLeft: composer.left,
+                  paddingRight: composer.right,
+                },
               ]}>
               <BannerRow
                 messages={messages}
@@ -1265,6 +1294,20 @@ export const ChatView = observer(
                   }}
                 />
               )}
+              {/* Over a crease the composer stops above it, and the keyboard
+                  starts below it. */}
+              {crease?.runs === 'across' && (
+                <View
+                  style={[
+                    styles.inputBackgroundOverCrease,
+                    {
+                      backgroundColor: inputBackgroundColor,
+                      height: crease.end - crease.start,
+                      bottom: crease.start - crease.end,
+                    },
+                  ]}
+                />
+              )}
             </Reanimated.View>
 
             {/* Suggested prompts — float above the input container, share
@@ -1281,7 +1324,11 @@ export const ChatView = observer(
                 style={[
                   styles.suggestedPromptsOverlay,
                   suggestedPromptsAnimatedStyle,
-                  {bottom: chatInputHeight.height},
+                  {
+                    bottom: chatInputHeight.height,
+                    left: composer.left,
+                    right: composer.right,
+                  },
                 ]}>
                 <SuggestedPromptsRow
                   prompts={activePal.greeting.suggestedPrompts}
@@ -1362,6 +1409,7 @@ export const ChatView = observer(
           ) : null}
 
           <Snackbar
+            wrapperStyle={styles.snackbar}
             visible={isFocused && reloadSnackbar !== null}
             onDismiss={() => setReloadSnackbar(null)}
             duration={
@@ -1374,6 +1422,7 @@ export const ChatView = observer(
           </Snackbar>
 
           <Snackbar
+            wrapperStyle={styles.snackbar}
             visible={isFocused && palLoadHint.hintVisible && !reloadSnackbar}
             onDismiss={palLoadHint.dismiss}
             duration={6000}
@@ -1389,6 +1438,7 @@ export const ChatView = observer(
           </Snackbar>
 
           <Snackbar
+            wrapperStyle={styles.snackbar}
             visible={
               isFocused &&
               asrStore.lastError !== null &&

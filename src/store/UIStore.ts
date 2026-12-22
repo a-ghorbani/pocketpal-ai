@@ -48,6 +48,9 @@ export class UIStore {
 
   displayMemUsage = false;
 
+  // Wide windows keep the sidebar next to the screen unless it is hidden here.
+  sidebarHidden = false;
+
   iOSBackgroundDownloading = true;
 
   benchmarkShareDialog = {
@@ -117,6 +120,7 @@ export class UIStore {
         'colorScheme',
         'autoNavigatetoChat',
         'displayMemUsage',
+        'sidebarHidden',
         'benchmarkShareDialog',
         '_language',
         'toolCompatWarnedModels',
@@ -174,6 +178,12 @@ export class UIStore {
   setDisplayMemUsage(value: boolean) {
     runInAction(() => {
       this.displayMemUsage = value;
+    });
+  }
+
+  setSidebarHidden(value: boolean) {
+    runInAction(() => {
+      this.sidebarHidden = value;
     });
   }
 

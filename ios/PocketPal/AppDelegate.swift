@@ -32,14 +32,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     reactNativeDelegate = delegate
     reactNativeFactory = factory
 
-    window = UIWindow(frame: UIScreen.main.bounds)
-
-    factory.startReactNative(
-      withModuleName: "PocketPal",
-      in: window,
-      launchOptions: launchOptions
-    )
-
     return true
   }
 
@@ -55,34 +47,64 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       setenv("WSP_GGML_METAL_DEVICES", "0", 1)
     }
   }
+}
+
+// iOS 27 terminates apps built with its SDK that have not adopted the scene
+// life cycle, so the window and incoming URLs are handled here.
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+  var window: UIWindow?
+
+  func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    guard let windowScene = scene as? UIWindowScene,
+          let appDelegate = UIApplication.shared.delegate as? AppDelegate else {
+      return
+    }
+
+    if let existingWindow = appDelegate.window {
+      // The system can drop a background scene and reconnect it later while
+      // the process lives on. Keep the running React Native instance.
+      existingWindow.windowScene = windowScene
+      existingWindow.makeKeyAndVisible()
+      window = existingWindow
+    } else {
+      let newWindow = UIWindow(windowScene: windowScene)
+      window = newWindow
+      // Native modules still look the window up on the app delegate.
+      appDelegate.window = newWindow
+
+      var launchOptions: [UIApplication.LaunchOptionsKey: Any] = [:]
+      if let url = connectionOptions.urlContexts.first?.url {
+        launchOptions[.url] = url
+      }
+      appDelegate.reactNativeFactory?.startReactNative(
+        withModuleName: "PocketPal",
+        in: newWindow,
+        launchOptions: launchOptions
+      )
+    }
+
+    handleDeepLinks(connectionOptions.urlContexts)
+  }
 
   // MARK: - Deep Linking Support
 
-  func application(
-    _ app: UIApplication,
-    open url: URL,
-    options: [UIApplication.OpenURLOptionsKey : Any] = [:]
-  ) -> Bool {
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    handleDeepLinks(URLContexts)
+  }
+
+  private func handleDeepLinks(_ contexts: Set<UIOpenURLContext>) {
     // Handle deep links from Shortcuts
-    if url.scheme == "pocketpal" {
+    for context in contexts where context.url.scheme == "pocketpal" {
       NotificationCenter.default.post(
         name: NSNotification.Name("RCTOpenURLNotification"),
         object: nil,
-        userInfo: ["url": url]
+        userInfo: ["url": context.url]
       )
-      return true
     }
-
-    // Handle other URL schemes (e.g., Google Sign-In)
-    return false
-  }
-
-  func application(
-    _ application: UIApplication,
-    continue userActivity: NSUserActivity,
-    restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void
-  ) -> Bool {
-    return false
   }
 }
 

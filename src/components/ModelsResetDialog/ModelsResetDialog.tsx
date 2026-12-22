@@ -5,6 +5,7 @@ import {Portal, Dialog, Button, Text, Paragraph} from 'react-native-paper';
 
 import {styles} from './styles';
 
+import {useAdaptiveLayout} from '../../hooks';
 import {L10nContext} from '../../utils';
 
 type ModelsResetDialogProps = {
@@ -17,9 +18,22 @@ type ModelsResetDialogProps = {
 export const ModelsResetDialog: React.FC<ModelsResetDialogProps> = observer(
   ({testID, visible, onDismiss, onReset}) => {
     const l10n = useContext(L10nContext);
+    const {dialog} = useAdaptiveLayout();
     return (
       <Portal>
-        <Dialog testID={testID} visible={visible} onDismiss={onDismiss}>
+        <Dialog
+          testID={testID}
+          visible={visible}
+          onDismiss={onDismiss}
+          style={[
+            styles.dialog,
+            {
+              width: dialog.width,
+              marginLeft: dialog.left,
+              marginRight: dialog.right,
+              marginTop: dialog.top,
+            },
+          ]}>
           <Dialog.Title>
             {l10n.components.modelsResetDialog.confirmReset}
           </Dialog.Title>

@@ -3,7 +3,7 @@ import {Image, View} from 'react-native';
 import {Button, Text} from 'react-native-paper';
 import {observer} from 'mobx-react';
 
-import {useTheme} from '../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../hooks';
 import {createStyles} from './styles';
 import {modelStore, palStore} from '../../store';
 import {useNavigation} from '@react-navigation/native';
@@ -21,6 +21,7 @@ export const ChatEmptyPlaceholder = observer(
     const navigation = useNavigation<NavigationProp<any>>();
     const l10n = useContext(L10nContext);
     const styles = createStyles({theme});
+    const {isShort} = useAdaptiveLayout();
 
     const hasAvailableModels = modelStore.availableModels.length > 0;
     const hasActiveModel = modelStore.activeModelId !== undefined;
@@ -83,7 +84,13 @@ export const ChatEmptyPlaceholder = observer(
     }
     return (
       <View
-        style={[styles.container, {marginBottom: bottomComponentHeight + 100}]}>
+        style={[
+          styles.container,
+          {
+            // Sits above the middle where there is height to spare.
+            marginBottom: isShort ? 0 : bottomComponentHeight + 100,
+          },
+        ]}>
         <Image
           source={require('../../assets/pocketpal-dark-v2.png')}
           style={styles.logo}

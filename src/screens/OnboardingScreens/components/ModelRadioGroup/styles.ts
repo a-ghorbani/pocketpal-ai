@@ -12,6 +12,7 @@ export const createStyles = (
   theme: Theme,
   selected: boolean,
   recommended: boolean,
+  isShort: boolean,
 ) =>
   StyleSheet.create({
     row: {
@@ -19,7 +20,7 @@ export const createStyles = (
       alignItems: 'center',
       gap: theme.spacing.sm,
       paddingHorizontal: theme.spacing.sm,
-      paddingVertical: theme.spacing.ml,
+      paddingVertical: isShort ? theme.spacing.sm : theme.spacing.ml,
       borderRadius: theme.radius.l,
       borderWidth: recommended ? theme.stroke.sm : 0,
       borderColor: recommended ? RECOMMENDED_BORDER : 'transparent',

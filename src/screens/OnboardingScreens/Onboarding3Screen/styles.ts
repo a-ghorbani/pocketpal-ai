@@ -5,7 +5,8 @@ export const styles = StyleSheet.create({
   // height instead of aspectRatio: RN's flex layout was expanding the
   // Image to its intrinsic 1572×925 inside the centered scaffold body.
   cards: {
-    width: 369,
+    width: '100%',
+    maxWidth: 369,
     height: 217,
   },
 });

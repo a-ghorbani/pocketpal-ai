@@ -14,9 +14,10 @@ import {modelStore, uiStore} from '../../store';
 
 import {L10nContext} from '../../utils';
 
-import {Menu} from '..';
+import {Menu, useHeaderRailStyles} from '..';
 
 export const ModelsHeaderRight = observer(() => {
+  const railStyles = useHeaderRailStyles();
   const [menuVisible, setMenuVisible] = useState(false);
   const [resetDialogVisible, setResetDialogVisible] = useState(false);
   const [_, setTrigger] = useState<boolean>(false);
@@ -52,7 +53,7 @@ export const ModelsHeaderRight = observer(() => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, railStyles?.container]}>
       <ModelsResetDialog
         visible={resetDialogVisible}
         onDismiss={hideResetDialog}
@@ -67,7 +68,7 @@ export const ModelsHeaderRight = observer(() => {
           <IconButton
             icon="tune-vertical"
             size={24}
-            style={styles.iconButton}
+            style={[styles.iconButton, railStyles?.button]}
             onPress={() => setMenuVisible(true)}
             testID="models-menu-button"
           />

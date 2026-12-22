@@ -1,10 +1,8 @@
-import {Dimensions, StyleSheet} from 'react-native';
+import {StyleSheet} from 'react-native';
 
 import {Theme} from '../../../utils/types';
 
-const screenHeight = Dimensions.get('window').height;
-
-export const createStyles = (theme: Theme) =>
+export const createStyles = (theme: Theme, windowHeight: number) =>
   StyleSheet.create({
     container: {
       padding: 16,
@@ -35,7 +33,7 @@ export const createStyles = (theme: Theme) =>
       fontSize: 12,
       lineHeight: 16,
       borderRadius: 8,
-      maxHeight: screenHeight * 0.4,
+      maxHeight: windowHeight * 0.4,
     },
     completionSettingsContainer: {
       marginTop: 12,
