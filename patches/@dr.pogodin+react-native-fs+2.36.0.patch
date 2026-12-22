@@ -1,0 +1,13 @@
+diff --git a/node_modules/@dr.pogodin/react-native-fs/android/src/main/java/com/drpogodin/reactnativefs/ReactNativeFsModule.kt b/node_modules/@dr.pogodin/react-native-fs/android/src/main/java/com/drpogodin/reactnativefs/ReactNativeFsModule.kt
+index 8ae4ea1..f816971 100644
+--- a/node_modules/@dr.pogodin/react-native-fs/android/src/main/java/com/drpogodin/reactnativefs/ReactNativeFsModule.kt
++++ b/node_modules/@dr.pogodin/react-native-fs/android/src/main/java/com/drpogodin/reactnativefs/ReactNativeFsModule.kt
+@@ -145,7 +145,7 @@ class ReactNativeFsModule(reactContext: ReactApplicationContext) :
+                     reject(promise, filepath, ex)
+                 }
+             }
+-        }.execute(filepath, destPath)
++        }.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, filepath, destPath)
+     }
+ 
+     @ReactMethod
