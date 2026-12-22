@@ -27,7 +27,7 @@ export const ReasoningBlock: React.FC<ReasoningBlockProps> = React.memo(
         <MarkdownView
           markdownText={text}
           maxMessageWidth={maxWidth}
-          selectable={false}
+          selectable
           variant="reasoning"
         />
       </ThinkingBubble>

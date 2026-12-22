@@ -13,7 +13,7 @@ describe('ReasoningBlock', () => {
     spy.mockClear();
   });
 
-  it('renders reasoning through the shared markdown view, not selectable', () => {
+  it('renders reasoning through the shared markdown view, selectable', () => {
     const {getByText} = render(
       <ReasoningBlock text="Plan: **x**" maxWidth={300} />,
     );
@@ -23,7 +23,7 @@ describe('ReasoningBlock', () => {
       expect.objectContaining({
         markdown: 'Plan: **x**',
         flavor: 'github',
-        selectable: false,
+        selectable: true,
       }),
     );
     expect(spy.mock.calls[0][0].markdownStyle.paragraph.fontSize).toBe(14);
