@@ -52,7 +52,6 @@ class MockModelStore {
 
   // Memory calibration variables
   availableMemoryCeiling: number | undefined = 5 * 1e9; // 5GB ceiling
-  largestSuccessfulLoad: number | undefined = 4 * 1e9; // 4GB largest successful load
   loadedModelBytes: number | undefined = undefined;
 
   refreshDownloadStatuses: jest.Mock;
@@ -69,6 +68,7 @@ class MockModelStore {
   setNGPULayers: jest.Mock;
   resetModels: jest.Mock;
   initContext: jest.Mock;
+  releaseContext: jest.Mock;
   selectModel: jest.Mock;
   setRemoteModel: jest.Mock;
   lastUsedModelId: any;
@@ -137,6 +137,7 @@ class MockModelStore {
       setNGPULayers: false,
       resetModels: false,
       initContext: false,
+      releaseContext: false,
       selectModel: false,
       setRemoteModel: false,
       reprobeRemoteCapsAfterCompletion: false,
@@ -213,6 +214,7 @@ class MockModelStore {
     this.setNGPULayers = jest.fn();
     this.resetModels = jest.fn();
     this.initContext = jest.fn().mockResolvedValue(Promise.resolve());
+    this.releaseContext = jest.fn().mockResolvedValue(undefined);
     this.selectModel = jest.fn().mockResolvedValue(Promise.resolve());
     this.setRemoteModel = jest.fn().mockResolvedValue(Promise.resolve());
     this.reprobeRemoteCapsAfterCompletion = jest.fn();

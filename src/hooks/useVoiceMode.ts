@@ -698,7 +698,7 @@ export function useVoiceMode({
   );
 
   const continueAnyway = useCallback(async () => {
-    if (sheet?.kind === 'memory' && sheet.fit.status === 'tight') {
+    if (sheet?.kind === 'memory' && sheet.fit.status === 'check') {
       await controller.continueAnyway(sheet.fit.sttTier);
     }
   }, [controller, sheet]);

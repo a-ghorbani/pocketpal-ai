@@ -361,7 +361,7 @@ describe('loading a draft-only GGUF (real headers)', () => {
               kind: 'checked',
               status: 'fits',
               needBytes: 0,
-              fitBytes: 0,
+              capacityBytes: 0,
               totalBytes: 0,
               rows: [],
             });

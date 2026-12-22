@@ -16,6 +16,7 @@ import {ChatEmptyPlaceholder} from '../../ChatEmptyPlaceholder';
 import {ContentReportSheet} from '../../ContentReportSheet';
 import {Menu} from '../../Menu';
 import {NEW_CHAT_DRAFT_KEY, chatSessionStore, modelStore} from '../../../store';
+import {memoryStore, osBuildId} from '../../../store/MemoryStore';
 import {registerDefaultTalents} from '../../../services/talents';
 import DeviceInfo from 'react-native-device-info';
 import * as memoryEstimator from '../../../utils/memoryEstimator';
@@ -258,6 +259,30 @@ describe('chat', () => {
       );
     });
 
+    it('does not start a second load of the pal default already loading', () => {
+      runInAction(() => {
+        modelStore.isContextLoading = true;
+        modelStore.loadingModel = modelStore.models[0];
+      });
+      try {
+        render(
+          <ChatView
+            messages={[]}
+            onSendPress={jest.fn()}
+            user={user}
+            activePal={mockPal}
+          />,
+          {withNavigation: true, withBottomSheetProvider: true},
+        );
+        expect(modelStore.selectModel).not.toHaveBeenCalled();
+      } finally {
+        runInAction(() => {
+          modelStore.isContextLoading = false;
+          modelStore.loadingModel = undefined;
+        });
+      }
+    });
+
     it('does NOT call modelStore.selectModel when benchmarkActive=true', () => {
       runInAction(() => {
         modelStore.benchmarkActive = true;
@@ -297,9 +322,7 @@ describe('chat', () => {
         (sig: string) => chatSessionStore.palLoadHintSeen.add(sig),
       );
       (chatSessionStore.resetActiveSession as jest.Mock).mockClear();
-      // The sheet's mount effect awaits getTotalMemory(); the central mock
-      // returns a number, so make it Promise-returning for the sheet path.
-      (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(12 * 1e9);
+      (DeviceInfo.getTotalMemorySync as jest.Mock).mockReturnValue(12 * 1e9);
       runInAction(() => {
         modelStore.activeModelId = 'heavy-model';
         modelStore.models = [
@@ -322,7 +345,7 @@ describe('chat', () => {
         modelStore.models = [];
       });
       (chatSessionStore.markPalLoadHintSeen as jest.Mock).mockReset();
-      (DeviceInfo.getTotalMemory as jest.Mock).mockReset();
+      (DeviceInfo.getTotalMemorySync as jest.Mock).mockReset();
     });
 
     it('opens the increase-context sheet when the hint action is tapped, reaching the no-fit state when nothing larger fits', () => {
@@ -1008,7 +1031,9 @@ describe('chat', () => {
       const options = {withNavigation: true, withBottomSheetProvider: true};
 
       beforeEach(() => {
+        (DeviceInfo.getTotalMemorySync as jest.Mock).mockReturnValue(8e9);
         runInAction(() => {
+          memoryStore.probeLog = {buildId: osBuildId(), stops: [5e9]};
           modelStore.activeModelId = 'target';
           modelStore.models = [target, draft];
           (modelStore as any).activeContextSettings = {n_ctx: 2048};
@@ -1027,6 +1052,7 @@ describe('chat', () => {
 
       afterEach(() => {
         runInAction(() => {
+          memoryStore.probeLog = undefined;
           modelStore.contextInitParams = originalParams;
           chatSessionStore.lastCompletionResult = undefined;
         });
@@ -1077,6 +1103,35 @@ describe('chat', () => {
           ttsRuntime._resetForTests();
         }
       });
+
+      it.each([
+        [4096, 'Context increased to 4096 tokens.'],
+        [2048, 'Context set to 2048 tokens.'],
+      ])(
+        'after the increase reload loads %i, the snackbar reads "%s"',
+        async (loaded, message) => {
+          jest
+            .spyOn(memoryEstimator, 'getModelMemoryRequirement')
+            .mockReturnValue(1e9);
+          (modelStore.initContext as jest.Mock).mockImplementationOnce(
+            async () => {
+              runInAction(() => {
+                (modelStore as any).activeContextSettings = {n_ctx: loaded};
+              });
+            },
+          );
+          const {getByTestId, findByText} = render(chat(), options);
+
+          fireEvent.press(getByTestId('context-full-increase'));
+          expect(getByTestId('increase-context-confirm')).toHaveTextContent(
+            'Set to 4K',
+          );
+          fireEvent.press(getByTestId('increase-context-confirm'));
+
+          expect(await findByText(message)).toBeTruthy();
+          expect(modelStore.setNContext).toHaveBeenCalledWith(4096);
+        },
+      );
 
       it('re-checks when the paired draft is switched on', () => {
         jest
