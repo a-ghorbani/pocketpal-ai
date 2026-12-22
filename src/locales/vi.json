@@ -1272,7 +1272,7 @@
         "needsMemory": "Pal này cần thiết bị có ít nhất {{size}} bộ nhớ cho mô hình nhỏ nhất của nó.",
         "noModelFits": "Thiết bị này không đủ bộ nhớ cho Pal này."
       },
-      "pendingNote": "Đang chờ thanh toán được xử lý."
+      "pendingNote": "Thanh toán của bạn đang được xử lý."
     }
   },
   "validation": {
