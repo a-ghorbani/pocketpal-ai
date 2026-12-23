@@ -138,6 +138,7 @@ import {
   readLocalGGUFTensorNames,
   readLocalGGUFTensorTail,
 } from '../utils/ggufHeader';
+import {MMProjRegex} from '../utils/multimodalPatterns';
 import {loadLlamaModelInfo} from 'llama.rn';
 
 /**
@@ -2117,6 +2118,19 @@ class ModelStore {
         if (!model.params && paramCount) {
           model.params = paramCount;
         }
+
+        // A projector GGUF (architecture "clip") imported by hand is marked as
+        // a PROJECTION model even when its filename gave nothing away, so it
+        // can be paired with a local LLM afterwards.
+        const isClipArchitecture =
+          (metadata.architecture ?? '').toLowerCase() === 'clip';
+        if (
+          isClipArchitecture &&
+          model.modelType !== ModelType.PROJECTION &&
+          !model.supportsMultimodal
+        ) {
+          model.modelType = ModelType.PROJECTION;
+        }
       });
     } catch (error) {
       console.warn('[ModelStore] Failed to fetch GGUF metadata:', error);
@@ -3238,6 +3252,14 @@ class ModelStore {
 
     const defaultSettings = getLocalModelDefaultSettings();
 
+    // A projector file (mmproj) imported by hand is useless on its own: mark it
+    // as a PROJECTION model so it can be paired with a locally imported LLM
+    // through Settings → Multimodal settings. Detection uses the shared
+    // filename pattern and is refined later from GGUF metadata (architecture
+    // "clip") once the file has been read.
+    const isProjectorFile =
+      MMProjRegex.test(filename) || /projector/i.test(filename);
+
     const model: Model = {
       id: uuidv4(), // Generate a unique ID
       author: '',
@@ -3252,6 +3274,7 @@ class ModelStore {
       fullPath: localFilePath,
       isLocal: true, // Kept for backward compatibility
       origin: ModelOrigin.LOCAL,
+      modelType: isProjectorFile ? ModelType.PROJECTION : undefined,
       defaultChatTemplate: {...defaultSettings.chatTemplate},
       chatTemplate: {...defaultSettings.chatTemplate},
       defaultStopWords: [...(defaultSettings?.completionParams?.stop || [])],
@@ -3689,13 +3712,63 @@ class ModelStore {
     this.isReleasingContext ? null : (this.engine ?? null);
 
   /**
+   * Whether at least one locally imported projector (mmproj) is available.
+   * Used to decide if a hand-imported LLM can be offered multimodal settings.
+   */
+  get hasLocalProjectionModels(): boolean {
+    return this.models.some(
+      m =>
+        m.modelType === ModelType.PROJECTION &&
+        m.isDownloaded &&
+        (m.isLocal || m.origin === ModelOrigin.LOCAL),
+    );
+  }
+
+  /**
+   * Whether multimodal settings should be shown for this model: either the
+   * model already declares multimodal support (HF-imported vision models), or
+   * it is a hand-imported local LLM and at least one local projector exists.
+   */
+  canConfigureMultimodal = (model: Model): boolean => {
+    if (model.supportsMultimodal) {
+      return true;
+    }
+    const isLocal = model.isLocal || model.origin === ModelOrigin.LOCAL;
+    return (
+      isLocal &&
+      model.modelType !== ModelType.PROJECTION &&
+      this.hasLocalProjectionModels
+    );
+  };
+
+  /**
    * Get compatible projection models for a given LLM
+   *
+   * Hand-imported local LLMs have no Hugging Face repo to match against, so
+   * every locally imported projector is offered instead. This is what makes
+   * "import my own mmproj and pair it by hand" work.
+   *
    * @param modelId The ID of the LLM model
    * @returns Array of compatible projection models
    */
   getCompatibleProjectionModels = (modelId: string): Model[] => {
     const model = this.models.find(m => m.id === modelId);
-    if (!model || !model.supportsMultimodal) {
+    if (!model || model.modelType === ModelType.PROJECTION) {
+      return [];
+    }
+
+    const isLocal = model.isLocal || model.origin === ModelOrigin.LOCAL;
+
+    if (isLocal) {
+      return this.models.filter(
+        m =>
+          m.modelType === ModelType.PROJECTION &&
+          m.isDownloaded &&
+          (m.isLocal || m.origin === ModelOrigin.LOCAL),
+      );
+    }
+
+    if (!model.supportsMultimodal) {
       return [];
     }
 
@@ -3734,11 +3807,28 @@ class ModelStore {
    */
   setDefaultProjectionModel = (modelId: string, projectionModelId: string) => {
     const model = this.models.find(m => m.id === modelId);
-    if (model && model.supportsMultimodal) {
-      runInAction(() => {
-        model.defaultProjectionModel = projectionModelId;
-      });
+    if (!model || model.modelType === ModelType.PROJECTION) {
+      return;
     }
+
+    const isLocal = model.isLocal || model.origin === ModelOrigin.LOCAL;
+
+    // HF-imported models already declare multimodal support; a hand-imported
+    // local LLM gains it the moment the user pairs a projector with it.
+    if (!model.supportsMultimodal && !isLocal) {
+      return;
+    }
+
+    runInAction(() => {
+      model.defaultProjectionModel = projectionModelId;
+      if (!model.supportsMultimodal) {
+        model.supportsMultimodal = true;
+        model.modelType = ModelType.VISION;
+        if (model.visionEnabled === undefined) {
+          model.visionEnabled = true;
+        }
+      }
+    });
   };
 
   /**

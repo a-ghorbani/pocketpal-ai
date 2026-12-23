@@ -4,6 +4,11 @@ import {makePersistable} from 'mobx-persist-store';
 import * as Keychain from 'react-native-keychain';
 
 import {fetchGGUFSpecs, fetchModelFilesDetails, fetchModels} from '../api/hf';
+import {
+  DEFAULT_HF_DOMAIN,
+  loadHfEndpoint,
+  persistHfEndpoint,
+} from '../config/hfEndpoint';
 
 import {enrichSiblingsWithStorage} from '../utils';
 import {processHFSearchResults} from '../utils/hf';
@@ -37,6 +42,13 @@ class HFStore {
   hfToken: string | null = null;
   useHfToken: boolean = true; // Only applies when token is set
 
+  /**
+   * Endpoint used for model search and downloads. Defaults to the official
+   * domain; a mirror (e.g. https://hf-mirror.com) can be set in Settings.
+   * Persisted separately from the observable by `config/hfEndpoint`.
+   */
+  hfEndpoint: string = DEFAULT_HF_DOMAIN;
+
   // search filters
   searchFilters: SearchFilters = {
     author: '',
@@ -54,6 +66,36 @@ class HFStore {
 
     // Load token from secure storage on initialization
     this.loadTokenFromSecureStorage();
+
+    // Restore the configured download source, if any.
+    this.loadEndpoint();
+  }
+
+  private async loadEndpoint() {
+    const endpoint = await loadHfEndpoint();
+    runInAction(() => {
+      this.hfEndpoint = endpoint;
+    });
+  }
+
+  get isUsingCustomEndpoint(): boolean {
+    return this.hfEndpoint !== DEFAULT_HF_DOMAIN;
+  }
+
+  /**
+   * Sets (or, with an empty value, resets) the model download source.
+   * @returns the normalized endpoint that will actually be used.
+   */
+  async setHfEndpoint(value: string): Promise<string> {
+    const normalized = await persistHfEndpoint(value);
+    runInAction(() => {
+      this.hfEndpoint = normalized;
+    });
+    return normalized;
+  }
+
+  async resetHfEndpoint(): Promise<string> {
+    return this.setHfEndpoint('');
   }
 
   // Load token from secure storage
