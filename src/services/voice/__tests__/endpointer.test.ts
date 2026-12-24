@@ -1,5 +1,16 @@
 import {ASR_CHUNK_BYTES} from '../../asr/constants';
+import {energyVad, int16PcmToFloat32} from '../../asr/energyVad';
+import {VOICE_ENDPOINT_HANG_MS} from '../constants';
 import {Endpointer} from '../endpointer';
+import {
+  chunksOf,
+  mixed,
+  quietRoom,
+  roomAt,
+  speechAt,
+  steadyRoomPcm,
+  toPcm,
+} from '../../../../jest/fixtures/asr';
 
 const CHUNK_MS = 50;
 
@@ -14,6 +25,16 @@ const chunk = (amplitude: number): Uint8Array => {
 const voiced = () => chunk(0.1);
 const silent = () => chunk(0);
 const noise = () => chunk(0.005);
+
+const pushAll = (endpointer: Endpointer, pcm: Uint8Array) =>
+  chunksOf(pcm).map(c => endpointer.push(c));
+
+// A quiet-mic phone: a -57 dBFS room, and the 2.2 s phrase from 1 s in at an
+// active speech level of -45 dBFS, under the old fixed -40 dBFS floor.
+const PHRASE_AT_MS = 1000;
+const PHRASE_MS = 2200;
+const quietMic = (ms: number) =>
+  toPcm(mixed(roomAt(steadyRoomPcm(), -57, ms), speechAt(-45), PHRASE_AT_MS));
 
 const pushFor = (
   endpointer: Endpointer,
@@ -88,5 +109,40 @@ describe('Endpointer', () => {
     endpointer.reset();
     expect(endpointer.hasSpeech).toBe(false);
     expect(endpointer.take().length).toBe(0);
+  });
+
+  describe('on a quiet microphone', () => {
+    it('hears speech under the fixed floor', () => {
+      expect(energyVad(int16PcmToFloat32(quietMic(5000))).passed).toBe(false);
+    });
+
+    it('endpoints within the hang after the phrase, not during it', () => {
+      const endpointer = new Endpointer();
+      const results = pushAll(endpointer, quietMic(5000));
+
+      const endMs = (results.indexOf('endpoint') + 1) * CHUNK_MS;
+      expect(endMs).toBeGreaterThan(PHRASE_AT_MS + PHRASE_MS);
+      expect(endMs).toBeLessThanOrEqual(
+        PHRASE_AT_MS + PHRASE_MS + VOICE_ENDPOINT_HANG_MS,
+      );
+      expect(endpointer.hasSpeech).toBe(true);
+    });
+
+    it('lets a tap end the phrase before the pause', () => {
+      const endpointer = new Endpointer();
+      const pcm = quietMic(PHRASE_AT_MS + PHRASE_MS);
+      const results = pushAll(endpointer, pcm);
+
+      expect(results).not.toContain('endpoint');
+      expect(endpointer.tap()).toBe(true);
+    });
+
+    it('never endpoints on a quiet room with a soft knock', () => {
+      const endpointer = new Endpointer();
+      const results = pushAll(endpointer, toPcm(quietRoom(30_000)));
+
+      expect(results).not.toContain('endpoint');
+      expect(endpointer.hasSpeech).toBe(false);
+    });
   });
 });
