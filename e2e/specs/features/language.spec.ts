@@ -37,6 +37,10 @@ const LANGUAGE_ASSERTIONS: Record<
     screenTitle: 'الإعدادات',
     firstCardTitle: 'إعدادات تهيئة النموذج',
   },
+  bn: {
+    screenTitle: 'সেটিংস',
+    firstCardTitle: 'মডেল চালুর সেটিংস',
+  },
   es: {
     screenTitle: 'Ajustes',
     firstCardTitle: 'Ajustes de inicialización del modelo',
@@ -102,7 +106,7 @@ const LANGUAGE_ASSERTIONS: Record<
 };
 
 // Order: start with non-English, end with English to restore default state
-const LANGUAGE_ORDER = ['ar', 'es', 'fa', 'he', 'id', 'ja', 'ko', 'ms', 'pl', 'pt', 'pt_BR', 'ru', 'uk', 'vi', 'zh', 'zh_Hant', 'en'];
+const LANGUAGE_ORDER = ['ar', 'bn', 'es', 'fa', 'he', 'id', 'ja', 'ko', 'ms', 'pl', 'pt', 'pt_BR', 'ru', 'uk', 'vi', 'zh', 'zh_Hant', 'en'];
 
 describe('Language Switching', () => {
   let chatPage: ChatPage;
