@@ -171,6 +171,10 @@ export const BenchmarkScreen: React.FC = observer(() => {
         selectedConfig.pl,
         selectedConfig.nr,
       );
+      // bench() can resolve with an empty object when the native run fails.
+      if (!Number.isFinite(ppAvg) || !Number.isFinite(tgAvg)) {
+        throw new Error('Benchmark returned no speeds');
+      }
       const modelDesc = modelStore.context.model.desc;
       const modelSize = modelStore.context.model.size;
       const modelNParams = modelStore.context.model.nParams;
