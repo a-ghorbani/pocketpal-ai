@@ -173,6 +173,8 @@ export const ProjectionModelSelector = observer(
         {compatibleModels.length > 1 && (
           <TouchableOpacity
             testID="projection-model-selector-header"
+            accessibilityRole="button"
+            accessibilityState={{expanded}}
             style={styles.header}
             onPress={toggleExpanded}
             activeOpacity={0.7}>
@@ -245,6 +247,9 @@ export const ProjectionModelSelector = observer(
                               <View style={styles.downloadedActions}>
                                 <TouchableOpacity
                                   testID="select-projection-model-button"
+                                  accessibilityRole="radio"
+                                  accessibilityLabel={projModel.name}
+                                  accessibilityState={{checked: isSelected}}
                                   onPress={() =>
                                     handleSelectModel(projModel.id)
                                   }
@@ -269,6 +274,8 @@ export const ProjectionModelSelector = observer(
                                 </TouchableOpacity>
                                 <TouchableOpacity
                                   testID="delete-projection-model-button"
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`${l10n.common.delete}: ${projModel.name}`}
                                   onPress={() => handleDeleteModel(projModel)}
                                   style={styles.deleteArea}
                                   activeOpacity={0.7}>
@@ -292,6 +299,8 @@ export const ProjectionModelSelector = observer(
                             ) : (
                               <TouchableOpacity
                                 testID="download-projection-model-button"
+                                accessibilityRole="button"
+                                accessibilityLabel={`${l10n.models.multimodal.download}: ${projModel.name}`}
                                 onPress={() => handleDownloadModel(projModel)}
                                 style={styles.downloadArea}
                                 activeOpacity={0.7}>
@@ -307,6 +316,9 @@ export const ProjectionModelSelector = observer(
                           // Selection only for VisionDownloadSheet context
                           <TouchableOpacity
                             testID="select-projection-model-button"
+                            accessibilityRole="radio"
+                            accessibilityLabel={projModel.name}
+                            accessibilityState={{checked: isSelected}}
                             onPress={() => handleSelectModel(projModel.id)}
                             style={[
                               styles.selectArea,
