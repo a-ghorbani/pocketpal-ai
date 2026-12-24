@@ -46,6 +46,7 @@ export const ServerDetailsSheet: React.FC<ServerDetailsSheetProps> = observer(
     const l10n = useContext(L10nContext);
     const styles = createStyles(theme);
 
+    const [name, setName] = useState('');
     const [url, setUrl] = useState('');
     const [apiKey, setApiKey] = useState('');
     const [timeoutSeconds, setTimeoutSeconds] = useState('');
@@ -74,6 +75,7 @@ export const ServerDetailsSheet: React.FC<ServerDetailsSheetProps> = observer(
       if (isVisible && serverId) {
         const server = serverStore.servers.find(s => s.id === serverId);
         if (server) {
+          setName(server.name);
           setUrl(server.url);
           const seconds =
             server.requestTimeoutMs != null
@@ -160,7 +162,10 @@ export const ServerDetailsSheet: React.FC<ServerDetailsSheetProps> = observer(
       }
       setIsSaving(true);
       try {
+        // A cleared name keeps the saved one rather than leaving the server unnamed.
+        const trimmedName = name.trim();
         const invalidated = serverStore.updateServer(serverId, {
+          ...(trimmedName ? {name: trimmedName} : {}),
           url: url.trim(),
           requestTimeoutMs: parseTimeoutMs(timeoutSeconds),
           serverType,
@@ -178,7 +183,16 @@ export const ServerDetailsSheet: React.FC<ServerDetailsSheetProps> = observer(
       } finally {
         setIsSaving(false);
       }
-    }, [serverId, server, url, apiKey, timeoutSeconds, serverType, onDismiss]);
+    }, [
+      serverId,
+      server,
+      name,
+      url,
+      apiKey,
+      timeoutSeconds,
+      serverType,
+      onDismiss,
+    ]);
 
     const handleRemoveServer = useCallback(() => {
       if (!serverId || !server) {
@@ -222,6 +236,17 @@ export const ServerDetailsSheet: React.FC<ServerDetailsSheetProps> = observer(
         title={server.name}
         snapPoints={['70%']}>
         <Sheet.ScrollView contentContainerStyle={styles.container}>
+          {/* Name Input */}
+          <View style={styles.inputSpacing}>
+            <TextInput
+              testID="server-details-name-input"
+              label={l10n.settings.serverName}
+              defaultValue={name}
+              onChangeText={setName}
+              autoCapitalize="none"
+            />
+          </View>
+
           {/* URL Input */}
           <View style={styles.inputSpacing}>
             <TextInput
