@@ -1,0 +1,1921 @@
+{
+  "common": {
+    "cancel": "বাতিল",
+    "delete": "মুছুন",
+    "dismiss": "সরিয়ে দিন",
+    "rename": "নাম বদলান",
+    "reset": "রিসেট করুন",
+    "save": "সংরক্ষণ করুন",
+    "stop": "থামান",
+    "update": "আপডেট করুন",
+    "error": "সমস্যা",
+    "export": "এক্সপোর্ট করুন",
+    "networkError": "নেটওয়ার্কে সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+    "downloadETA": "বাকি সময়",
+    "calculating": "হিসাব করা হচ্ছে...",
+    "second": "সেকেন্ড",
+    "seconds": "সেকেন্ড",
+    "year": "বছর",
+    "years": "বছর",
+    "month": "মাস",
+    "months": "মাস",
+    "week": "সপ্তাহ",
+    "weeks": "সপ্তাহ",
+    "day": "দিন",
+    "days": "দিন",
+    "hour": "ঘণ্টা",
+    "hours": "ঘণ্টা",
+    "minute": "মিনিট",
+    "minutes": "মিনিট",
+    "justNow": "এইমাত্র",
+    "ok": "ঠিক আছে",
+    "close": "বন্ধ করুন",
+    "clear": "সব মুছুন",
+    "gallery": "গ্যালারি",
+    "noResults": "কিছু পাওয়া যায়নি"
+  },
+  "settings": {
+    "modelInitializationSettings": "মডেল চালুর সেটিংস",
+    "metal": "Metal",
+    "metalDescription": "Apple-এর হার্ডওয়্যার-নির্ভর দ্রুতগতির API।",
+    "metalRequiresNewerIOS": "Metal দিয়ে গতি বাড়াতে iOS 18 বা তার পরের সংস্করণ লাগবে। এই ফিচার ব্যবহার করতে আপনার ডিভাইস আপগ্রেড করুন।",
+    "openCL": "OpenCL (পরীক্ষামূলক)",
+    "openCLDescription": "Adreno GPU দিয়ে গতি বাড়ায়। প্রম্পট দ্রুত প্রসেস হয়, তবে উত্তর তৈরি সবসময় দ্রুত নাও হতে পারে।",
+    "openCLNotAvailable": "এই ডিভাইসে OpenCL চলবে না। এর জন্য Adreno GPU এবং CPU-তে i8mm ও dotprod ফিচার লাগবে।",
+    "openCLMissingCPUFeatures": "OpenCL-এর জন্য CPU-তে i8mm ও dotprod ফিচার লাগে, যা এই ডিভাইসে নেই।",
+    "openCLQuantizationNote": "মনে রাখুন: পুরোপুরি Q4_0 কোয়ান্টাইজ করা মডেল OpenCL-এ সবচেয়ে ভালো চলে।",
+    "openCLDocsLink": "বিস্তারিত জানতে llama.cpp-এর OpenCL ডকুমেন্টেশন দেখুন।",
+    "layersOnGPU": "GPU-তে লেয়ার: {{gpuLayers}}",
+    "deviceSelection": "ডিভাইস বাছাই",
+    "deviceSelectionIOS": "ডিভাইস (Metal)",
+    "deviceSelectionIOSDescription": "Metal GPU অথবা শুধু CPU মোড বেছে নিন",
+    "deviceSelectionAndroidDescription": "কোন প্রসেসর ব্যবহার হবে বেছে নিন (CPU, GPU অথবা Hexagon NPU)",
+    "cpuOnlyNoAccelerators": "শুধু CPU - গতি বাড়ানোর কোনো হার্ডওয়্যার পাওয়া যায়নি",
+    "contextSize": "কনটেক্সটের আকার",
+    "contextSizePlaceholder": "কনটেক্সটের আকার লিখুন (সর্বনিম্ন {{minContextSize}})",
+    "invalidContextSizeError": "একটি সঠিক সংখ্যা লিখুন (সর্বনিম্ন {{minContextSize}})",
+    "modelReloadNotice": "পরিবর্তন কার্যকর করতে মডেলটি আবার লোড করতে হবে।",
+    "advancedSettings": "উন্নত সেটিংস",
+    "batchSize": "ব্যাচের আকার",
+    "batchSizeDescription": "ব্যাচের আকার: {{batchSize}}{{effectiveBatch}}",
+    "effectiveLabel": "কার্যকর",
+    "physicalBatchSize": "ফিজিক্যাল ব্যাচের আকার",
+    "physicalBatchSizeDescription": "ফিজিক্যাল ব্যাচের আকার: {{physicalBatchSize}}{{effectivePhysicalBatch}}",
+    "cpuThreads": "CPU থ্রেড",
+    "cpuThreadsDescription": "{{maxThreads}}টি থ্রেডের মধ্যে {{threads}}টি ব্যবহার হচ্ছে",
+    "imageMaxTokens": "ছবির সর্বোচ্চ টোকেন",
+    "imageMaxTokensDescription": "ছবি প্রসেস করার সর্বোচ্চ টোকেন: {{tokens}}{{effectiveTokens}} (কম = দ্রুত, তবে খুঁটিনাটি কম)",
+    "flashAttention": "Flash Attention",
+    "flashAttentionDescription": "দ্রুত প্রসেসিংয়ের জন্য Flash Attention চালু করুন",
+    "flashAttentionIOSDescription": "মেমরি-সাশ্রয়ী অ্যাটেনশন (Metal-এ নিজে থেকেই চালু হয়)",
+    "flashAttentionAndroidDescription": "OpenCL-এ স্টেট সংরক্ষণ/লোড করতে এটি বন্ধ রাখতে হবে",
+    "flashAttentionAuto": "স্বয়ংক্রিয়",
+    "flashAttentionOn": "চালু",
+    "flashAttentionOff": "বন্ধ",
+    "keyCacheType": "Key ক্যাশের ধরন",
+    "keyCacheTypeDescription": "Key হিসাবের জন্য ক্যাশের ধরন বেছে নিন",
+    "keyCacheTypeDisabledDescription": "ক্যাশের ধরন বদলাতে Flash Attention চালু করুন",
+    "valueCacheType": "Value ক্যাশের ধরন",
+    "valueCacheTypeDescription": "Value হিসাবের জন্য ক্যাশের ধরন বেছে নিন",
+    "valueCacheTypeDisabledDescription": "ক্যাশের ধরন বদলাতে Flash Attention চালু করুন",
+    "memorySettings": "মেমরি সেটিংস",
+    "useMlock": "মেমরি লক ব্যবহার করুন",
+    "useMlockDescription": "মডেলটিকে সরিয়ে বা সংকুচিত না করে RAM-এই রাখতে সিস্টেমকে বাধ্য করে",
+    "useMmap": "মেমরি ম্যাপিং",
+    "useMmapDescription": "মডেল দ্রুত লোড করতে মেমরি-ম্যাপ করা ফাইল ব্যবহার করুন",
+    "useMmapTrue": "চালু",
+    "useMmapFalse": "বন্ধ",
+    "useMmapTrueDescription": "দ্রুত লোডের জন্য সবসময় মেমরি ম্যাপিং ব্যবহার করুন",
+    "useMmapFalseDescription": "ওয়েট রিপ্যাকিং চালু থাকলে এটি বন্ধ রাখা ভালো, নইলে মেমরি দ্বিগুণ লাগতে পারে",
+    "weightRepacking": "ওয়েট রিপ্যাকিং চালু করুন",
+    "weightRepackingDescription": "মেমরি ম্যাপিং বন্ধ থাকলে সামান্য বাড়তি মেমরিতেই প্রম্পট দ্রুত প্রসেস হয়। টোকেন তৈরিতে কোনো প্রভাব পড়ে না।",
+    "speculativeDecoding": "স্পেকুলেটিভ ডিকোডিং",
+    "speculativeDecodingDescription": "ছোট একটি ড্রাফট মডেল (বা ভেতরে থাকা MTP মডেল) দিয়ে আগেভাগে টোকেন অনুমান করে উত্তর তৈরির গতি বাড়ায়। পরীক্ষামূলক।",
+    "speculativeNotMTPCapable": "চালু থাকা মডেলটি স্পেকুলেটিভ ডিকোডিং পারে না এবং মানানসই কোনো ড্রাফটও যুক্ত নেই, তাই এর জন্য এটি বন্ধ থাকবে। যেসব মডেল পারে, সেগুলোতে নিজে থেকেই চালু হবে।",
+    "speculativeDraftModel": "ড্রাফট মডেল",
+    "speculativeDraftModelDescription": "চালু থাকা মডেলের জন্য আগেভাগে টোকেন অনুমান করে।",
+    "speculativeDraftModelNone": "নেই (ভেতরে থাকা MTP)",
+    "speculativeDraftModelIgnoredOverridden": "চালু থাকা মডেলের নিজস্ব ড্রাফট মডেল আছে, তাই এই বাছাই কাজে লাগবে না।",
+    "speculativeDraftModelIgnoredIncompatible": "এই ড্রাফটটি চালু থাকা মডেলের সাথে মানানসই নয়, তাই এটি কাজে লাগবে না।",
+    "speculativeDraftModelIgnoredNotCapable": "এই মডেলে কোনো ড্রাফট লেয়ার নেই, তাই এটিকে ড্রাফট মডেল হিসেবে ব্যবহার করা যাবে না।",
+    "speculativeDraftKeyCacheType": "ড্রাফটের Key ক্যাশের ধরন",
+    "speculativeDraftValueCacheType": "ড্রাফটের Value ক্যাশের ধরন",
+    "speculativeDraftNGpuLayers": "ড্রাফটের GPU লেয়ার",
+    "speculativeDraftNGpuLayersDescription": "ড্রাফট মডেলের কতগুলো লেয়ার GPU-তে চলবে।",
+    "speculativeDraftCacheTypeInactiveDescription": "স্পেকুলেটিভ ডিকোডিং চললে এটি কার্যকর হবে।",
+    "ttsAvailability": "লেখা পড়ে শোনানো",
+    "ttsAvailabilityDescription": "অ্যাসিস্ট্যান্টের উত্তর পড়ে শোনায়।",
+    "ttsAvailabilityLowMemoryWarning": "আপনার ডিভাইসে মেমরি কম — এটি ঠিকমতো কাজ নাও করতে পারে।",
+    "modelLoadingSettings": "মডেল লোডের সেটিংস",
+    "autoOffloadLoad": "স্বয়ংক্রিয় আনলোড/লোড",
+    "autoOffloadLoadDescription": "অ্যাপ ব্যাকগ্রাউন্ডে গেলে মডেলটি মেমরি থেকে সরিয়ে রাখে।",
+    "autoNavigateToChat": "নিজে থেকে চ্যাটে যান",
+    "autoNavigateToChatDescription": "লোড শুরু হলেই চ্যাটে নিয়ে যায়।",
+    "appSettings": "অ্যাপ সেটিংস",
+    "language": "ভাষা",
+    "languageSheetTitle": "ভাষা",
+    "languageSearchPlaceholder": "ভাষা খুঁজুন",
+    "darkMode": "ডার্ক মোড",
+    "displayMemoryUsage": "মেমরির ব্যবহার দেখান",
+    "displayMemoryUsageDescription": "চ্যাটের পাতায় মেমরির ব্যবহার দেখায়।",
+    "exportOptions": "এক্সপোর্টের অপশন",
+    "exportLegacyChats": "পুরোনো চ্যাট এক্সপোর্ট করুন",
+    "exportLegacyChatsDescription": "পুরোনো চ্যাট স্থানান্তর ব্যর্থ হলে বা ফিরে পেতে চাইলে এটি ব্যবহার করুন।",
+    "exportButton": "এক্সপোর্ট করুন",
+    "importChats": "চ্যাট ইমপোর্ট করুন",
+    "importChatsDescription": "(এক্সপোর্ট করা) JSON ফাইল থেকে চ্যাট ইমপোর্ট করুন।",
+    "importButton": "ইমপোর্ট করুন",
+    "importSuccess": "{{count}}টি চ্যাট ইমপোর্ট হয়েছে।",
+    "importError": "চ্যাট ইমপোর্ট করা যায়নি। ফাইলের ফরম্যাট ঠিক আছে কি না দেখুন।",
+    "internetSearch": {
+      "title": "ইন্টারনেট সার্চ",
+      "description": "সঙ্গীদের নিজস্ব টুল দিয়ে ওয়েবে সার্চ করতে দিন। আপনার নিজের API কী ব্যবহার করুন — PocketPal কখনো আপনার কী রাখে না, আপনার সার্চও এর মাধ্যমে যায় না।",
+      "providerLabel": "সার্চ সেবা",
+      "providerGated": "শিগগিরই আসছে",
+      "keyLabel": "API কী",
+      "keyIsSet": "{{provider}}-এর কী সেট করা আছে।",
+      "keyNotSet": "{{provider}}-এর কোনো কী সেট করা নেই।",
+      "keyOptional": "{{provider}}-এর জন্য কী লাগে না। বেশি ব্যবহারের সীমা পেতে একটি যোগ করুন।",
+      "setKeyButton": "কী সেট করুন",
+      "updateKeyButton": "কী আপডেট করুন",
+      "clearKeyButton": "কী মুছুন",
+      "keyInputPlaceholder": "আপনার {{provider}} API কী পেস্ট করুন",
+      "keyUpdateError": "কী আপডেট করা যায়নি। আবার চেষ্টা করুন।",
+      "showKeyAccessibilityLabel": "API কী দেখান",
+      "hideKeyAccessibilityLabel": "API কী লুকান",
+      "resultCountLabel": "প্রতি সার্চে ফলাফল",
+      "resultCountDescription": "ফলাফল কম হলে মডেলের কনটেক্সটে বেশি জায়গা থাকে।",
+      "consentTitle": "সার্চ আপনার ডিভাইসের বাইরে যায়",
+      "consentDescription": "কোনো সঙ্গী ওয়েবে সার্চ করলে আপনার লেখা ইন্টারনেটের মাধ্যমে বাছাই করা সার্চ সেবায় পাঠানো হয়। কোনো সঙ্গী ওয়েবপেজ পড়লে এবং ওই সেবার নিজস্ব রিডার না থাকলে, পেজের URL ও লেখা একটি ডিফল্ট রিডার সেবায় (r.jina.ai) যেতে পারে। আপনার কী ও সার্চ কখনো PocketPal-এ পাঠানো হয় না।",
+      "consentAccept": "আমি বুঝেছি",
+      "consentRequired": "কী সেট করতে ও সার্চ চালু করতে ওপরের তথ্যে সম্মতি দিন।",
+      "consentGivenTitle": "ওয়েব সার্চ চালু আছে",
+      "consentGivenDescription": "ওপরে যেমন বলা হয়েছে, আপনার সার্চ ও পড়া পেজের তথ্য ডিভাইসের বাইরে যেতে পারে।",
+      "consentRevoke": "সম্মতি প্রত্যাহার করুন"
+    },
+    "apiSettingsTitle": "API সেটিংস",
+    "huggingFaceTokenLabel": "Hugging Face টোকেন",
+    "tokenIsSetDescription": "টোকেন সেট করা আছে। অনুমতি-লাগে এমন মডেলের জন্য এটি দরকার।",
+    "setTokenDescription": "Hugging Face-এর অনুমতি-লাগে এমন মডেল পেতে একটি টোকেন সেট করুন।",
+    "setTokenButton": "টোকেন সেট করুন",
+    "useHfTokenLabel": "HF টোকেন ব্যবহার করুন",
+    "useHfTokenDescription": "API অনুরোধে টোকেন ব্যবহার করতে চালু করুন। টোকেনের কারণে লগইনে সমস্যা হলে বন্ধ করুন।",
+    "cacheStorageTitle": "ক্যাশ ও স্টোরেজ",
+    "clearPalCaches": "শর্টকাটের ক্যাশ মুছুন",
+    "clearPalCachesDescription": "শর্টকাট দ্রুত চালাতে রাখা ক্যাশ মুছে দেয়। এতে আপনার সঙ্গী বা চ্যাটের কোনো ক্ষতি হবে না।",
+    "clearCachesButton": "ক্যাশ মুছুন",
+    "clearCachesConfirmTitle": "শর্টকাটের ক্যাশ মুছবেন?",
+    "clearCachesConfirmMessage": "এতে সব ক্যাশ ডেটা মুছে যাবে ({{fileCount}}টি ফাইল, {{size}})। মোছার পর প্রথমবার শর্টকাট একটু ধীরে চলতে পারে। আপনার সঙ্গী বা চ্যাটের কোনো ক্ষতি হবে না।",
+    "clearCachesSuccess": "{{count}}টি ক্যাশ ফাইল মোছা হয়েছে।",
+    "clearCachesError": "ক্যাশ মোছা যায়নি। আবার চেষ্টা করুন।",
+    "noCachesToClear": "মোছার মতো কোনো ক্যাশ নেই।",
+    "serverName": "সার্ভারের নাম",
+    "serverUrl": "সার্ভার URL",
+    "serverUrlPlaceholder": "যেমন, http://192.168.1.100:1234",
+    "scanServerQr": "সার্ভারের QR কোড স্ক্যান করুন",
+    "scanQrPermissionMessage": "সার্ভারের QR কোড স্ক্যান করতে ক্যামেরার অনুমতি দিন। চাইলে ঠিকানাটি লিখেও দিতে পারেন।",
+    "scanQrNotServer": "এটি সার্ভারের ঠিকানা নয়",
+    "scanQrUnavailable": "এখানে স্ক্যান করা যাচ্ছে না। সার্ভারের ঠিকানাটি লিখে দিন।",
+    "scanQrNotReady": "স্ক্যানার তৈরি হচ্ছে। চাইলে ঠিকানাটি লিখেও দিতে পারেন।",
+    "requestTimeout": "অনুরোধের সময়সীমা (সেকেন্ড)",
+    "requestTimeoutPlaceholder": "ঐচ্ছিক - ডিফল্ট রাখতে খালি রাখুন",
+    "requestTimeoutHelp": "ধীর সার্ভারের উত্তরের জন্য সর্বোচ্চ কতক্ষণ অপেক্ষা করবে। ডিফল্ট রাখতে খালি রাখুন।",
+    "serverType": "সার্ভারের ধরন",
+    "serverTypeHelp": "নিজে থেকেই শনাক্ত হয়েছে; ভুল হলে বদলে দিন।",
+    "apiKey": "API কী",
+    "apiKeyPlaceholder": "ঐচ্ছিক - OpenAI/Groq-এর জন্য আবশ্যক",
+    "apiKeyDescription": "ডিভাইসে নিরাপদে রাখা হয়।",
+    "remoteModel": "রিমোট",
+    "remotePrivacyNotice": "রিমোট সার্ভারে পাঠানো মেসেজ আপনার ডিভাইসের বাইরে যায়। শুধু বিশ্বস্ত সার্ভারে যুক্ত হোন।",
+    "remoteIndicator": "রিমোট",
+    "serverUrlRequired": "সার্ভার URL দিতে হবে",
+    "serverUrlInvalid": "URL-এর ফরম্যাট ঠিক নয়",
+    "serverUrlHttpWarning": "স্থানীয় নয় এমন সার্ভারের জন্য iOS-এ HTTPS লাগে। https:// অথবা স্থানীয় নেটওয়ার্কের ঠিকানা ব্যবহার করুন।",
+    "addRemoteModel": "রিমোট মডেল যোগ করুন",
+    "yourServers": "আপনার সার্ভার",
+    "orConnectNewServer": "অথবা নতুন সার্ভার যুক্ত করুন",
+    "selectModel": "মডেল বেছে নিন",
+    "addModel": "মডেল যোগ করুন",
+    "connected": "যুক্ত আছে",
+    "connectionFailed": "যুক্ত হওয়া যায়নি: {{error}}",
+    "connecting": "যুক্ত হচ্ছে...",
+    "noModelsAvailable": "এই সার্ভারে কোনো মডেল নেই।",
+    "alreadyAdded": "আগেই যোগ করা হয়েছে",
+    "connectedServers": "যুক্ত থাকা সার্ভার",
+    "modelsCount": "{{count}}টি মডেল",
+    "serverDetails": "সার্ভারের বিবরণ",
+    "modelsUsingServer": "এই সার্ভার ব্যবহার করছে যেসব মডেল:",
+    "saveChanges": "পরিবর্তন সংরক্ষণ করুন",
+    "removeServer": "সার্ভার সরান",
+    "removeServerMessage": "{{serverName}} ও এর {{count}}টি মডেল সরাবেন?",
+    "removeRemoteModel": "{{modelName}} ({{serverName}}) সরাবেন?",
+    "retryConnection": "আবার চেষ্টা করুন",
+    "enterUrlManually": "নিজে URL লিখুন",
+    "manageServers": "সার্ভার পরিচালনা",
+    "routerModels": {
+      "cancel": "বাতিল",
+      "unloading": "আনলোড হচ্ছে…",
+      "stateLoading": "লোড হচ্ছে",
+      "stateLoaded": "লোড হয়েছে",
+      "loadingPercent": "লোড হচ্ছে, {{percent}} শতাংশ",
+      "unloadModel": "{{model}} আনলোড করুন",
+      "cancelLoadingModel": "{{model}} লোড করা বাতিল করুন",
+      "loadFailed": "এই মডেলটি লোড হয়নি।",
+      "unloadNotReleased": "সার্ভার এই মডেলটি ছাড়েনি।",
+      "serverUnreachable": "এই সার্ভারে পৌঁছানো যায়নি।",
+      "waitStopped": "এই মডেলের জন্য অপেক্ষা বন্ধ করা হয়েছে।",
+      "failureWithServerWords": "{{label}}\n\n“{{message}}”",
+      "dismiss": "সরিয়ে দিন",
+      "unloadBoundTitle": "এই মডেলটি আনলোড করবেন?",
+      "unloadBoundBody": "এই চ্যাটে এটি ব্যবহার হচ্ছে। পরের মেসেজ পাঠালে এটি আবার লোড হবে।",
+      "unloadBoundConfirm": "আনলোড করুন"
+    },
+    "purchases": {
+      "title": "কেনাকাটা",
+      "statusOwned": "কেনা হয়েছে",
+      "statusUnlocking": "আনলক হচ্ছে",
+      "link": "অন্য ডিভাইসে ব্যবহার করতে সাইন ইন করুন"
+    },
+    "account": {
+      "title": "অ্যাকাউন্ট",
+      "deleteAccount": "অ্যাকাউন্ট মুছুন",
+      "confirmTitle": "অ্যাকাউন্ট মুছবেন?",
+      "confirmMessage": "এতে আপনার PalsHub অ্যাকাউন্ট ও এর লাইব্রেরি চিরতরে মুছে যাবে। App Store বা Google Play থেকে কেনা সঙ্গীগুলো আপনার স্টোর অ্যাকাউন্ট দিয়ে এই ডিভাইসে আবার ফিরিয়ে আনা যাবে। আইনি কারণে কেনাকাটার রেকর্ড পরিচয় ছাড়া রেখে দেওয়া হয়।",
+      "confirmWithoutApple": "Apple-এর সাথে নিশ্চিত করা যায়নি। তবুও অ্যাকাউন্ট মুছবেন?",
+      "deleted": "আপনার অ্যাকাউন্ট মোছা হয়েছে।",
+      "signInAgain": "আবার সাইন ইন করুন",
+      "creatorSupport": "নির্মাতাদের অ্যাকাউন্ট আমাদের সহায়তা দল মুছে দেয়: {{contact}}",
+      "failed": "মোছা যায়নি, আবার চেষ্টা করুন"
+    },
+    "localApiServer": {
+      "title": "লোকাল API সার্ভার",
+      "enable": "লোড করা মডেলটি অন্যদের ব্যবহার করতে দিন",
+      "enableDescription": "OpenAI-এর মতো API দিয়ে অন্য অ্যাপকে লোড করা মডেলটি ব্যবহার করতে দেয়। অনুরোধগুলো আপনার চ্যাটের সাথে পালা করে চলে।",
+      "starting": "চালু হচ্ছে…",
+      "url": "সার্ভার URL",
+      "copyUrl": "URL কপি করুন",
+      "servedModel": "{{model}} চালু আছে",
+      "noModel": "কোনো মডেল লোড করা নেই। মডেল লোড না করা পর্যন্ত অনুরোধ ব্যর্থ হবে।",
+      "port": "পোর্ট",
+      "portInvalid": "1024 থেকে 65535-এর মধ্যে একটি পোর্ট ব্যবহার করুন",
+      "lan": "নেটওয়ার্কের অন্য ডিভাইসকে অনুমতি দিন",
+      "lanWarning": "এই ফোন যেসব নেটওয়ার্কে আছে, তার সবগুলো থেকেই সার্ভারে ঢোকা যাবে: Wi-Fi, মোবাইল ডেটা, হটস্পট ও VPN। কারা ব্যবহার করতে পারবে তা সীমিত করতে একটি API কী সেট করুন।",
+      "notOnWifi": "Wi-Fi-তে যুক্ত নেই, তাই নেটওয়ার্ক URL দেখানো হচ্ছে না।",
+      "webApps": "ওয়েব অ্যাপকে অনুমতি দিন",
+      "webAppsDescription": "আপনার ব্রাউজারের ওয়েবসাইটকে এই সার্ভার ব্যবহার করতে দেয়।",
+      "webAppsWarning": "আপনি যে ওয়েবসাইটই খুলুন, সেটি আপনার মডেল ব্যবহার করতে পারবে। সীমিত করতে একটি API কী সেট করুন।",
+      "apiKey": "API কী",
+      "apiKeySet": "অনুরোধের সাথে এই কী পাঠাতে হবে",
+      "apiKeyNotSet": "কী নেই: সার্ভারে পৌঁছাতে পারে এমন যেকোনো অ্যাপ এটি ব্যবহার করতে পারবে।",
+      "setApiKey": "কী সেট করুন",
+      "clearApiKey": "কী মুছুন",
+      "apiKeyPlaceholder": "একটি API কী লিখুন",
+      "stopToEdit": "এই সেটিংস বদলাতে সার্ভারটি বন্ধ করুন।",
+      "lockedHint": "Plus ফিচার। বিস্তারিত খুলবে।",
+      "teaserTitle": "লোকাল API সার্ভার একটি Plus ফিচার",
+      "teaserBody": "এই ফোনে লোড করা মডেলটি অন্য অ্যাপকে ব্যবহার করতে দিন।",
+      "teaserGetPlus": "Plus নিন",
+      "teaserNotNow": "এখন নয়",
+      "errors": {
+        "portInUse": "{{port}} পোর্টটি অন্য কাজে ব্যবহার হচ্ছে। সার্ভারটি বন্ধ করে অন্য পোর্ট বেছে নিন।",
+        "listenFailed": "সার্ভার চালু করা যায়নি। বন্ধ করে আবার চালু করুন, অথবা অন্য পোর্ট বেছে নিন।",
+        "stoppedListening": "সার্ভারটি হঠাৎ বন্ধ হয়ে গেছে। বন্ধ করে আবার চালু করুন।",
+        "keyUnavailable": "API কী পড়া যায়নি। ফোন আনলক করে সার্ভারটি বন্ধ করে আবার চালু করুন।"
+      }
+    }
+  },
+  "memory": {
+    "shortWarning": "মেমরি সতর্কতা",
+    "multimodalWarning": "মাল্টিমোডাল মডেল চালানোর মতো যথেষ্ট ক্ষমতা এই ডিভাইসে নাও থাকতে পারে।",
+    "memoryTight": "মেমরি কোনোমতে হবে",
+    "lowMemory": "মেমরি কম",
+    "memoryDetailMessage": "এই মডেলের ~{{needed}} লাগবে, কিন্তু ব্যবহার করা যাবে আনুমানিক ~{{available}}। অ্যাপটি যত ব্যবহার করবেন, হিসাব তত নির্ভুল হবে।",
+    "estimatedMemory": "আনুমানিক মেমরি: ~{{size}}",
+    "alerts": {
+      "memoryWarningTitle": "মেমরি সতর্কতা",
+      "memoryWarningMessage": "এই মডেলের যত মেমরি লাগবে তা হয়তো নেই, ফলে অ্যাপে সমস্যা হতে পারে। তবুও লোড করবেন?",
+      "multimodalWarningTitle": "ডিভাইসের ক্ষমতা নিয়ে সতর্কতা",
+      "multimodalWarningMessage": "মাল্টিমোডাল মডেল চালানোর মতো যথেষ্ট ক্ষমতা এই ডিভাইসে নাও থাকতে পারে। লোড করলে অ্যাপে সমস্যা হতে পারে। তবুও এগোবেন?",
+      "combinedWarningTitle": "পারফরম্যান্স সতর্কতা",
+      "combinedWarningMessage": "এই মডেলের যত মেমরি লাগবে তা হয়তো নেই, আর মাল্টিমোডাল মডেল চালানোর মতো যথেষ্ট ক্ষমতাও এই ডিভাইসে নাও থাকতে পারে। লোড করলে অ্যাপে সমস্যা হতে পারে। তবুও এগোবেন?",
+      "cancel": "বাতিল",
+      "continue": "চালিয়ে যান"
+    }
+  },
+  "storage": {
+    "checkFailed": "স্টোরেজ পরীক্ষা করা যায়নি",
+    "lowStorage": "স্টোরেজ কম! মডেল {{modelSize}} > খালি আছে {{freeSpace}}"
+  },
+  "generation": {
+    "modelNotInitialized": "মডেলের কনটেক্সট এখনো তৈরি হয়নি",
+    "failedToGenerate": "উত্তর তৈরি করা যায়নি"
+  },
+  "models": {
+    "fileManagement": {
+      "fileAlreadyExists": "ফাইলটি আগে থেকেই আছে",
+      "fileAlreadyExistsMessage": "এই নামে একটি ফাইল আগে থেকেই আছে। কী করতে চান?",
+      "replace": "বদলে দিন",
+      "keepBoth": "দুটোই রাখুন",
+      "copyingModel": "মডেল ফাইল কপি হচ্ছে...",
+      "copyFailed": "মডেল ফাইল কপি করা যায়নি"
+    },
+    "labels": {
+      "localModel": "লোকাল",
+      "hfModel": "HF",
+      "unknownGroup": "অজানা",
+      "availableToUse": "ব্যবহারের জন্য প্রস্তুত",
+      "availableToDownload": "ডাউনলোড করা যাবে",
+      "useAddButtonForMore": "আরও মডেল খুঁজতে + বোতাম চাপুন"
+    },
+    "vision": "ছবি বোঝা",
+    "mmproj": "প্রজেক্টর",
+    "multimodal": {
+      "settings": "মাল্টিমোডাল সেটিংস",
+      "projectionModels": "প্রজেকশন মডেল",
+      "noCompatibleModels": "মানানসই কোনো প্রজেকশন মডেল পাওয়া যায়নি",
+      "noProjectionModels": "কোনো প্রজেকশন মডেল নেই",
+      "selected": "বাছাই করা হয়েছে",
+      "select": "বেছে নিন",
+      "download": "ডাউনলোড করুন",
+      "projectionNeededTitle": "প্রজেকশন মডেল দরকার",
+      "projectionNeededMessage": "ছবি নিয়ে কাজ করতে এই মডেলের একটি প্রজেকশন মডেল লাগবে।",
+      "projectionMissingWarning": "প্রজেকশন মডেল নেই",
+      "projectionMissingShort": "প্রজেকশন নেই",
+      "reloadModelTitle": "মডেল আবার লোড করুন",
+      "reloadModelMessage": "নতুন প্রজেকশন মডেল কার্যকর করতে মডেলটি আবার লোড করতে হবে। এখনই করবেন?",
+      "reload": "আবার লোড করুন",
+      "deleteProjectionTitle": "প্রজেকশন মডেল মুছুন",
+      "deleteProjectionMessage": "আপনি কি নিশ্চিত যে এই প্রজেকশন মডেলটি মুছতে চান?",
+      "cannotDeleteTitle": "মোছা যাবে না",
+      "visionControls": {
+        "enableVision": "ছবি বোঝার ক্ষমতা চালু করুন",
+        "disableVision": "ছবি বোঝার ক্ষমতা বন্ধ করুন",
+        "visionEnabled": "ছবি বোঝা চালু",
+        "visionDisabled": "ছবি বোঝা বন্ধ",
+        "textOnlyMode": "শুধু লেখা",
+        "visionMode": "ছবি বোঝা চালু",
+        "downloadWithVision": "ছবি বোঝার ক্ষমতাসহ ডাউনলোড করুন",
+        "downloadTextOnly": "শুধু লেখার জন্য ডাউনলোড করুন",
+        "visionToggleDescription": "ছবি প্রসেস করার ক্ষমতা চালু করুন",
+        "projectionModelSize": "+{{size}} প্রজেকশন মডেল",
+        "visionModeDescription": "ছবি ও লেখা দুটোই প্রসেস করে",
+        "textOnlyModeDescription": "শুধু লেখা প্রসেস করে",
+        "includesVisionCapability": "ছবি বোঝার ক্ষমতা আছে",
+        "requiresProjectionModel": "আগে মানানসই একটি প্রজেকশন মডেল ডাউনলোড করুন"
+      },
+      "cannotDeleteActive": "এই প্রজেকশন মডেলটি এখন চালু আছে।",
+      "cannotDeleteInUse": "ডাউনলোড করা এসব LLM মডেল এই প্রজেকশন মডেলটি ব্যবহার করে:",
+      "dependentModels": "নির্ভরশীল মডেল:",
+      "visionWillBeDisabled": "এসব মডেলের ছবি বোঝার ক্ষমতা বন্ধ হয়ে যাবে।"
+    },
+    "buttons": {
+      "addFromHuggingFace": "Hugging Face থেকে যোগ করুন",
+      "addLocalModel": "লোকাল মডেল যোগ করুন",
+      "reset": "রিসেট করুন"
+    },
+    "modelsHeaderRight": {
+      "menuTitleHf": "Hugging Face মডেল",
+      "menuTitleDownloaded": "ডাউনলোড করা মডেল",
+      "menuTitleGrouped": "মডেলের ধরন অনুযায়ী সাজান",
+      "menuTitleReset": "মডেলের তালিকা রিসেট করুন"
+    },
+    "modelsResetDialog": {
+      "proceedWithReset": "রিসেট করুন",
+      "confirmReset": "রিসেট নিশ্চিত করুন"
+    },
+    "chatTemplate": {
+      "label": "মূল চ্যাট টেমপ্লেট:"
+    },
+    "details": {
+      "title": "যেসব GGUF ফাইল আছে"
+    },
+    "modelFile": {
+      "alerts": {
+        "cannotRemoveTitle": "সরানো যাবে না",
+        "modelPreset": "এটি আগে থেকে দেওয়া মডেল।",
+        "downloadedFirst": "মডেলটি ডাউনলোড করা আছে। আগে ফাইলটি মুছুন।",
+        "removeTitle": "মডেল সরান",
+        "removeMessage": "আপনি কি নিশ্চিত যে এই মডেলটি তালিকা থেকে সরাতে চান?",
+        "removeError": "মডেলটি সরানো যায়নি।",
+        "alreadyDownloadedTitle": "মডেল আগেই ডাউনলোড করা হয়েছে",
+        "alreadyDownloadedMessage": "মডেলটি আগেই ডাউনলোড করা হয়েছে।",
+        "deleteTitle": "মডেল মুছুন",
+        "deleteMessage": "আপনি কি নিশ্চিত যে ডাউনলোড করা এই মডেলটি মুছতে চান?"
+      },
+      "buttons": {
+        "remove": "সরান"
+      },
+      "warnings": {
+        "storage": {
+          "message": "স্টোরেজে যথেষ্ট জায়গা নেই।",
+          "shortMessage": "স্টোরেজ কম"
+        },
+        "memory": {
+          "message": "মডেলটির আকার আপনার ডিভাইসের মোট মেমরির কাছাকাছি বা তার বেশি। এতে অপ্রত্যাশিত সমস্যা হতে পারে।"
+        },
+        "legacy": {
+          "message": "পুরোনো কোয়ান্টাইজেশন ফরম্যাট - মডেলটি নাও চলতে পারে।",
+          "shortMessage": "পুরোনো কোয়ান্টাইজেশন"
+        },
+        "multiple": "{{count}}টি সতর্কতা"
+      },
+      "labels": {
+        "downloadSpeed": "{{speed}}"
+      }
+    },
+    "search": {
+      "noResults": "কোনো মডেল পাওয়া যায়নি",
+      "loadingMore": "আরও লোড হচ্ছে...",
+      "searchPlaceholder": "Hugging Face-এ মডেল খুঁজুন",
+      "modelUpdatedLong": "{{time}} আগে আপডেট হয়েছে",
+      "modelUpdatedShort": "{{time}} আগে",
+      "modelUpdatedJustNowLong": "এইমাত্র আপডেট হয়েছে",
+      "modelUpdatedJustNowShort": "এইমাত্র",
+      "errorOccurred": "মডেল লোড করা যায়নি। আবার চেষ্টা করুন।",
+      "filters": {
+        "author": "নির্মাতা",
+        "authorPlaceholder": "নির্মাতা অনুযায়ী ফিল্টার করুন...",
+        "sortBy": "সাজানোর ধরন",
+        "clearFilters": "ফিল্টার মুছুন",
+        "showFilters": "ফিল্টার দেখান",
+        "hideFilters": "ফিল্টার লুকান",
+        "sortRelevance": "প্রাসঙ্গিকতা",
+        "sortDownloads": "ডাউনলোড সংখ্যা",
+        "sortRecent": "সম্প্রতি আপডেট হওয়া",
+        "sortLikes": "সবচেয়ে বেশি পছন্দের"
+      }
+    },
+    "hubRun": {
+      "title": "মডেল ডাউনলোড করুন",
+      "resolving": "মডেলের বিবরণ লোড হচ্ছে…",
+      "cancel": "বাতিল",
+      "retry": "আবার চেষ্টা করুন",
+      "invalidLinkTitle": "লিংক সঠিক নয়",
+      "invalidLinkMessage": "এই Hugging Face লিংকে মডেল বা ফাইল নেই, অথবা সেটি সঠিক নয়।",
+      "resolveError": "মডেলের বিবরণ লোড করা যায়নি। সংযোগ ঠিক আছে কি না দেখে আবার চেষ্টা করুন।"
+    },
+    "modelCard": {
+      "alerts": {
+        "deleteTitle": "মডেল মুছুন",
+        "deleteMessage": "আপনি কি নিশ্চিত যে ডাউনলোড করা এই মডেলটি মুছতে চান?",
+        "removeTitle": "মডেল সরান",
+        "removeMessage": "আপনি কি নিশ্চিত যে এই মডেলটি তালিকা থেকে সরাতে চান?"
+      },
+      "buttons": {
+        "settings": "সেটিংস",
+        "download": "ডাউনলোড করুন",
+        "remove": "সরান",
+        "load": "লোড করুন",
+        "offload": "আনলোড করুন"
+      },
+      "labels": {
+        "skills": "দক্ষতা: ",
+        "vision": "ছবি বোঝা",
+        "visionSupported": "পারে",
+        "visionNotSupported": "পারে না",
+        "visionUnknown": "অজানা",
+        "capabilities": "ক্ষমতা।",
+        "modelName": "মডেলের নাম",
+        "contextLength": "কনটেক্সটের দৈর্ঘ্য",
+        "architecture": "আর্কিটেকচার",
+        "author": "নির্মাতা",
+        "requiresProjectionModel": "প্রজেকশন মডেল লাগবে",
+        "downloadProjectionModel": "প্রজেকশন মডেল ডাউনলোড করুন",
+        "viewModelCardOnHuggingFace": "Hugging Face-এ মডেলের বিবরণ দেখুন",
+        "draftOnlyReason": "শুধু ড্রাফট মডেল। সেটিংস → স্পেকুলেটিভ ডিকোডিং থেকে এটি বেছে নিন।"
+      },
+      "projectorOffer": {
+        "rowTitle": "ছবি বুঝতে এর প্রজেকশন মডেল লাগবে",
+        "download": "ডাউনলোড করুন",
+        "downloading": "প্রজেকশন মডেল ডাউনলোড হচ্ছে · {{progress}}%",
+        "a11yWithSize": "প্রজেকশন মডেল ডাউনলোড করুন, {{size}}"
+      },
+      "accessibility": {
+        "expandDetails": "বিস্তারিত দেখান",
+        "collapseDetails": "বিস্তারিত লুকান",
+        "memoryWarning": "মেমরি সতর্কতা",
+        "integrityWarning": "ফাইল ঠিক আছে কি না সে বিষয়ে সতর্কতা",
+        "downloadProgress": "ডাউনলোডের অগ্রগতি",
+        "loadingIndicator": "লোড হচ্ছে",
+        "loadButton": "মডেল লোড করুন",
+        "offloadButton": "মডেল আনলোড করুন",
+        "downloadButton": "মডেল ডাউনলোড করুন",
+        "settingsButton": "মডেলের সেটিংস",
+        "deleteButton": "মডেল মুছুন",
+        "removeButton": "মডেল সরান",
+        "expandDetailsButton": "মডেলের বিস্তারিত দেখান",
+        "memoryWarningButton": "মেমরি সতর্কতার বিস্তারিত দেখান",
+        "integrityWarningButton": "ফাইল-সংক্রান্ত সতর্কতার বিস্তারিত দেখান",
+        "memoryWarningSnackbar": "মেমরি সতর্কতার নোটিফিকেশন"
+      }
+    },
+    "modelSettings": {
+      "template": {
+        "label": "টেমপ্লেট:",
+        "editButton": "সম্পাদনা করুন",
+        "dialogTitle": "চ্যাট টেমপ্লেট সম্পাদনা",
+        "note1": "মনে রাখুন: টেমপ্লেট বদলালে BOS, EOS ও সিস্টেম প্রম্পট বদলে যেতে পারে।",
+        "note2": "Nunjucks ব্যবহার করে। মডেলের নিজস্ব টেমপ্লেট ব্যবহার করতে খালি রাখুন।",
+        "placeholder": "এখানে আপনার চ্যাট টেমপ্লেট লিখুন...",
+        "closeButton": "বন্ধ করুন"
+      },
+      "stopWords": {
+        "label": "থামার শব্দ",
+        "placeholder": "থামার নতুন শব্দ যোগ করুন"
+      },
+      "tokenSettings": {
+        "bos": "BOS",
+        "eos": "EOS",
+        "addGenerationPrompt": "জেনারেশন প্রম্পট যোগ করুন",
+        "bosTokenPlaceholder": "BOS টোকেন",
+        "eosTokenPlaceholder": "EOS টোকেন",
+        "systemPrompt": "সিস্টেম প্রম্পট"
+      }
+    },
+    "modelDescription": {
+      "size": "আকার: ",
+      "parameters": "প্যারামিটার: ",
+      "separator": " | ",
+      "notAvailable": "প্রযোজ্য নয়"
+    },
+    "modelCapabilities": {
+      "questionAnswering": "প্রশ্নের উত্তর",
+      "summarization": "সারাংশ",
+      "reasoning": "যুক্তি দিয়ে ভাবা",
+      "roleplay": "চরিত্রাভিনয়",
+      "instructions": "নির্দেশ মেনে চলা",
+      "code": "কোড লেখা",
+      "math": "অঙ্ক সমাধান",
+      "multilingual": "বহু ভাষা",
+      "rewriting": "নতুন করে লেখা",
+      "creativity": "সৃজনশীল লেখা",
+      "vision": "ছবি বোঝা",
+      "mtp": "স্পেকুলেটিভ (MTP)",
+      "mtpDraft": "স্পেকুলেটিভ ড্রাফট"
+    }
+  },
+  "completionParams": {
+    "include_thinking_in_context": "মডেলে পাঠানো কনটেক্সটে AI-এর ভাবনার অংশও রাখে। বন্ধ করলে কনটেক্সটে জায়গা বাঁচে, তবে উত্তরের মানে প্রভাব পড়তে পারে।",
+    "jinja": "চ্যাট সাজাতে Jinja টেমপ্লেট চালু করে। চালু থাকলে নতুন মডেলগুলোর সাথে ভালোভাবে কাজ করতে Jinja-নির্ভর চ্যাট টেমপ্লেট ব্যবহার হয়।",
+    "grammar": "তৈরি করা লেখা যেন নির্দিষ্ট গঠন বা ফরম্যাট মেনে চলে, সেজন্য নির্দিষ্ট গ্রামার নিয়ম প্রয়োগ করে",
+    "stop": "কোন কোন শব্দ বা বাক্যাংশ এলে লেখা থেমে যাবে তা ঠিক করুন",
+    "n_predict": "সর্বোচ্চ কত টোকেন তৈরি হবে। সীমা না চাইলে Unlimited, অথবা সংখ্যা ঠিক করে দিতে Custom বেছে নিন।",
+    "n_probs": "বিকল্প শব্দগুলোর সম্ভাবনার স্কোর দেখায়।",
+    "top_k": "সবচেয়ে সম্ভাব্য K-টি শব্দের মধ্যে বাছাই সীমিত রেখে সৃজনশীলতা নিয়ন্ত্রণ করে। মান কম হলে উত্তর বেশি নির্দিষ্ট হয়",
+    "top_p": "সৃজনশীলতা ও সামঞ্জস্যের ভারসাম্য রাখে। মান বেশি হলে (1.0-এর কাছাকাছি) উত্তর বেশি সৃজনশীল হয়, তবে কম নির্দিষ্ট হতে পারে",
+    "min_p": "কোনো টোকেন বিবেচনায় আসতে ন্যূনতম কত সম্ভাবনা লাগবে। অর্থহীন বা অপ্রাসঙ্গিক উত্তর কমাতে কম সম্ভাবনার শব্দ বাদ দেয়",
+    "temperature": "উত্তর কতটা সৃজনশীল বা অনুমেয় হবে তা নিয়ন্ত্রণ করে। মান বেশি হলে উত্তর বেশি সৃজনশীল, তবে কম নির্দিষ্ট হয়",
+    "penalty_last_n": "পুনরাবৃত্তি খুঁজতে কতদূর পেছনে দেখবে। মান বেশি হলে দীর্ঘ লেখায় পুনরাবৃত্তি কমে",
+    "penalty_repeat": "একই শব্দ বারবার ব্যবহার কমায়। মান বেশি হলে উত্তরের ভাষায় বৈচিত্র্য বাড়ে",
+    "penalty_freq": "অতিরিক্ত ব্যবহৃত শব্দ কমায়। মান বেশি হলে শব্দভান্ডার আরও বিস্তৃত হয়",
+    "penalty_present": "একই বিষয় ও ভাবনার পুনরাবৃত্তি কমায়। মান বেশি হলে লেখায় বৈচিত্র্য বাড়ে",
+    "mirostat": "উত্তরের সৃজনশীলতা উন্নত উপায়ে নিয়ন্ত্রণ করে। এলোমেলো ভাব ও সামঞ্জস্য সাথে সাথে ঠিক করতে 1 বা 2 (আরও মসৃণ) দিন।",
+    "mirostat_tau": "Mirostat-এর জন্য সৃজনশীলতার লক্ষ্যমাত্রা ঠিক করে। মান বেশি হলে উত্তর বৈচিত্র্যময় ও কল্পনাপ্রবণ হয়, কম হলে বেশি নির্দিষ্ট হয়।",
+    "mirostat_eta": "Mirostat কত দ্রুত সৃজনশীলতা ঠিক করে নেয়। মান বেশি হলে দ্রুত ঠিক হয়",
+    "dry_multiplier": "DRY (একই কথা বারবার না বলা) ফিচারের শক্তি। মান বেশি হলে পুনরাবৃত্তি জোরালোভাবে আটকায়",
+    "dry_base": "DRY মোডে পুনরাবৃত্তির মূল শাস্তিমান। মান বেশি হলে পুনরাবৃত্তি আরও কড়াভাবে আটকায়",
+    "dry_allowed_length": "DRY কার্যকর হওয়ার আগে কতগুলো শব্দের পুনরাবৃত্তি চলবে",
+    "dry_penalty_last_n": "DRY মোডে পুনরাবৃত্তি খুঁজতে কতদূর পেছনে দেখবে",
+    "dry_sequence_breakers": "যেসব চিহ্ন এলে DRY মোডে পুনরাবৃত্তির হিসাব নতুন করে শুরু হয়",
+    "ignore_eos": "মডেল থামতে চাইলেও লেখা চালিয়ে যায়। লম্বা উত্তর পেতে কাজে লাগে",
+    "logit_bias": "উত্তরে নির্দিষ্ট শব্দ আসার সম্ভাবনা বাড়ায় বা কমায়",
+    "seed": "র‍্যান্ডম সংখ্যা তৈরির সিড ঠিক করে। একই ফলাফল আবার পেতে কাজে লাগে",
+    "xtc_probability": "XTC স্যাম্পলার দিয়ে টোকেন বাদ দেওয়ার সম্ভাবনা ঠিক করে। 0 মানে বন্ধ",
+    "xtc_threshold": "XTC স্যাম্পলার দিয়ে টোকেন বাদ দিতে ন্যূনতম সম্ভাবনার সীমা ঠিক করে। (> 0.5 হলে XTC বন্ধ)",
+    "typical_p": "p প্যারামিটার দিয়ে লোকালি টিপিক্যাল স্যাম্পলিং চালু করে। 1.0 মানে বন্ধ"
+  },
+  "about": {
+    "screenTitle": "অ্যাপ সম্পর্কে",
+    "description": "এই অ্যাপ ভাষার মডেলকে সরাসরি আপনার ফোনে নিয়ে আসে। llama.cpp ও llama.rn-এর ওপর ভর করে তৈরি।",
+    "supportProject": "প্রকল্পটিকে সহায়তা করুন",
+    "supportProjectDescription": "PocketPal AI ভালো লাগলে প্রকল্পটিকে এভাবে সহায়তা করতে পারেন:",
+    "githubButton": "GitHub-এ স্টার দিন",
+    "orBy": "অথবা",
+    "versionCopiedTitle": "সংস্করণ কপি হয়েছে",
+    "versionCopiedDescription": "সংস্করণের তথ্য ক্লিপবোর্ডে কপি হয়েছে",
+    "tour": "ঘুরে দেখা",
+    "tourDescription": "PocketPal AI-তে কী কী আছে দেখতে শুরুর স্ক্রিনগুলো আবার দেখুন।",
+    "showIntroButton": "পরিচিতি আবার দেখান",
+    "privacyPolicy": "গোপনীয়তা নীতি",
+    "termsOfService": "ব্যবহারের শর্তাবলি",
+    "openSourceNotices": "ওপেন সোর্স নোটিশ",
+    "phononNoticesCredit": "Phonon ভয়েস মডেল ও ভয়েসগুলো Gradium-এর তৈরি, Apache-2.0 লাইসেন্সের অধীনে। Kyutai-এর Pocket TTS ও Mimi কোডেকের ওপর ভিত্তি করে তৈরি।"
+  },
+  "feedback": {
+    "title": "মতামত পাঠান",
+    "description": "আপনার মতামত আমাদের কাছে গুরুত্বপূর্ণ! PocketPal AI আপনার কী কাজে লাগছে এবং আরও ভালো করতে আমরা কী করতে পারি, জানান।",
+    "shareThoughtsButton": "আপনার মতামত জানান",
+    "useCase": {
+      "label": "PocketPal AI কী কাজে ব্যবহার করছেন?",
+      "placeholder": "যেমন, সারাংশ তৈরি, চরিত্রাভিনয় ইত্যাদি"
+    },
+    "featureRequests": {
+      "label": "নতুন ফিচারের অনুরোধ",
+      "placeholder": "কী কী ফিচার দেখতে চান?"
+    },
+    "generalFeedback": {
+      "label": "সাধারণ মতামত",
+      "placeholder": "আর কিছু বলার থাকলে লিখুন।"
+    },
+    "usageFrequency": {
+      "label": "PocketPal AI কত ঘন ঘন ব্যবহার করেন? (ঐচ্ছিক)",
+      "options": {
+        "daily": "প্রতিদিন",
+        "weekly": "প্রতি সপ্তাহে",
+        "monthly": "প্রতি মাসে",
+        "rarely": "কদাচিৎ"
+      }
+    },
+    "email": {
+      "label": "যোগাযোগের ইমেইল (ঐচ্ছিক)",
+      "placeholder": "আপনার ইমেইল ঠিকানা"
+    },
+    "submit": "মতামত জমা দিন",
+    "validation": {
+      "required": "অন্তত কিছু মতামত লিখুন"
+    },
+    "success": "আপনার মতামতের জন্য ধন্যবাদ!",
+    "error": {
+      "general": "মতামত পাঠাতে সমস্যা হয়েছে। আবার চেষ্টা করুন।"
+    }
+  },
+  "components": {
+    "attachmentButton": {
+      "attachmentButtonAccessibilityLabel": "ছবি বা ফাইল পাঠান"
+    },
+    "bubble": {
+      "msPerToken": "{{value}}ms/টোকেন",
+      "tokensPerSec": "{{value}} টোকেন/সেকেন্ড",
+      "promptTokensPerSec": "{{value}} প্রম্পট টোকেন/সেকেন্ড",
+      "cachedTokens": "{{value}} ক্যাশ থেকে",
+      "ttft": "{{value}}ms TTFT",
+      "draftAccepted": "ড্রাফট: {{accepted}}/{{total}} ({{pct}}%)",
+      "interrupted": "মাঝপথে থেমেছে",
+      "truncated": "লেখা কেটে গেছে — সম্ভবত কনটেক্সট ভরে গেছে"
+    },
+    "exportUtils": {
+      "fileSaved": "ফাইল সংরক্ষণ হয়েছে",
+      "fileSavedMessage": "ফাইলটি আপনার Downloads ফোল্ডারে {{filename}} নামে সংরক্ষণ করা হয়েছে",
+      "share": "শেয়ার করুন",
+      "ok": "ঠিক আছে",
+      "shareError": "শেয়ারে সমস্যা",
+      "shareErrorMessage": "ফাইলটি শেয়ার করা যায়নি। আবার চেষ্টা করুন।",
+      "saveError": "Downloads ফোল্ডারে সংরক্ষণ করা যায়নি",
+      "saveOptions": "সংরক্ষণের অপশন",
+      "saveOptionsMessage": "সরাসরি Downloads ফোল্ডারে সংরক্ষণ করা যাচ্ছে না। এর বদলে ফাইলটি শেয়ার করবেন?",
+      "cancel": "বাতিল",
+      "shareContentErrorMessage": "এটি শেয়ার করা যায়নি। আবার চেষ্টা করুন।",
+      "exportError": "এক্সপোর্টে সমস্যা",
+      "exportErrorMessage": "ফাইল এক্সপোর্ট করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+      "permissionRequired": "স্টোরেজের অনুমতি দরকার",
+      "permissionMessage": "এক্সপোর্ট করা ফাইল Download ফোল্ডারে রাখতে অনুমতি লাগবে।",
+      "permissionDenied": "অনুমতি দেওয়া হয়নি",
+      "permissionDeniedMessage": "স্টোরেজের অনুমতি ছাড়া এক্সপোর্ট ফিচার বন্ধ থাকবে।",
+      "continue": "চালিয়ে যান"
+    },
+    "thinkingBubble": {
+      "reasoning": "যুক্তি দিয়ে ভাবা"
+    },
+    "messageMenuButton": {
+      "accessibilityLabel": "আরও অপশন",
+      "openMenuAction": "মেসেজের মেনু খুলুন"
+    },
+    "markdownView": {
+      "selectionMenu": {
+        "copy": "কপি করুন",
+        "copyAsMarkdown": "Markdown হিসেবে কপি করুন",
+        "copyImageUrl": "ছবির URL কপি করুন",
+        "copyImageUrls": "{{count}}টি ছবির URL কপি করুন"
+      },
+      "accessibility": {
+        "bulletPoint": "বুলেট পয়েন্ট",
+        "nestedBulletPoint": "ভেতরের বুলেট পয়েন্ট",
+        "orderedItem": "তালিকার {{n}} নম্বর",
+        "nestedOrderedItem": "ভেতরের তালিকার {{n}} নম্বর",
+        "quote": "উদ্ধৃতি",
+        "nestedQuote": "ভেতরের উদ্ধৃতি",
+        "tableRow": "সারি {{n}}: {{content}}",
+        "rotorHeadings": "শিরোনাম",
+        "rotorLinks": "লিংক",
+        "rotorImages": "ছবি"
+      }
+    },
+    "pendingIndicator": {
+      "preparingTool": "টুল তৈরি হচ্ছে",
+      "buildingPage": "পেজ তৈরি হচ্ছে",
+      "calculating": "হিসাব করা হচ্ছে",
+      "lookingUpTime": "সময় দেখা হচ্ছে",
+      "stopping": "থামানো হচ্ছে…"
+    },
+    "toolMetrics": {
+      "tokens": "{{count}} টোকেন",
+      "elapsed": "{{seconds}} সে."
+    },
+    "chatEmptyPlaceholder": {
+      "noModelsTitle": "কোনো মডেল নেই",
+      "noModelsDescription": "PocketPal-এ চ্যাট শুরু করতে একটি মডেল ডাউনলোড করুন",
+      "noModelsButton": "মডেল ডাউনলোড করুন",
+      "activateModelTitle": "শুরু করতে একটি মডেল চালু করুন",
+      "activateModelDescription": "মডেল বেছে নিয়ে ডাউনলোড করুন। ডাউনলোড শেষে মডেলের পাশে 'লোড করুন' চেপে চ্যাট শুরু করুন।",
+      "activateModelButton": "মডেল বেছে নিন",
+      "loading": "লোড হচ্ছে...",
+      "gettingReadyTitle": "{{name}} তৈরি হচ্ছে",
+      "gettingReadyDescription": "আপনার সঙ্গী চ্যাটের জন্য তৈরি হলেই আমরা জানাব। কতদূর হলো দেখতে ওপরের ব্যানারে চাপুন।"
+    },
+    "chatInput": {
+      "inputPlaceholder": "মেসেজ",
+      "thinkingToggle": {
+        "enableThinking": "ভাবনা মোড চালু করুন",
+        "disableThinking": "ভাবনা মোড বন্ধ করুন",
+        "thinkingEnabled": "ভাবনা মোড চালু আছে",
+        "thinkingDisabled": "ভাবনা মোড বন্ধ আছে",
+        "thinkText": "ভাবুন",
+        "cycleEffort": "ভাবার মাত্রা: {{level}}। মাত্রা বদলাতে দুবার চাপুন"
+      }
+    },
+    "contentReportSheet": {
+      "title": "কনটেন্ট রিপোর্ট করুন",
+      "privacyNote": "আমরা কোনো মেসেজ বা কথোপকথনের তথ্য পাঠাই না। আপনি ঠিক কী সমস্যা পেয়েছেন তা লিখুন।",
+      "categoryLabel": "রিপোর্টের ধরন",
+      "selectCategory": "একটি ধরন বেছে নিন",
+      "categories": {
+        "hate": "ঘৃণামূলক বক্তব্য",
+        "sexual": "যৌন বিষয়বস্তু",
+        "selfHarm": "নিজের ক্ষতি করা",
+        "violence": "সহিংসতা",
+        "other": "অন্যান্য"
+      },
+      "descriptionLabel": "বিবরণ",
+      "descriptionPlaceholder": "এই কনটেন্টে কী সমস্যা তা লিখুন...",
+      "includeModelInfo": "মডেলের তথ্য যোগ করুন",
+      "includeModelInfoDescription": "খতিয়ে দেখতে সুবিধার জন্য মডেলের নাম ও আইডি যোগ করুন",
+      "noActiveModelNote": "এখন কোনো মডেল চালু নেই",
+      "submit": "রিপোর্ট জমা দিন",
+      "validation": {
+        "title": "তথ্য বাকি আছে",
+        "message": "একটি ধরন বেছে নিয়ে বিবরণ লিখুন।"
+      },
+      "success": {
+        "title": "রিপোর্ট জমা হয়েছে",
+        "message": "রিপোর্ট করার জন্য ধন্যবাদ। আমরা এটি দেখে প্রয়োজনীয় ব্যবস্থা নেব।"
+      },
+      "error": {
+        "title": "রিপোর্ট জমা হয়নি",
+        "message": "রিপোর্ট জমা দেওয়া যায়নি। আবার চেষ্টা করুন।"
+      }
+    },
+    "modelErrorReportSheet": {
+      "title": "মডেল লোডের সমস্যা রিপোর্ট করুন",
+      "privacyNote": "এই সমস্যার বিস্তারিত জানিয়ে PocketPal আরও ভালো করতে সাহায্য করুন। কী কী পাঠানো হবে নিচে দেখে নিন - যা পাঠাতে চান না তা বাদ দিতে পারেন।",
+      "errorMessage": "সমস্যার বার্তা",
+      "modelInfo": "মডেলের তথ্য",
+      "modelName": "নাম",
+      "modelSource": "উৎস",
+      "modelSize": "আকার",
+      "contextParams": "কনটেক্সটের প্যারামিটার",
+      "deviceInfo": "ডিভাইসের তথ্য",
+      "deviceModel": "ডিভাইস",
+      "osVersion": "OS",
+      "memoryInfo": "মেমরি",
+      "cpuArchitecture": "CPU",
+      "isEmulator": "এমুলেটর",
+      "additionalInfoLabel": "বাড়তি তথ্য (ঐচ্ছিক)",
+      "additionalInfoPlaceholder": "সমস্যাটি বুঝতে কাজে লাগতে পারে এমন আর কিছু থাকলে লিখুন...",
+      "submit": "রিপোর্ট জমা দিন",
+      "success": {
+        "title": "রিপোর্ট জমা হয়েছে",
+        "message": "PocketPal আরও ভালো করতে সাহায্য করার জন্য ধন্যবাদ। আপনার রিপোর্ট সমস্যাটি ঠিক করতে কাজে লাগবে।"
+      },
+      "error": {
+        "title": "রিপোর্ট জমা হয়নি",
+        "message": "রিপোর্ট জমা দেওয়া যায়নি। পরে আবার চেষ্টা করুন।"
+      }
+    },
+    "completionSettings": {
+      "serverDefault": "সার্ভারের ডিফল্ট",
+      "usingServerDefault": "সার্ভারের ডিফল্ট ব্যবহার হচ্ছে: {{value}}",
+      "usingServerDefaultUnreported": "সার্ভারের ডিফল্ট ব্যবহার হচ্ছে (মান জানা যায়নি)",
+      "resetToServerDefault": "সার্ভারের ডিফল্ট: {{value}} · রিসেট করুন",
+      "resetToServerDefaultAccessibilityLabel": "{{name}} সার্ভারের ডিফল্ট {{value}}-এ রিসেট করুন"
+    },
+    "chatGenerationSettingsSheet": {
+      "invalidValues": "মান সঠিক নয়",
+      "invalidNumericValuesMessage": "একটি সঠিক সংখ্যা হতে হবে",
+      "pleaseCorrect": "নিচেরগুলো ঠিক করুন:",
+      "ok": "ঠিক আছে",
+      "saveChanges": "পরিবর্তন সংরক্ষণ করুন",
+      "saveAsPreset": "প্রিসেট হিসেবে সংরক্ষণ করুন",
+      "title_session": "চ্যাটের উত্তর তৈরির সেটিংস (এই চ্যাট)",
+      "title_preset": "চ্যাটের উত্তর তৈরির সেটিংস (প্রিসেট)",
+      "resetToSystemDefaults": "সিস্টেমের ডিফল্টে ফিরুন",
+      "resetToPreset": "প্রিসেটে ফিরুন",
+      "applytoPresetAlert": {
+        "title": "সফল হয়েছে",
+        "message": "এই সেটিংস পরের সব চ্যাটে কার্যকর হবে"
+      },
+      "palSettings": "সঙ্গীর সেটিংস",
+      "settingsSource": "সেটিংসের উৎস"
+    },
+    "palGenerationSettingsSheet": {
+      "title": "উত্তর তৈরির সেটিংস - {{palName}}",
+      "invalidValues": "মান সঠিক নয়",
+      "invalidNumericValuesMessage": "একটি সঠিক সংখ্যা হতে হবে",
+      "pleaseCorrect": "নিচেরগুলো ঠিক করুন:",
+      "ok": "ঠিক আছে",
+      "error": "সমস্যা",
+      "failedToSave": "সঙ্গীর সেটিংস সংরক্ষণ করা যায়নি",
+      "resetToGlobal": "মূল ডিফল্টে ফিরুন",
+      "resetToSystem": "সিস্টেমের ডিফল্টে ফিরুন",
+      "clearPalSettings": "সঙ্গীর সেটিংস মুছুন",
+      "customSettingsFor": "{{palName}}-এর নিজস্ব সেটিংস",
+      "inheritedSettingsFor": "{{palName}}-এর জন্য মূল সেটিংস ব্যবহার হচ্ছে"
+    },
+    "chatHeaderTitle": {
+      "defaultTitle": "চ্যাট"
+    },
+    "fileMessage": {
+      "fileButtonAccessibilityLabel": "ফাইল"
+    },
+    "chatPalModelPickerSheet": {
+      "modelsTab": "মডেল",
+      "palsTab": "সঙ্গী",
+      "noPal": "কোনো সঙ্গী নয়",
+      "disablePal": "চালু থাকা সঙ্গী বন্ধ করুন",
+      "noDescription": "কোনো বিবরণ নেই",
+      "assistantType": "অ্যাসিস্ট্যান্ট",
+      "roleplayType": "চরিত্রাভিনয়",
+      "videoType": "ভিডিও",
+      "confirmationTitle": "নিশ্চিত করুন",
+      "modelSwitchMessage": "এই সঙ্গীর ডিফল্ট মডেল আলাদা ({{modelName}})। সঙ্গীর ডিফল্ট মডেলে যেতে চান?",
+      "keepButton": "যেমন আছে থাক",
+      "switchButton": "বদলান"
+    },
+    "downloadErrorDialog": {
+      "downloadFailedTitle": "ডাউনলোড হয়নি",
+      "downloadFailedMessage": "মডেল ডাউনলোড করা যায়নি: {{message}}",
+      "unauthorizedTitle": "পরিচয় যাচাই হয়নি",
+      "unauthorizedMessage": "আপনার Hugging Face টোকেনটি ভুল অথবা মেয়াদ শেষ হয়েছে। সেটিংসে গিয়ে টোকেন আপডেট করুন।",
+      "forbiddenTitle": "অনুমতি নেই",
+      "forbiddenMessage": "এই মডেল ব্যবহারের অনুমতি আপনার নেই। নিশ্চিত করুন যে:",
+      "forbiddenSteps": [
+        "আপনার টোকেনে \"read\" অনুমতি আছে",
+        "আপনি এই মডেলের জন্য অনুরোধ করেছেন এবং অনুমতি পেয়েছেন",
+        "মডেলের মালিক আপনার অনুরোধ অনুমোদন করেছেন"
+      ],
+      "getTokenTitle": "Hugging Face টোকেন নিন",
+      "getTokenMessage": "এই মডেল ডাউনলোড করতে Hugging Face টোকেন লাগবে।",
+      "getTokenSteps": [
+        "huggingface.co-তে গিয়ে সাইন ইন করুন",
+        "Settings > Access Tokens-এ যান",
+        "\"read\" অনুমতিসহ একটি নতুন টোকেন তৈরি করুন",
+        "টোকেনটি কপি করে টোকেনের ঘরে পেস্ট করুন"
+      ],
+      "tokenDisabledTitle": "টোকেন বন্ধ আছে",
+      "tokenDisabledMessage": "আপনার Hugging Face টোকেন সেট করা আছে, তবে এখন বন্ধ। এই মডেল ডাউনলোড করতে টোকেন লাগবে। এগিয়ে যেতে টোকেনটি চালু করুন।",
+      "enableAndRetry": "চালু করে আবার চেষ্টা করুন",
+      "goToSettings": "সেটিংসে যান",
+      "tryAgain": "আবার চেষ্টা করুন",
+      "viewOnHuggingFace": "HF-এ মডেলটি দেখুন ↗"
+    },
+    "headerRight": {
+      "deleteChatTitle": "চ্যাট মুছুন",
+      "deleteChatMessage": "আপনি কি নিশ্চিত যে এই চ্যাটটি মুছতে চান?",
+      "generationSettings": "উত্তর তৈরির সেটিংস",
+      "model": "মডেল",
+      "duplicateChatHistory": "চ্যাটের কপি তৈরি করুন",
+      "makeChatTemporary": "চ্যাটটি অস্থায়ী করুন",
+      "export": "এক্সপোর্ট/ইমপোর্ট",
+      "exportCurrentSession": "এই চ্যাট এক্সপোর্ট করুন",
+      "exportCurrentSessionMarkdown": "Markdown হিসেবে এক্সপোর্ট করুন",
+      "exportAllSessions": "সব চ্যাট এক্সপোর্ট করুন",
+      "exportChatSession": "চ্যাট এক্সপোর্ট করুন",
+      "importSessions": "চ্যাট ইমপোর্ট করুন"
+    },
+    "hfTokenSheet": {
+      "title": "Hugging Face টোকেন",
+      "description": "অনুমতি-লাগে এমন মডেলের জন্য দরকার",
+      "inputLabel": "ব্যক্তিগত অ্যাক্সেস টোকেন",
+      "inputPlaceholder": "এখানে আপনার টোকেন পেস্ট করুন",
+      "save": "টোকেন সংরক্ষণ করুন",
+      "saved": "টোকেন সংরক্ষণ হয়েছে",
+      "reset": "টোকেন রিসেট করুন",
+      "resetSuccess": "টোকেন সরানো হয়েছে",
+      "instructions": "টোকেন যেভাবে পাবেন:",
+      "instructionsSteps": [
+        "huggingface.co-তে গিয়ে সাইন ইন করুন",
+        "Settings > Access Tokens-এ যান",
+        "\"read\" অনুমতিসহ একটি নতুন টোকেন তৈরি করুন",
+        "টোকেনটি কপি করে নিচে পেস্ট করুন"
+      ],
+      "getTokenLink": "huggingface.co থেকে টোকেন নিন ↗",
+      "error": {
+        "saving": "টোকেন সংরক্ষণ করতে সমস্যা হয়েছে",
+        "missing": "Hugging Face টোকেন লাগবে",
+        "invalid": "টোকেন ভুল অথবা মেয়াদ শেষ",
+        "gatedModelAccess": "অনুমতি-লাগে এমন এই মডেল ব্যবহার করতে দেওয়া হয়নি"
+      },
+      "gatedModelIndicator": "টোকেন লাগবে",
+      "tokenRequired": "এই মডেলের জন্য Hugging Face অ্যাক্সেস টোকেন লাগবে",
+      "searchErrorHint": "আপনার Hugging Face API টোকেনটি ভুল অথবা মেয়াদ শেষ হয়েছে। খোঁজা চালিয়ে যেতে টোকেনটি সরিয়ে দিন, অথবা সেটিংসে গিয়ে টোকেনের ব্যবহার বন্ধ করুন।",
+      "disableAndRetry": "টোকেন বন্ধ করে আবার চেষ্টা করুন"
+    },
+    "modelSettingsSheet": {
+      "modelSettings": "মডেলের সেটিংস",
+      "saveChanges": "পরিবর্তন সংরক্ষণ করুন",
+      "reasoningSection": "যুক্তি দিয়ে ভাবা",
+      "isReasoningModel": "যুক্তি দিয়ে ভাবে এমন মডেল",
+      "isReasoningModelHelp": "নিজে থেকে শনাক্ত না হলেও এই মডেলের জন্য ভাবনা মোডের বোতাম দেখায়।",
+      "supportsEffort": "ভাবার মাত্রা ঠিক করা যায়",
+      "effortValues": "এই মডেলে ভাবার যেসব মাত্রা আছে",
+      "effortLevels": {
+        "minimal": "সামান্য",
+        "low": "কম",
+        "medium": "মাঝারি",
+        "high": "বেশি",
+        "xhigh": "অনেক বেশি",
+        "max": "সর্বোচ্চ"
+      }
+    },
+    "modelsHeaderRight": {
+      "menuTitleHf": "Hugging Face মডেল",
+      "menuTitleDownloaded": "ডাউনলোড করা মডেল",
+      "menuTitleGrouped": "মডেলের ধরন অনুযায়ী সাজান",
+      "menuTitleReset": "মডেলের তালিকা রিসেট করুন"
+    },
+    "modelsResetDialog": {
+      "proceedWithReset": "রিসেট করুন",
+      "confirmReset": "রিসেট নিশ্চিত করুন"
+    },
+    "palSheet": {
+      "title": {
+        "edit": "সঙ্গী সম্পাদনা",
+        "newPal": "নতুন সঙ্গী",
+        "newVideoPal": "নতুন ভিডিও সঙ্গী"
+      },
+      "description": "বিবরণ",
+      "descriptionPlaceholder": "আপনার সঙ্গীর সংক্ষিপ্ত বিবরণ লিখুন",
+      "parameters": "প্যারামিটার",
+      "generationSettings": "উত্তর তৈরির সেটিংস",
+      "configureGenerationSettings": "উত্তর তৈরির সেটিংস ঠিক করুন",
+      "validation": {
+        "nameRequired": "নাম দিতে হবে",
+        "generatingPromptRequired": "AI প্রম্পট ব্যবহার করলে প্রম্পট তৈরির নির্দেশ দিতে হবে",
+        "promptModelRequired": "AI প্রম্পট ব্যবহার করলে প্রম্পট তৈরির মডেল বেছে নিতে হবে"
+      },
+      "talents": "দক্ষতা",
+      "talentNames": {
+        "render_html": "HTML প্রিভিউ",
+        "calculate": "গাণিতিক হিসাব",
+        "datetime": "তারিখ ও সময়",
+        "web_search": "ওয়েব সার্চ",
+        "read_url": "ওয়েবপেজ পড়া"
+      },
+      "talentDescriptions": {
+        "render_html": "চ্যাটের ভেতরেই HTML ডকুমেন্ট দেখায়",
+        "calculate": "গাণিতিক হিসাব করে",
+        "datetime": "এখনকার তারিখ ও সময় জানায়",
+        "web_search": "সাম্প্রতিক তথ্যের জন্য ইন্টারনেটে সার্চ করে (সেটিংসে API কী লাগবে)",
+        "read_url": "ওয়েবপেজের পুরো লেখা পড়ে (সেটিংসে API কী লাগবে)"
+      },
+      "greeting": {
+        "sectionLabel": "শুভেচ্ছা",
+        "textLabel": "শুভেচ্ছা বার্তা",
+        "textPlaceholder": "খালি চ্যাটে এই সঙ্গী কী বলবে?",
+        "suggestedPromptsLabel": "প্রস্তাবিত প্রম্পট",
+        "addPromptButton": "প্রম্পট যোগ করুন",
+        "promptPlaceholder": "বোতামের জন্য ছোট একটি প্রম্পট",
+        "removePromptLabel": "প্রম্পট সরান"
+      }
+    },
+    "assistantPalSheet": {
+      "title": {
+        "create": "অ্যাসিস্ট্যান্ট সঙ্গী তৈরি",
+        "edit": "অ্যাসিস্ট্যান্ট সঙ্গী সম্পাদনা"
+      },
+      "palName": "সঙ্গীর নাম",
+      "palNamePlaceholder": "নাম",
+      "defaultModel": "ডিফল্ট মডেল",
+      "defaultModelPlaceholder": "মডেল বেছে নিন",
+      "validation": {
+        "generatingPromptRequired": "প্রম্পট তৈরির নির্দেশ দিতে হবে",
+        "promptModelRequired": "প্রম্পট তৈরির মডেল বেছে নিতে হবে"
+      },
+      "create": "তৈরি করুন"
+    },
+    "modelNotAvailable": {
+      "noModelsDownloaded": "আপনি এখনো কোনো মডেল ডাউনলোড করেননি। আগে একটি মডেল ডাউনলোড করুন।",
+      "downloadAModel": "একটি মডেল ডাউনলোড করুন",
+      "defaultModelNotDownloaded": "এই সঙ্গীর জন্য একটি নির্দিষ্ট মডেল ডাউনলোড করা ভালো, তবে চাইলে অন্য মডেলও বেছে নিতে পারেন।",
+      "modelNotDownloadedShort": "মডেল ডাউনলোড করা নেই",
+      "recommendedModel": "প্রস্তাবিত মডেল",
+      "cancelDownload": "ডাউনলোড বাতিল করুন",
+      "download": "ডাউনলোড করুন"
+    },
+    "roleplayPalSheet": {
+      "title": {
+        "create": "চরিত্রাভিনয়ের সঙ্গী তৈরি",
+        "edit": "চরিত্রাভিনয়ের সঙ্গী সম্পাদনা"
+      },
+      "palName": "সঙ্গীর নাম",
+      "palNamePlaceholder": "নাম",
+      "defaultModel": "ডিফল্ট মডেল",
+      "defaultModelPlaceholder": "মডেল বেছে নিন",
+      "descriptionSection": "বিবরণ",
+      "world": "জগৎ",
+      "worldPlaceholder": "রূপকথা",
+      "location": "স্থান",
+      "locationPlaceholder": "মায়াবী বন",
+      "locationSublabel": "গল্পটি কোথায় ঘটছে?",
+      "aiRole": "AI-এর চরিত্র",
+      "aiRolePlaceholder": "এলদারা, বনের এক দুষ্টু পরি",
+      "aiRoleSublabel": "চরিত্রটির ভূমিকা ঠিক করুন",
+      "userRole": "ব্যবহারকারীর চরিত্র",
+      "userRolePlaceholder": "স্যার এলান্ডর, এক সাহসী যোদ্ধা",
+      "userRoleSublabel": "আপনি কে?",
+      "situation": "পরিস্থিতি",
+      "situationPlaceholder": "উদ্ধার অভিযান, রহস্যের সমাধান",
+      "toneStyle": "সুর/ধরন",
+      "toneStylePlaceholder": "গম্ভীর",
+      "validation": {
+        "promptModelRequired": "প্রম্পট তৈরির মডেল বেছে নিতে হবে"
+      },
+      "create": "তৈরি করুন"
+    },
+    "lookiePalSheet": {
+      "title": {
+        "create": "Lookie সঙ্গী তৈরি",
+        "edit": "Lookie সঙ্গী সম্পাদনা"
+      },
+      "palName": "সঙ্গীর নাম",
+      "palNamePlaceholder": "আপনার Lookie সঙ্গীর একটি নাম দিন",
+      "visionModel": "ছবি বোঝার মডেল",
+      "visionModelPlaceholder": "ছবি বোঝার একটি মডেল বেছে নিন",
+      "requiredModelsSection": "যেসব মডেল লাগবে",
+      "captureInterval": "ছবি তোলার বিরতি",
+      "captureIntervalHelper": "নিজে থেকে ছবি তোলার মাঝের সময় (মিলিসেকেন্ড)",
+      "create": "তৈরি করুন"
+    },
+    "sendButton": {
+      "accessibilityLabel": "পাঠান"
+    },
+    "systemPromptSection": {
+      "sectionTitle": "সিস্টেম প্রম্পট",
+      "useAIPrompt": "AI দিয়ে সিস্টেম প্রম্পট তৈরি করুন",
+      "modelSelector": {
+        "label": "তৈরির জন্য মডেল বেছে নিন*",
+        "sublabel": "প্রস্তাবিত: Llama 3.2 3B অথবা Qwen3 4B Instruct 2507।",
+        "placeholder": "মডেল বেছে নিন"
+      },
+      "generatingPrompt": {
+        "label": "উদ্দেশ্য ও প্রেক্ষাপট",
+        "placeholder": "এই সঙ্গীর ভূমিকা, উদ্দেশ্য বা পরিস্থিতি লিখুন..."
+      },
+      "buttons": {
+        "loadingModel": "মডেল লোড হচ্ছে...",
+        "stopGenerating": "তৈরি থামান",
+        "generatePrompt": "সিস্টেম প্রম্পট তৈরি করুন",
+        "resetParameters": "প্যারামিটার রিসেট করুন",
+        "resetTemplate": "টেমপ্লেট রিসেট করুন"
+      },
+      "systemPrompt": {
+        "label": "সিস্টেম প্রম্পট",
+        "sublabel": "আপনার কাজের জন্য সবচেয়ে ভালো প্রম্পট পেতে ইচ্ছেমতো বদলে দেখুন",
+        "placeholder": "তুমি একজন সহায়ক অ্যাসিস্ট্যান্ট"
+      },
+      "warnings": {
+        "promptChanged": "সিস্টেম প্রম্পট হাতে বদলানো হয়েছে"
+      },
+      "generationBusy": "একটি উত্তর এখনো তৈরি হচ্ছে। শেষ হলে আবার চেষ্টা করুন।"
+    },
+    "sidebarContent": {
+      "menuItems": {
+        "chat": "চ্যাট",
+        "models": "মডেল",
+        "pals": "সঙ্গী",
+        "benchmark": "গতি পরীক্ষা",
+        "settings": "সেটিংস",
+        "appInfo": "অ্যাপ সম্পর্কে",
+        "testCompletion": "উত্তর তৈরির পরীক্ষা"
+      },
+      "deleteChatTitle": "চ্যাট মুছুন",
+      "deleteChatMessage": "আপনি কি নিশ্চিত যে এই চ্যাটটি মুছতে চান?",
+      "select": "বেছে নিন",
+      "nSelected": "{{count}}টি বাছাই করা হয়েছে",
+      "selectAll": "সব বেছে নিন",
+      "deselectAll": "সব বাছাই বাদ দিন",
+      "exportCount": "এক্সপোর্ট করুন ({{count}})",
+      "deleteCount": "মুছুন ({{count}})",
+      "bulkDeleteTitle": "চ্যাট মুছুন",
+      "bulkDeleteMessage": "{{count}}টি চ্যাট মুছবেন? এটি আর ফেরানো যাবে না।",
+      "bulkDeleteError": "চ্যাটগুলো মোছা যায়নি। আবার চেষ্টা করুন।",
+      "exportError": "চ্যাট এক্সপোর্ট করা যায়নি। আবার চেষ্টা করুন।",
+      "bulkExportError": "চ্যাটগুলো এক্সপোর্ট করা যায়নি। আবার চেষ্টা করুন।",
+      "pin": "পিন করুন",
+      "unpin": "আনপিন করুন",
+      "dateGroups": {
+        "pinned": "পিন করা",
+        "today": "আজ",
+        "yesterday": "গতকাল",
+        "thisWeek": "এই সপ্তাহ",
+        "lastWeek": "গত সপ্তাহ",
+        "twoWeeksAgo": "2 সপ্তাহ আগে",
+        "threeWeeksAgo": "3 সপ্তাহ আগে",
+        "fourWeeksAgo": "4 সপ্তাহ আগে",
+        "lastMonth": "গত মাস",
+        "older": "আরও পুরোনো"
+      }
+    },
+    "usageStats": {
+      "tooltip": {
+        "title": "মেমরির ব্যবহার",
+        "used": "ব্যবহৃত: ",
+        "total": "মোট: ",
+        "usage": "ব্যবহার: "
+      },
+      "byteSizes": [
+        "বাইট",
+        "KB",
+        "MB",
+        "GB"
+      ]
+    },
+    "chatView": {
+      "menuItems": {
+        "copy": "কপি করুন",
+        "regenerate": "আবার তৈরি করুন",
+        "regenerateWith": "অন্য মডেলে আবার তৈরি করুন",
+        "edit": "সম্পাদনা করুন",
+        "reportContent": "কনটেন্ট রিপোর্ট করুন"
+      }
+    },
+    "palHeaderRight": {
+      "exportAllPals": "সব সঙ্গী এক্সপোর্ট করুন",
+      "importPals": "সঙ্গী ইমপোর্ট করুন",
+      "importSuccess": "{{count}} জন সঙ্গী ইমপোর্ট হয়েছে।",
+      "importError": "সঙ্গী ইমপোর্ট করা যায়নি। ফাইলের ফরম্যাট ঠিক আছে কি না দেখুন।"
+    }
+  },
+  "palsScreen": {
+    "sectionTitles": {
+      "myPalsLocal": "আমার সঙ্গী (লোকাল)",
+      "myLibrary": "আমার লাইব্রেরি (palshub.ai)",
+      "discoverPals": "নতুন সঙ্গী খুঁজুন (palshub.ai)"
+    },
+    "systemPrompt": "সিস্টেম প্রম্পট",
+    "videoAnalysis": "ভিডিও বিশ্লেষণ",
+    "videoAnalysisDescription": "এটি ভিডিও দেখে কাজ করা একটি AI অ্যাসিস্ট্যান্ট, যা আপনার ক্যামেরার ভিডিও দেখে সাথে সাথে বর্ণনা দেয়।",
+    "captureInterval": "ছবি তোলার বিরতি",
+    "captureIntervalUnit": "ms",
+    "world": "জগৎ",
+    "toneStyle": "সুর/ধরন",
+    "aiRole": "AI-এর চরিত্র",
+    "userRole": "আমার চরিত্র",
+    "prompt": "প্রম্পট",
+    "assistant": "অ্যাসিস্ট্যান্ট",
+    "roleplay": "চরিত্রাভিনয়",
+    "video": "ভিডিও",
+    "deletePal": "সঙ্গী মুছুন",
+    "deletePalMessage": "আপনি কি নিশ্চিত যে এই সঙ্গীকে মুছতে চান?",
+    "missingModel": "মডেল নেই",
+    "missingModelMessage": "এই সঙ্গীর ডিফল্ট মডেল \"{{modelName}}\" নেই। সম্পাদনার পাতা থেকে এটি ডাউনলোড করুন অথবা অন্য মডেল বেছে নিন।",
+    "search": "খুঁজুন",
+    "profile": "প্রোফাইল",
+    "signIn": "সাইন ইন করুন",
+    "addPal": "সঙ্গী যোগ করুন",
+    "signInToAccessLibrary": "palshub.ai থেকে আপনার লাইব্রেরি পেতে সাইন ইন করুন",
+    "signOut": "সাইন আউট করুন",
+    "signOutConfirmation": "আপনি কি নিশ্চিত যে সাইন আউট করতে চান?",
+    "signOutError": "সাইন আউট করা যায়নি। আবার চেষ্টা করুন।",
+    "account": "অ্যাকাউন্ট",
+    "signInToPalsHub": "PalsHub-এ সাইন ইন করুন",
+    "signInDescription": "আপনার লাইব্রেরি দেখুন, ব্যক্তিগত সঙ্গী তৈরি করুন এবং সব ডিভাইসে সিঙ্ক রাখুন",
+    "searchAllPals": "সব সঙ্গীর মধ্যে খুঁজুন...",
+    "deletePalConfirmation": "আপনি কি নিশ্চিত যে \"{{palName}}\"-কে মুছতে চান?",
+    "filters": {
+      "all": "সব",
+      "myPals": "আমার সঙ্গী",
+      "local": "লোকাল",
+      "video": "ভিডিও",
+      "free": "ফ্রি",
+      "premium": "প্রিমিয়াম"
+    },
+    "labels": {
+      "free": "ফ্রি",
+      "premium": "প্রিমিয়াম",
+      "private": "ব্যক্তিগত",
+      "download": "ডাউনলোড করুন",
+      "getFree": "ফ্রি নিন"
+    },
+    "sortOptions": {
+      "newest": "সবচেয়ে নতুন",
+      "oldest": "সবচেয়ে পুরোনো",
+      "rating": "সর্বোচ্চ রেটিং",
+      "popular": "সবচেয়ে জনপ্রিয়"
+    },
+    "palDetailSheet": {
+      "by": "নির্মাতা:",
+      "unknown": "অজানা",
+      "rating": "রেটিং",
+      "reviews": "রিভিউ",
+      "created": "তৈরি হয়েছে",
+      "description": "বিবরণ",
+      "noDescriptionAvailable": "কোনো বিবরণ নেই।",
+      "categories": "বিভাগ",
+      "tags": "ট্যাগ",
+      "systemPrompt": "সিস্টেম প্রম্পট",
+      "downloaded": "ডাউনলোড হয়েছে",
+      "success": "সফল হয়েছে",
+      "palAddedToCollection": "সঙ্গীটি আপনার সংগ্রহে যোগ হয়েছে!",
+      "error": "সমস্যা",
+      "failedToLoadDetails": "সঙ্গীর বিবরণ লোড করা যায়নি",
+      "failedToDownload": "সঙ্গী ডাউনলোড করা যায়নি",
+      "notAvailable": "প্রযোজ্য নয়"
+    },
+    "purchase": {
+      "buy": "{{price}}",
+      "open": "খুলুন",
+      "install": "ইনস্টল করুন",
+      "pending": "অপেক্ষমাণ",
+      "pendingNote": "আপনার পেমেন্ট সম্পন্ন হওয়ার অপেক্ষা চলছে।",
+      "unlocking": "আনলক হচ্ছে",
+      "retry": "আবার চেষ্টা করুন",
+      "supportCode": "সহায়তা কোড: {{code}}",
+      "noLongerAvailable": "এই সঙ্গীটি আর পাওয়া যাচ্ছে না। আপনি {{refundLink}}।",
+      "refundLink": "Apple-এর কাছে টাকা ফেরত চাইতে পারেন",
+      "notCompleted": "কেনাকাটাটি সম্পন্ন করা যায়নি। Google আপনার টাকা ফেরত দেবে।",
+      "withdrawnRefunding": "এই সঙ্গীটি তুলে নেওয়া হয়েছে। টাকা ফেরত পেতে সহায়তা দলের সাথে যোগাযোগ করুন।",
+      "invalid": "এই কেনাকাটা যাচাই করা যায়নি।",
+      "heldInvalid": "এই কেনাকাটা আনলক করা যায়নি। এই কোডটি দিয়ে সহায়তা দলের সাথে যোগাযোগ করুন।",
+      "recommendedModel": "প্রস্তাবিত মডেল",
+      "sampleExchange": "নমুনা কথোপকথন",
+      "signInLine": "আগেই কিনেছেন? সাইন ইন করুন",
+      "storeOnly": "Google Play / App Store সংস্করণে পাওয়া যাবে",
+      "licenseNotice": "আপনি এই সঙ্গী ব্যবহারের একটি লাইসেন্স কিনছেন।",
+      "termsOfSale": "বিক্রির শর্তাবলি",
+      "appleMediaTerms": "Apple Media Services-এর শর্তাবলি",
+      "linkPrompt": "আপনার অন্য ডিভাইসেও ব্যবহার করতে সাইন ইন করুন",
+      "linkSignIn": "সাইন ইন করুন",
+      "dismiss": "এখন নয়",
+      "linkConflict": "এই কেনাকাটাগুলো অন্য একটি অ্যাকাউন্টের সাথে যুক্ত।",
+      "restorePurchases": "আগের কেনাকাটা ফিরিয়ে আনুন",
+      "badgePending": "অপেক্ষমাণ",
+      "badgeUnlocking": "আনলক হচ্ছে",
+      "badgeUpdate": "আপডেট এসেছে",
+      "updatePrompt": "নির্মাতার কাছ থেকে নতুন সংস্করণ এসেছে।",
+      "updatePromptWithNote": "নির্মাতার কাছ থেকে নতুন সংস্করণ এসেছে: {{note}}।",
+      "updateButton": "আপডেট করুন",
+      "updateConfirmText": "নির্মাতা যেসব অংশ বদলেছেন, সেখানে আপনার করা পরিবর্তন মুছে যাবে।",
+      "updateConfirm": "আপডেট করুন",
+      "updateCancel": "বাতিল",
+      "modelStep": {
+        "download": "ডাউনলোড করুন · {{size}}",
+        "startChat": "চ্যাট শুরু করুন",
+        "needsMemory": "সবচেয়ে ছোট মডেলটি চালাতেও এই সঙ্গীর জন্য অন্তত {{size}} মেমরির ডিভাইস লাগবে।",
+        "noModelFits": "এই সঙ্গীর জন্য যথেষ্ট মেমরি এই ডিভাইসে নেই।"
+      }
+    }
+  },
+  "validation": {
+    "nameRequired": "নাম দিতে হবে",
+    "systemPromptRequired": "সিস্টেম প্রম্পট দিতে হবে",
+    "worldRequired": "জগৎ দিতে হবে",
+    "locationRequired": "স্থান দিতে হবে",
+    "aiRoleRequired": "AI-এর চরিত্র দিতে হবে",
+    "userRoleRequired": "ব্যবহারকারীর চরিত্র দিতে হবে",
+    "situationRequired": "পরিস্থিতি দিতে হবে",
+    "toneStyleRequired": "সুর/ধরন দিতে হবে"
+  },
+  "camera": {
+    "permissionTitle": "ক্যামেরার অনুমতি দরকার",
+    "permissionMessage": "ছবি বিশ্লেষণ করতে PocketPal-এর ক্যামেরার অনুমতি লাগবে",
+    "requestingPermission": "ক্যামেরার অনুমতি চাওয়া হচ্ছে...",
+    "noDevice": "কোনো ক্যামেরা পাওয়া যায়নি",
+    "errorTitle": "ক্যামেরায় সমস্যা",
+    "errorMessage": "ছবি তুলতে সমস্যা হয়েছে",
+    "flip": "ক্যামেরা ঘোরান",
+    "analyzing": "ছবি বিশ্লেষণ হচ্ছে...",
+    "startCamera": "ক্যামেরা চালু করুন",
+    "stopCamera": "ক্যামেরা বন্ধ করুন",
+    "promptPlaceholder": "এই ছবি সম্পর্কে কী জানতে চান?",
+    "takePhoto": "ক্যামেরা"
+  },
+  "video": {
+    "permissionTitle": "ক্যামেরার অনুমতি দরকার",
+    "permissionMessage": "ভিডিও বিশ্লেষণ করতে PocketPal-এর ক্যামেরার অনুমতি লাগবে",
+    "requestingPermission": "ক্যামেরার অনুমতি চাওয়া হচ্ছে...",
+    "noDevice": "কোনো ক্যামেরা পাওয়া যায়নি",
+    "errorTitle": "ক্যামেরায় সমস্যা",
+    "errorMessage": "ক্যামেরায় একটি সমস্যা হয়েছে",
+    "flip": "ক্যামেরা ঘোরান",
+    "analyzing": "ভিডিও বিশ্লেষণ হচ্ছে...",
+    "startCamera": "ক্যামেরা চালু করুন",
+    "stopCamera": "ক্যামেরা বন্ধ করুন",
+    "promptPlaceholder": "এই ভিডিও সম্পর্কে কী জানতে চান?",
+    "captureInterval": "ছবি তোলার বিরতি",
+    "captureIntervalUnit": "ms",
+    "liveCommentary": "সরাসরি বর্ণনা",
+    "emptyPlaceholder": {
+      "title": "Lookie-তে স্বাগতম",
+      "subtitle": "ডিভাইসেই ব্যক্তিগত ও তাৎক্ষণিক ভিডিও বিশ্লেষণ",
+      "experimentalNotice": "এটি একটি পরীক্ষামূলক ফিচার। কতটা নির্ভুল হবে তা মডেলের ওপর, আর গতি আপনার ডিভাইসের ওপর নির্ভর করে। কিছু মডেল কাজ নাও করতে পারে।",
+      "howToUse": "যেভাবে ব্যবহার করবেন:",
+      "step1": "• কী বিশ্লেষণ হবে তা বোঝাতে প্রম্পট বদলান (ঐচ্ছিক)",
+      "step2": "• সরাসরি ভিডিও বিশ্লেষণ শুরু করতে ক্যামেরার বোতাম চাপুন",
+      "step3": "• ক্যামেরা চালু থাকা অবস্থায় কতক্ষণ পরপর ছবি তুলবে তা ঠিক করুন",
+      "step4": "• সাধারণ লেখার চ্যাটের জন্য অন্য সঙ্গী বেছে নিন"
+    }
+  },
+  "screenTitles": {
+    "chat": "চ্যাট",
+    "models": "মডেল",
+    "pals": "সঙ্গী (পরীক্ষামূলক)",
+    "benchmark": "গতি পরীক্ষা",
+    "settings": "সেটিংস",
+    "appInfo": "অ্যাপ সম্পর্কে",
+    "testCompletion": "উত্তর তৈরির পরীক্ষা"
+  },
+  "chat": {
+    "conversationReset": "কথোপকথন রিসেট হয়েছে!",
+    "modelNotLoaded": "মডেল লোড হয়নি। আগে মডেলটি চালু করুন।",
+    "completionFailed": "উত্তর তৈরি হয়নি: ",
+    "toolCallTruncated": "টুলের কাজ মাঝপথে থেমে গেছে — সম্ভবত মডেলের জায়গা শেষ। কনটেক্সট বাড়িয়ে বা ছোট অনুরোধ দিয়ে চেষ্টা করুন।",
+    "speculativeInitFailed": "এই ডিভাইসে মডেলটির জন্য স্পেকুলেটিভ ডিকোডিং চালু করা যায়নি — সম্ভবত ড্রাফট কনটেক্সটের জন্য যথেষ্ট মেমরি নেই। সেটিংস → উন্নত সেটিংস থেকে স্পেকুলেটিভ ডিকোডিং বন্ধ করে আবার চেষ্টা করুন।",
+    "loadingModel": "মডেল লোড হচ্ছে ...",
+    "typeYourMessage": "এখানে আপনার মেসেজ লিখুন",
+    "load": "লোড করুন",
+    "goToModels": "মডেলের পাতায় যান",
+    "readyToChat": "চ্যাট শুরু করবেন? সবশেষে ব্যবহার করা মডেলটি লোড করুন।",
+    "pleaseLoadModel": "চ্যাট করতে একটি মডেল লোড করুন।",
+    "multimodalNotEnabled": "এই মডেলে মাল্টিমোডাল চালু নেই। ছবি দেখানো হবে, কিন্তু AI তা বুঝবে না।",
+    "cannotSendWithoutModel": "আগে একটি মডেল লোড করুন",
+    "toolCompatWarning": "এই মডেল হয়তো টুল ব্যবহার করতে পারে না। ফলাফল নির্ভরযোগ্য নাও হতে পারে।",
+    "softCapWarning": "সবচেয়ে ভালো ফল পেতে নতুন চ্যাট শুরু করুন।",
+    "contextWarning": "কথোপকথনটি বড় হয়ে যাচ্ছে, শিগগিরই জায়গা শেষ হয়ে যেতে পারে।",
+    "contextRemoteHedged": "উত্তরটি হয়তো কেটে গেছে। আবার পাঠিয়ে দেখুন অথবা অনুরোধটি ছোট করুন।",
+    "contextFull": "কথোপকথনের জায়গা শেষ। নতুন চ্যাট শুরু করুন অথবা কনটেক্সটের আকার বাড়ান।",
+    "contextFullRemote": "কথোপকথনের জায়গা শেষ। নতুন চ্যাট শুরু করুন।",
+    "contextFullEscalated": "এখনো জায়গা নেই। নতুন চ্যাট শুরু করুন, অথবা চালিয়ে যেতে কনটেক্সটের আকার বাড়ান।",
+    "contextFullHeavyTalent": "কথোপকথনের জায়গা শেষ — {{talent}} ব্যবহারে সাধারণত বেশি জায়গা লাগে। নতুন চ্যাট শুরু করুন অথবা কনটেক্সটের আকার বাড়ান।",
+    "contextBannerDismiss": "সরিয়ে দিন",
+    "contextNewChat": "নতুন চ্যাট",
+    "contextIncrease": "কনটেক্সট বাড়ান",
+    "contextMoreRoom": "আরও জায়গা",
+    "increaseContextTitle": "এই চ্যাটে আরও জায়গা দিন",
+    "increaseContextBody": "জায়গা মানে মডেলের কাজের স্মৃতি — এই চ্যাটের কতটা সে একসাথে মনে রাখতে পারে। জায়গা বেশি হলে উত্তর কেটে যাওয়ার আগে আরও লম্বা চ্যাট করা যায়।",
+    "increaseContextTokensUnit": "টোকেন",
+    "increaseContextWordsRam": "~{{words}} শব্দ · ≈{{ram}} RAM",
+    "increaseContextFitsChip": "জায়গা হবে",
+    "increaseContextTightChip": "কোনোমতে হবে",
+    "increaseContextWontFitChip": "জায়গা হবে না",
+    "increaseContextFitsStatus": "এই ডিভাইসে সহজেই চলবে।",
+    "increaseContextFitsUnconstrainedStatus": "RAM যথেষ্ট আছে — সীমা শুধু মডেলের।",
+    "increaseContextTightStatus": "~{{tokens}}-এর বেশি হলে এই ডিভাইসে মেমরি কমে গতি ধীর হতে পারে। তবুও চেষ্টা করা যাবে।",
+    "increaseContextWontFitStatus": "~{{tokens}} সম্ভবত এই ডিভাইসের মেমরিতে ধরবে না। ছোট আকার বেছে নিন।",
+    "increaseContextModelMax": "{{tokens}} · মডেলের সর্বোচ্চ",
+    "increaseContextHedge": "আবার লোড হতে কয়েক সেকেন্ড লাগে। আপনার চ্যাটের কিছুই হারাবে না।",
+    "increaseContextAdvanced": "উন্নত",
+    "increaseContextAdvancedBody": "এই চ্যাটের কনটেক্সটের আকার: {{from}} → {{to}} টোকেন (মডেলের সর্বোচ্চ {{max}})। ডিভাইসের সীমাটি আনুমানিক, বড় কনটেক্সট সফলভাবে লোড হলে তা বাড়ে।",
+    "increaseContextSliderA11yLabel": "কনটেক্সটের আকার",
+    "increaseContextSliderA11yValue": "{{tokens}} টোকেন",
+    "increaseContextConfirmSize": "{{size}} করুন",
+    "increaseContextReloadingShort": "আবার লোড হচ্ছে…",
+    "increaseContextNoFitBody": "এই মডেলের জন্য এর চেয়ে বড় কনটেক্সট এই ডিভাইসে ধরবে না। চালিয়ে যেতে নতুন চ্যাট শুরু করুন।",
+    "increaseContextCancel": "এখন নয়",
+    "increaseContextReloading": "আরও বড় কনটেক্সট দিয়ে মডেল আবার লোড হচ্ছে…",
+    "increaseContextSuccess": "কনটেক্সট বেড়ে {{target}} টোকেন হয়েছে।",
+    "increaseContextFailure": "কনটেক্সটের আকার বাড়ানো যায়নি। আগের সেটিং ফিরিয়ে আনা হয়েছে।",
+    "palLoadHint": "এখনকার কনটেক্সটের আকারে যত জায়গা আছে, এই সঙ্গীর সাধারণত তার চেয়ে বেশি লাগে।",
+    "generatingPreview": "প্রিভিউ তৈরি হচ্ছে… ({{tokens}} টোকেন)",
+    "generatingPreviewPending": "প্রিভিউ তৈরি হচ্ছে…",
+    "toolUsedChip": "{{name}} ব্যবহার করেছে",
+    "toolErrorBlock": "{{name}} কাজ করেনি",
+    "webSearch": {
+      "searched": "সার্চ করেছে: {{query}}",
+      "noResults": "কিছু পাওয়া যায়নি",
+      "noResultsFor": "{{query}} লিখে কিছু পাওয়া যায়নি",
+      "resultsCount": "{{count}}টি ফলাফল",
+      "resultsCountOne": "1টি ফলাফল",
+      "searchResultsTitle": "সার্চের ফলাফল",
+      "showResultsAccessibilityLabel": "{{query}}-এর ওয়েব সার্চের ফলাফল দেখান",
+      "openLinkError": "লিংকটি খোলা যায়নি।"
+    },
+    "routerLoading": "মডেল লোড হচ্ছে…",
+    "routerLoadingPercent": "মডেল লোড হচ্ছে · {{percent}}%"
+  },
+  "htmlPreview": {
+    "defaultTitle": "প্রিভিউ",
+    "showPreview": "প্রিভিউ দেখান",
+    "showCode": "HTML কোড দেখান",
+    "copyHtml": "HTML কপি করুন",
+    "closePreview": "প্রিভিউ বন্ধ করুন",
+    "openFullscreen": "পুরো স্ক্রিনে খুলুন: {{title}}"
+  },
+  "benchmark": {
+    "title": "গতি পরীক্ষা",
+    "modelSelector": {
+      "prompt": "মডেল বেছে নিন",
+      "noModels": "কোনো মডেল ডাউনলোড করা নেই"
+    },
+    "buttons": {
+      "advancedSettings": "উন্নত সেটিংস",
+      "startTest": "পরীক্ষা শুরু করুন",
+      "runningTest": "পরীক্ষা চলছে...",
+      "clearAll": "সব মুছুন",
+      "done": "হয়ে গেছে",
+      "cancel": "বাতিল",
+      "delete": "মুছুন",
+      "share": "শেয়ার করুন",
+      "sharing": "শেয়ার হচ্ছে...",
+      "viewRawData": "মূল ডেটা দেখান",
+      "hideRawData": "মূল ডেটা লুকান"
+    },
+    "messages": {
+      "pleaseSelectModel": "আগে একটি মডেল বেছে নিয়ে চালু করুন",
+      "testWarning": "মনে রাখুন: বড় মডেলের পরীক্ষায় 2-5 মিনিট পর্যন্ত লাগতে পারে এবং একবার শুরু হলে থামানো যায় না।",
+      "keepScreenOpen": "এই স্ক্রিনটি খোলা রাখুন।",
+      "initializingModel": "মডেল চালু হচ্ছে...",
+      "modelMaxValue": "(সর্বোচ্চ: {{maxValue}})",
+      "testFailed": "পরীক্ষা চালানো যায়নি। কোনো উত্তর তৈরি হতে থাকলে শেষ হওয়া পর্যন্ত অপেক্ষা করে আবার চেষ্টা করুন।"
+    },
+    "dialogs": {
+      "advancedSettings": {
+        "title": "উন্নত সেটিংস",
+        "testProfile": "পরীক্ষার প্রোফাইল",
+        "customParameters": "নিজস্ব প্যারামিটার",
+        "description": "নির্দিষ্ট পরীক্ষার জন্য গতি পরীক্ষার প্যারামিটার ঠিক করুন।"
+      },
+      "deleteResult": {
+        "title": "ফলাফল মুছুন",
+        "message": "আপনি কি নিশ্চিত যে গতি পরীক্ষার এই ফলাফলটি মুছতে চান?"
+      },
+      "clearAllResults": {
+        "title": "সব ফলাফল মুছুন",
+        "message": "আপনি কি নিশ্চিত যে গতি পরীক্ষার সব ফলাফল মুছতে চান?"
+      },
+      "shareResults": {
+        "title": "গতি পরীক্ষার ফলাফল শেয়ার করুন",
+        "sharedDataTitle": "যা যা শেয়ার হবে:",
+        "deviceAndModelInfo": "• ডিভাইস ও মডেলের তথ্য",
+        "performanceMetrics": "• গতি ও ক্ষমতার মাপ",
+        "dontShowAgain": "এই বার্তা আর দেখাবেন না"
+      }
+    },
+    "sections": {
+      "testResults": "পরীক্ষার ফলাফল"
+    },
+    "benchmarkResultCard": {
+      "modelMeta": {
+        "params": "প্যারামিটার"
+      },
+      "config": {
+        "title": "গতি পরীক্ষার কনফিগারেশন",
+        "format": "PP: {{pp}} • TG: {{tg}} • PL: {{pl}} • Rep: {{nr}}"
+      },
+      "modelSettings": {
+        "title": "মডেলের সেটিংস",
+        "context": "কনটেক্সট: {{context}}",
+        "batch": "ব্যাচ: {{batch}}",
+        "ubatch": "UBatch: {{ubatch}}",
+        "cpuThreads": "CPU থ্রেড: {{threads}}",
+        "gpuLayers": "GPU লেয়ার: {{layers}}",
+        "device": "ডিভাইস: {{device}}",
+        "flashAttentionEnabled": "Flash Attention চালু",
+        "flashAttentionDisabled": "Flash Attention বন্ধ",
+        "cacheTypes": "ক্যাশের ধরন: {{cacheK}}/{{cacheV}}"
+      },
+      "results": {
+        "promptProcessing": "প্রম্পট প্রসেসিং",
+        "tokenGeneration": "টোকেন তৈরি",
+        "totalTime": "মোট সময়",
+        "peakMemory": "সর্বোচ্চ মেমরি",
+        "tokensPerSecond": "টো/সে"
+      },
+      "actions": {
+        "deleteButton": " ",
+        "submittedText": "✓ শেয়ার হয়েছে:",
+        "leaderboardLink": "AI ফোন লিডারবোর্ড ↗",
+        "cannotShare": "শেয়ার করা যাবে না",
+        "cannotShareTooltip": "লোকাল মডেলের ফলাফল শেয়ার করা যায় না",
+        "submitButton": "লিডারবোর্ডে জমা দিন",
+        "viewLeaderboard": "লিডারবোর্ড দেখুন ↗"
+      },
+      "errors": {
+        "networkRetry": "সংযোগ দেখে আবার চেষ্টা করুন",
+        "appCheckRetry": "আবার জমা দিন",
+        "serverRetry": "পরে আবার চেষ্টা করুন",
+        "genericRetry": "আবার চেষ্টা করুন",
+        "failedToSubmit": "গতি পরীক্ষার ফলাফল জমা দেওয়া যায়নি"
+      }
+    },
+    "deviceInfoCard": {
+      "title": "ডিভাইসের তথ্য",
+      "deviceSummary": "{{brand}} {{model}} • {{systemName}} {{systemVersion}}",
+      "coreSummary": "{{cores}} কোর • {{memory}}",
+      "sections": {
+        "basicInfo": "সাধারণ তথ্য",
+        "cpuDetails": "CPU-এর বিবরণ",
+        "gpuDetails": "GPU-এর বিবরণ",
+        "hexagonDetails": "Hexagon DSP",
+        "appInfo": "অ্যাপ সম্পর্কে"
+      },
+      "fields": {
+        "architecture": "আর্কিটেকচার",
+        "totalMemory": "মোট মেমরি",
+        "deviceId": "ডিভাইস আইডি",
+        "cpuCores": "CPU কোর",
+        "cpuModel": "CPU মডেল",
+        "chipset": "চিপসেট",
+        "instructions": "ইনস্ট্রাকশন",
+        "version": "সংস্করণ",
+        "gpuType": "GPU-এর ধরন",
+        "gpuRenderer": "রেন্ডারার",
+        "gpuVendor": "নির্মাতা প্রতিষ্ঠান",
+        "metalSupport": "Metal সমর্থন",
+        "openclSupport": "OpenCL সমর্থন",
+        "openclRequirement": "i8mm ও dotprod লাগবে"
+      },
+      "instructions": {
+        "format": "FP16: {{fp16}}, DotProd: {{dotProd}}, SVE: {{sve}}, I8MM: {{i8mm}}",
+        "yes": "✓",
+        "no": "✗"
+      },
+      "versionFormat": "{{version}} ({{buildNumber}})"
+    }
+  },
+  "errors": {
+    "unexpectedError": "অপ্রত্যাশিত একটি সমস্যা হয়েছে",
+    "hfAuthenticationError": "Hugging Face-এ পরিচয় যাচাই হয়নি: টোকেন নেই অথবা সঠিক নয়",
+    "hfAuthenticationErrorSearch": "Hugging Face-এ পরিচয় যাচাই হয়নি: টোকেন সঠিক নয়",
+    "authenticationError": "পরিচয় যাচাই হয়নি: টোকেন নেই অথবা সঠিক নয়",
+    "hfAuthorizationError": "Hugging Face-এ অনুমতি নেই: এটি ব্যবহার করার অনুমতি আপনার নেই",
+    "authorizationError": "অনুমতি নেই: এটি ব্যবহার করার অনুমতি আপনার নেই",
+    "hfServerError": "Hugging Face সার্ভারে সমস্যা: API সার্ভার ঠিকমতো কাজ করছে না",
+    "serverError": "সার্ভারে সমস্যা: API সার্ভার ঠিকমতো কাজ করছে না",
+    "hfNetworkTimeout": "সময় শেষ: Hugging Face থেকে উত্তর আসতে খুব বেশি সময় লেগেছে",
+    "networkTimeout": "সময় শেষ: উত্তর আসতে খুব বেশি সময় লেগেছে",
+    "hfNetworkError": "নেটওয়ার্কে সমস্যা: Hugging Face API-তে যুক্ত হওয়া যায়নি",
+    "networkError": "নেটওয়ার্কে সমস্যা: API-তে যুক্ত হওয়া যায়নি",
+    "downloadSetupFailedTitle": "ডাউনলোড শুরু করা যায়নি",
+    "downloadSetupFailedMessage": "মডেলটি ডাউনলোডের জন্য তৈরি করা যায়নি: {{message}}",
+    "downloadNotTheModel": "যে ফাইলটি এসেছে সেটি মডেল নয়। সংযোগ দেখে আবার চেষ্টা করুন।",
+    "downloadStoppedBySystem": "আপনার ফোন ডাউনলোডটি থামিয়ে দিয়েছে। যেখানে থেমেছিল সেখান থেকে শুরু করতে 'আবার চেষ্টা করুন' চাপুন।",
+    "cameraErrorTitle": "ক্যামেরায় সমস্যা",
+    "cameraErrorMessage": "ছবি তোলা যায়নি",
+    "galleryErrorTitle": "গ্যালারিতে সমস্যা",
+    "galleryErrorMessage": "ছবি বেছে নেওয়া যায়নি"
+  },
+  "simulator": {
+    "cameraNotAvailable": "সিমুলেটরে ক্যামেরা নেই। আসল ডিভাইস ব্যবহার করুন।"
+  },
+  "voiceAndSpeech": {
+    "sectionTitle": "ভয়েস ও কথা",
+    "voiceRowTitle": "ভয়েস",
+    "notSet": "সেট করা নেই",
+    "previewButton": "প্রিভিউ",
+    "stopPreviewButton": "নমুনা থামান",
+    "speakingNotificationTitle": "PocketPal কথা বলছে",
+    "speakingNotificationStop": "থামান",
+    "speakingNotificationChannel": "কথা",
+    "voicesTitle": "ভয়েস",
+    "voicesEmptyHint": "যেকোনো ভয়েসে চাপ দিয়ে ইনস্টল করে ব্যবহার করুন। অথবা সিস্টেমের কোনো ভয়েস বেছে নিন — সেগুলো সবসময়ই থাকে।",
+    "supertonicStepsLabel": "মান (ডিফিউশনের ধাপ)",
+    "supertonicLanguageLabel": "ভাষা",
+    "supertonicLanguageAuto": "স্বয়ংক্রিয়",
+    "supertonicLanguageSheetTitle": "ভাষা",
+    "supertonicLanguageSearchPlaceholder": "ভাষা খুঁজুন",
+    "supertonicLanguageNames": {
+      "ar": "আরবি",
+      "bg": "বুলগেরীয়",
+      "hr": "ক্রোয়েশীয়",
+      "cs": "চেক",
+      "da": "ডেনিশ",
+      "nl": "ডাচ",
+      "en": "ইংরেজি",
+      "et": "এস্তোনীয়",
+      "fi": "ফিনিশ",
+      "fr": "ফরাসি",
+      "de": "জার্মান",
+      "el": "গ্রিক",
+      "hi": "হিন্দি",
+      "hu": "হাঙ্গেরীয়",
+      "id": "ইন্দোনেশীয়",
+      "it": "ইতালীয়",
+      "ja": "জাপানি",
+      "ko": "কোরীয়",
+      "lv": "লাটভীয়",
+      "lt": "লিথুয়ানীয়",
+      "pl": "পোলিশ",
+      "pt": "পর্তুগিজ",
+      "ro": "রোমানীয়",
+      "ru": "রুশ",
+      "sk": "স্লোভাক",
+      "sl": "স্লোভেনীয়",
+      "es": "স্প্যানিশ",
+      "sv": "সুইডিশ",
+      "tr": "তুর্কি",
+      "uk": "ইউক্রেনীয়",
+      "vi": "ভিয়েতনামি"
+    },
+    "toggleAutoSpeakLabel": "নিজে থেকে পড়ে শোনানো চালু/বন্ধ করুন",
+    "openSettingsLabel": "পড়ে শোনানোর সেটিংস",
+    "playMessageLabel": "মেসেজটি শোনান",
+    "stopMessageLabel": "মেসেজ শোনানো থামান",
+    "autoSpeakLabel": "উত্তর নিজে থেকেই পড়ে শোনান",
+    "autoSpeakDescription": "নতুন উত্তর এলেই পড়ে শোনায়।",
+    "engineChipKitten": "Kitten",
+    "engineChipKokoro": "Kokoro",
+    "engineChipSupertonic": "Supertonic",
+    "engineChipPhonon": "Phonon",
+    "engineChipSystem": "সিস্টেম",
+    "stepsCount": "{{steps}}টি ধাপ",
+    "engineKittenTagline": "সবচেয়ে কম জায়গা নেয়। নির্ভরযোগ্য। পুরোনো ডিভাইসের জন্য সবচেয়ে ভালো।",
+    "engineKokoroTagline": "সবচেয়ে ভালো মান। শুরু হতে একটু সময় লাগে। কিছু ভয়েস সব ডিভাইসে কাজ নাও করতে পারে।",
+    "engineSupertonicTagline": "সবচেয়ে দ্রুত শুরু হয়। RAM বেশি লাগে। মাঝে মাঝে দু-একটি শব্দ বাদ পড়তে পারে।",
+    "enginePhononTagline": "দ্রুত শুরু হয়, RAM কম লাগে। শুধু ইংরেজি।",
+    "enginePhononCredit": "মডেল ও ভয়েস Gradium-এর তৈরি (Apache-2.0), Kyutai-এর Mimi-এর ওপর ভিত্তি করে।",
+    "engineSystemTagline": "ফোনের নিজস্ব ভয়েস। সবসময় থাকে, ইনস্টল করতে হয় না।",
+    "engineSystemTitleIos": "iOS-এর ভয়েস",
+    "engineSystemTitleAndroid": "Android-এর ভয়েস",
+    "engineSystemTier": "সবসময় থাকে",
+    "engineTierLightest": "সবচেয়ে হালকা",
+    "engineTierBestQuality": "সেরা মান",
+    "engineTierFastestStart": "সবচেয়ে দ্রুত শুরু",
+    "engineTierNatural": "স্বাভাবিক ইংরেজি",
+    "engineSpecsLine": "{{voices}}টি ভয়েস  ·  {{sizeMb}} MB  ·  ~{{ramMb}} MB RAM",
+    "engineSystemSpecsLine": "{{voices}}টি ভয়েস",
+    "engineRemoveTitle": "{{engineTitle}} সরাবেন?",
+    "engineRemoveBody": "এই ডিভাইসে ~{{sizeMb}} MB জায়গা খালি হবে।",
+    "engineRemoveCancel": "বাতিল",
+    "engineRemoveConfirm": "সরান",
+    "engineInstallCta": "ইনস্টল করুন · {{sizeMb}} MB",
+    "engineDownloadingLabel": "ডাউনলোড হচ্ছে…  {{pct}}%  ·  {{mbDone}} / {{sizeMb}} MB",
+    "engineRetryCta": "আবার চেষ্টা করুন",
+    "voicesEmptyState": "কোনো ভয়েস পাওয়া যায়নি।",
+    "kokoroDeviceNote": "কিছু ভয়েস সব ডিভাইসে কাজ নাও করতে পারে।",
+    "systemNeedsInternet": "ইন্টারনেট লাগবে",
+    "systemVoiceNumber": "ভয়েস {{number}}",
+    "systemQualityEnhanced": "উন্নত মান",
+    "systemOnDeviceSection": "এই ফোনে আছে",
+    "systemLanguagesLabel": "ভাষা",
+    "systemGetMoreVoices": "আরও ভয়েস নিন",
+    "systemNoVoicesForLanguage": "এই ফোনে এখনো {{language}} ভাষার কোনো ভয়েস নেই।",
+    "systemIosSettingsHint": "ফোনের Settings > Accessibility > Spoken Content > Voices থেকে ভয়েস যোগ করুন।",
+    "systemIosReadAndSpeakHint": "ফোনের Settings > Accessibility > Read & Speak > Voices থেকে ভয়েস যোগ করুন।",
+    "systemLanguageSheetTitle": "ভয়েসের ভাষা",
+    "systemLanguageSearchPlaceholder": "ভাষা খুঁজুন",
+    "insufficientStorage": "যথেষ্ট জায়গা নেই — এই ইঞ্জিন ইনস্টল করতে {{requiredMb}} MB খালি করুন (এখন খালি আছে {{freeMb}} MB)।"
+  },
+  "voiceInput": {
+    "micLabel": "বলে লিখুন",
+    "recordingLabel": "রেকর্ড হচ্ছে",
+    "stopLabel": "থামিয়ে লেখায় রূপ দিন",
+    "cancelLabel": "ভয়েস ইনপুট বাতিল করুন",
+    "transcribingLabel": "লেখায় রূপ দেওয়া হচ্ছে…",
+    "setupLabel": "ভয়েস ইনপুট চালু করুন",
+    "setupSheetTitle": "ভয়েস ইনপুট চালু করুন",
+    "setupSheetBody": "ছোট একটি ডাউনলোড, তারপর ইন্টারনেট ছাড়াই বলে লিখতে পারবেন।",
+    "settingTitle": "ভয়েস ইনপুট",
+    "settingDescription": "বলে লিখতে চ্যাটে মাইকে চাপুন; আপনার কথা ডিভাইসেই লেখায় রূপ নেয়।",
+    "unsupportedDeviceHelper": "এই ডিভাইসের ক্ষমতা প্রস্তাবিত মানের চেয়ে কম। ভয়েস ইনপুট ধীর হতে পারে বা কাজ নাও করতে পারে।",
+    "spokenLanguageLabel": "যে ভাষায় বলবেন",
+    "spokenLanguageAuto": "নিজে থেকে শনাক্ত",
+    "spokenLanguageDetected": "শনাক্ত হয়েছে: {{language}}",
+    "resetLanguageCta": "রিসেট করুন",
+    "recordingLanguageAuto": "ভাষা: স্বয়ংক্রিয়",
+    "recordingLanguage": "ভাষা: {{code}} (রিসেট করতে চাপুন)",
+    "waitingForChatLabel": "উত্তর শেষ হলে লেখায় রূপ দেওয়া হবে…",
+    "tierNameBase": "Base",
+    "tierNameSmall": "Small",
+    "tierNameLargeTurbo": "Large Turbo",
+    "tierHintBase": "ডিফল্ট, দ্রুত",
+    "tierHintSmall": "বেশি নির্ভুল, তবে ধীর। অন্য ভাষার জন্য ভালো",
+    "tierHintLargeTurbo": "বেশিরভাগ ফোনে খুব ধীর",
+    "tierSizeLabel": "{{sizeMb}} MB",
+    "installCta": "ডাউনলোড করুন",
+    "downloadingLabel": "ডাউনলোড হচ্ছে…",
+    "retryCta": "আবার চেষ্টা করুন",
+    "removeCta": "সরান",
+    "useCta": "ব্যবহার করুন",
+    "inUseLabel": "ব্যবহার হচ্ছে",
+    "modelSectionHelper": "ভয়েস ইনপুট ও হাত ছাড়া কথা বলার জন্য ব্যবহার হয়।",
+    "errorPermissionDenied": "ভয়েস ইনপুটের জন্য মাইক্রোফোনের অনুমতি লাগবে।",
+    "errorPermissionBlocked": "মাইক্রোফোনের অনুমতি বন্ধ আছে। ফোনের সেটিংস থেকে চালু করুন।",
+    "errorTranscribeFailed": "লেখায় রূপ দেওয়া যায়নি — আবার চেষ্টা করুন।",
+    "errorNotInstalled": "ভয়েস ইনপুট ব্যবহার করতে একটি ভয়েস মডেল ডাউনলোড করুন।",
+    "errorInsufficientMemory": "এই চ্যাট মডেল ও ভয়েস ইনপুট একসাথে চালাতে যত মেমরি লাগে, এই ফোনে তা নেই। ছোট একটি মডেল দিয়ে চেষ্টা করুন।",
+    "memoryAlertTitle": "মেমরি কোনোমতে হবে",
+    "memoryAlertBody": "এই চ্যাট মডেলের পাশাপাশি ভয়েস ইনপুটের জন্য বাড়তি মেমরি লাগবে। অ্যাপ খুব ধীর হয়ে যেতে পারে বা বন্ধ হয়ে যেতে পারে।",
+    "memoryAlertTryAnyway": "তবুও চেষ্টা করুন",
+    "errorMicUnavailable": "মাইক্রোফোন সাড়া দিচ্ছে না। আবার চেষ্টা করুন, অথবা ছোট একটি চ্যাট মডেল বেছে নিন।",
+    "errorTranscriptPartial": "আপনার কথার কিছু অংশ লেখায় রূপ দেওয়া যায়নি।",
+    "openSettingsLabel": "সেটিংস খুলুন",
+    "insufficientStorage": "যথেষ্ট জায়গা নেই — এই মডেল ইনস্টল করতে {{requiredMb}} MB খালি করুন (এখন খালি আছে {{freeMb}} MB)।"
+  },
+  "voiceMode": {
+    "settingTitle": "হাত ছাড়া কথা বলা",
+    "settingDescription": "চ্যাটে মডেলের সাথে কথা বলুন এবং তার উত্তর শুনুন।",
+    "unsupportedDeviceHelper": "এই ফোনে ধীর হতে পারে।",
+    "startingTitle": "শুরু হচ্ছে",
+    "startingHint": "কথা শনাক্ত করার মডেল ও ভয়েস লোড হচ্ছে। প্রথমবার একটু বেশি সময় লাগতে পারে।",
+    "startFailed": "ভয়েস মোড শুরু করা যায়নি। আবার চেষ্টা করুন।",
+    "micFailed": "মাইক্রোফোন ব্যবহার করা যায়নি, তাই ভয়েস মোড বন্ধ হয়ে গেছে।",
+    "listeningTitle": "শুনছি",
+    "listeningHint": "বলা শেষ হলে থামুন, অথবা পাঠাতে মেঘে চাপুন",
+    "thinkingTitle": "ভাবছি",
+    "thinkingHint": "বাতিল করতে মেঘে চাপুন",
+    "speakingTitle": "বলছি",
+    "speakingHint": "থামাতে মেঘে চাপুন",
+    "mutedTitle": "মাইক্রোফোন বন্ধ",
+    "mutedHint": "আবার কথা বলতে মাইক্রোফোনে চাপুন",
+    "errorTranscribe": "কথাটি বোঝা যায়নি। আবার চেষ্টা করুন।",
+    "errorReply": "উত্তর পাওয়া যায়নি। আবার চেষ্টা করুন।",
+    "errorSpeech": "উত্তরটি পড়ে শোনানো যায়নি।",
+    "pullDownHint": "চ্যাট দেখতে নিচে টানুন",
+    "showChatLabel": "চ্যাট দেখান",
+    "swipeUpHint": "ভয়েস স্ক্রিনের জন্য ওপরে টানুন",
+    "cloudLabel": "ভয়েস মোডের মেঘ",
+    "openViewLabel": "ভয়েস স্ক্রিন খুলুন",
+    "micSwitchLabel": "মাইক্রোফোন",
+    "endLabel": "ভয়েস মোড শেষ করুন",
+    "setupTitle": "ভয়েস মোড চালু করুন",
+    "setupBody": "ছোট দুটি মডেল আপনার ফোনেই চলে, তাই ইন্টারনেট ছাড়াই কথা বলা যায়।",
+    "sttRowTitle": "কথা শনাক্ত করা",
+    "sttRowModel": "Whisper {{tier}} · {{size}}",
+    "sttProgress": "{{total}}-এর মধ্যে {{done}}",
+    "sttDownloadFailed": "ডাউনলোড হয়নি। আবার চেষ্টা করুন।",
+    "installedLabel": "ইনস্টল করা আছে",
+    "voiceRowTitle": "ভয়েস",
+    "voiceRowReady": "{{voice}} · প্রস্তুত",
+    "voiceRowChoose": "উত্তর পড়ে শোনানোর জন্য একটি ভয়েস বেছে নিন।",
+    "voiceRowFileMissing": "{{voice}} এখনো ডাউনলোড হয়নি। 'চালিয়ে যান' চাপলে ডাউনলোড হবে।",
+    "voiceRowFileFailed": "{{voice}} ডাউনলোড করা যায়নি। ইন্টারনেটে যুক্ত হয়ে আবার চেষ্টা করুন।",
+    "chooseVoiceCta": "একটি ভয়েস বেছে নিন",
+    "micNote": "এরপর আমরা মাইক্রোফোনের অনুমতি চাইব।",
+    "micDenied": "ভয়েস মোডের জন্য মাইক্রোফোনের অনুমতি লাগবে।",
+    "continueCta": "চালিয়ে যান",
+    "memoryTightTitle": "মেমরি কোনোমতে হবে",
+    "memoryTightBody": "ভয়েস মোডে একসাথে তিনটি মডেল লোড থাকে। এই ফোনে তা ধীর হতে পারে বা অ্যাপ বন্ধ হয়ে যেতে পারে।",
+    "memoryWontFitTitle": "যথেষ্ট মেমরি নেই",
+    "memoryWontFitBody": "এই মডেলগুলোর যত মেমরি লাগে, এই ফোনে তা নেই। ভয়েস মোড ব্যবহার করতে ছোট একটি মডেল বেছে নিন।",
+    "memoryChatRow": "চ্যাট মডেল · {{name}}",
+    "memorySttRowModel": "কথা শনাক্ত করা · Whisper {{tier}}",
+    "memoryVoiceRow": "ভয়েস · {{name}}",
+    "memoryNeeded": "লাগবে",
+    "memoryNeededOfTotal": "{{needed}}, এই ফোনে আছে {{total}}",
+    "continueAnywayCta": "তবুও চালিয়ে যান",
+    "chooseSmallerModelCta": "ছোট মডেল বেছে নিন",
+    "startLabel": "ভয়েস মোড শুরু করুন",
+    "startLockedLabel": "হাত ছাড়া কথা বলা, PocketPal Plus",
+    "startLockedHint": "ছোট একটি প্রিভিউ খুলবে। টাইপ করা ও বলে লেখা ফ্রি থাকবে।",
+    "teaserTitle": "কথা বলে চ্যাট করা একটি Plus ফিচার",
+    "teaserBody": "হাত ছাড়াই কথা বলুন। উত্তরও পড়ে শোনাবে।",
+    "teaserGetPlus": "Plus নিন",
+    "teaserKeepTyping": "ফ্রিতে টাইপ করে যান"
+  },
+  "onboarding": {
+    "back": "পেছনে",
+    "skip": "এড়িয়ে যান",
+    "skipForNow": "আপাতত এড়িয়ে যান",
+    "splash": {
+      "brand": "PocketPal"
+    },
+    "screen1": {
+      "title": "আপনার সঙ্গীদের সাথে পরিচিত হোন।",
+      "titleAccent": "সঙ্গীদের",
+      "body": "ছোট্ট বুদ্ধিমান বন্ধু, যারা আপনার ফোনের ভেতরেই থাকে।\nচলুন সব গুছিয়ে নিই - এক মিনিট লাগবে।",
+      "cta": "ঘুরে দেখান",
+      "eyebrow": "PocketPal-এ স্বাগতম"
+    },
+    "screen2": {
+      "title": "যেকোনো সময়,\nযেকোনো জায়গায়।",
+      "body": "আপনার সঙ্গীরা ফোনের ভেতরেই থাকে।\nইন্টারনেট নেই, সিগন্যাল নেই - তবু কাজ করে, বিমানে, বিদ্যুৎহীন এলাকায়, দূরের গ্রামেও।",
+      "highlight": "ইন্টারনেট নেই, সিগন্যাল নেই",
+      "cta": "পরবর্তী",
+      "eyebrow": "মূল ভাবনা",
+      "titleAccent": "যেকোনো সময়,"
+    },
+    "screen3": {
+      "title": "ছোট,\nকিন্তু আপনার নিজের।",
+      "titleAccent": "ছোট,",
+      "body": "আপনার ফোনের সঙ্গীরা দ্রুত ও গোপনীয় - তবে ক্লাউড AI-এর চেয়ে হালকা। এদের পকেটের বন্ধু ভাবুন, সবজান্তা নয়।",
+      "highlight": "দ্রুত ও গোপনীয়",
+      "cta": "বুঝেছি",
+      "eyebrow": "আগেই জানিয়ে রাখি"
+    },
+    "screen4": {
+      "title": "কিছুই আপনার ফোনের বাইরে যায় না।",
+      "titleAccent": "বাইরে যায় না",
+      "body": "অ্যাকাউন্ট নেই। ক্লাউড নেই। নজরদারি নেই। আপনার কথা আপনারই থাকে।",
+      "highlight": "অ্যাকাউন্ট নেই। ক্লাউড নেই। নজরদারি নেই।",
+      "cta": "শুরু করুন",
+      "eyebrow": "গোপনীয়তার প্রতিশ্রুতি"
+    },
+    "screen5": {
+      "title": "আপনার সঙ্গী কী কাজে লাগবে?",
+      "body": "কী নিয়ে কথা বলতে চান বেছে নিন - আপনার ফোনের উপযোগী একজন সঙ্গী খুঁজে দেব।",
+      "topic": {
+        "smartchat": "স্মার্ট চ্যাট",
+        "coding": "কোডিং",
+        "education": "পড়াশোনা",
+        "roleplay": "চরিত্রাভিনয়",
+        "creative_writing": "সৃজনশীল লেখা",
+        "else": "অন্য কিছু খুঁজছেন?"
+      },
+      "topicDescription": {
+        "smartchat": "প্রতিদিনের বন্ধুসুলভ সঙ্গী",
+        "coding": "কোড লেখা, ভুল ধরা, বোঝানো",
+        "education": "শেখা, বোঝা, কুইজ",
+        "roleplay": "চরিত্র, নানা পরিস্থিতি",
+        "creative_writing": "গল্প, ভাবনা, খসড়া",
+        "else": "পরে অ্যাপে সব সঙ্গী দেখে নিন"
+      }
+    },
+    "screen6": {
+      "cta": "{{name}} ডাউনলোড করুন",
+      "ctaTemplate": "{{name}} ({{size}}) ডাউনলোড করুন",
+      "useTemplate": "{{name}} ব্যবহার করুন",
+      "deviceRamSuffix": "GB RAM",
+      "deviceFreeSuffix": "GB খালি",
+      "recommended": "প্রস্তাবিত",
+      "downloaded": "ডাউনলোড হয়েছে",
+      "modelTier": {
+        "quick": "দ্রুত",
+        "balanced": "ভারসাম্যপূর্ণ",
+        "best": "সেরা"
+      },
+      "subtitleTemplate": "{{name}} আপনার ফোনের ছোট একটি AI মডেল দিয়ে ভাবে - আপনার উপযোগী একটি বেছে নিন।",
+      "pal": {
+        "pip": {
+          "body": "আপনার জন্য দারুণ এক সঙ্গী পেয়েছি - প্রতিদিনের বন্ধুসুলভ সাথি। বেশিরভাগ কাজের মতো বুদ্ধিমান, আবার যেকোনো ফোনে চলার মতো হালকা।"
+        },
+        "codie": {
+          "body": "পরিচিত হোন Codie-র সাথে — আপনার ফোনের কোডিং সঙ্গী। কোড পড়ে, কোড লেখে, কঠিন অংশ বুঝিয়ে দেয়, আর কিছুই আপনার ফোনের বাইরে যায় না।"
+        },
+        "sage": {
+          "body": "Sage ধৈর্যশীল ও কৌতূহলী, যেকোনো বিষয় ধাপে ধাপে বুঝিয়ে দেয়। পকেটে রাখার মতো পড়ার সঙ্গী।"
+        },
+        "echo": {
+          "body": "Echo নানা চরিত্রে অভিনয় করতে পারে — চরিত্র ধরে রাখে, দৃশ্য ফুটিয়ে তোলে, আপনার গল্প যেদিকে যায় সেদিকেই চলে।"
+        },
+        "muse": {
+          "body": "Muse আপনাকে লিখতে সাহায্য করে। শব্দ বেছে দেয়, ছন্দ খুঁজে দেয়, আর আপনার লেখার সুর ঠিক রাখে।"
+        }
+      }
+    }
+  },
+  "downloadBanner": {
+    "titleByPal": "{{name}} ডাউনলোড হচ্ছে",
+    "titleByModel": "{{name}} ডাউনলোড হচ্ছে",
+    "extraInProgress": "আরও {{count}}টি চলছে",
+    "failedTitle": "ডাউনলোড শেষ হয়নি",
+    "retry": "আবার চেষ্টা করুন"
+  },
+  "plus": {
+    "eyebrow": "PocketPal Plus",
+    "headline": "ফোনের AI-কে আরও এগিয়ে নিন।",
+    "subline": "Plus-এর কারণে PocketPal ফ্রি ও ওপেন সোর্স থাকতে পারে। বাড়তি ফিচারগুলো আমাদের পক্ষ থেকে ধন্যবাদ।",
+    "unsupportedSubline": "Plus ফিচার এখনো এই ফোনে চলে না। তবুও চাইলে PocketPal-কে সহায়তা করতে পারেন।",
+    "thanksHeadline": "PocketPal-কে এগিয়ে নিতে সাহায্য করার জন্য ধন্যবাদ।",
+    "thanksSubline": "এই ডিভাইসে Plus আনলক করা আছে।",
+    "features": {
+      "handsFreeVoice": "হাত ছাড়া কথা বলা",
+      "localApiServer": "লোকাল API সার্ভার"
+    },
+    "ready": "প্রস্তুত",
+    "needsRam": "{{gb}} GB RAM লাগবে",
+    "comingSoon": "শিগগিরই আসছে",
+    "optIn": "বন্ধ",
+    "optInNote": "এই ফোনে বন্ধ আছে। সাহস থাকলে সেটিংস থেকে চালু করুন।",
+    "offInSettingsNote": "সেটিংসে বন্ধ করা আছে।",
+    "speedLine": "গতি নির্ভর করে আপনার ফোন ও মডেলের ওপর।",
+    "inDevelopment": "তৈরি হতে থাকা ফিচার বদলে যেতে পারে বা নাও আসতে পারে।",
+    "chatStaysFree": "Plus ঐচ্ছিক। চ্যাট করা ফ্রি থাকবে।",
+    "priceCaption": "যা ঠিক মনে হয় তা-ই দিন। যেকোনো পরিমাণে একই ফিচার আনলক হয়।",
+    "buyError": "কেনাকাটা সম্পন্ন হয়নি। আবার চেষ্টা করুন।",
+    "getPlus": "Plus নিন · {{price}}",
+    "getPlusAnyway": "তবুও Plus নিন · {{price}}",
+    "chooseAmount": "পরিমাণ বেছে নিন",
+    "loading": "লোড হচ্ছে",
+    "pending": "অপেক্ষমাণ",
+    "pendingTitle": "স্টোর থেকে আপনার পেমেন্ট নিশ্চিত হওয়ার অপেক্ষা চলছে।",
+    "pendingBody": "পেমেন্ট সম্পন্ন হলে Plus নিজে থেকেই আনলক হবে। আপনি এই স্ক্রিন বন্ধ করতে পারেন।",
+    "unavailableTitle": "এখন কেনাকাটা করা যাচ্ছে না।",
+    "unavailableBody": "স্টোরে পৌঁছানো যায়নি। পরে আবার চেষ্টা করুন, অথবা আগের কেনাকাটা ফিরিয়ে আনুন।",
+    "done": "হয়ে গেছে",
+    "oneTimePurchase": "একবারের কেনাকাটা",
+    "restore": "ফিরিয়ে আনুন",
+    "openSource": "ওপেন সোর্স ↗",
+    "licence": "Plus ব্যবহারের লাইসেন্স, একবারই কিনতে হয়।",
+    "terms": "শর্তাবলি",
+    "appleMediaTerms": "Apple Media Services-এর শর্তাবলি",
+    "noPurchaseFound": "Plus-এর কোনো কেনাকাটা পাওয়া যায়নি।",
+    "restoreFailed": "স্টোরে পৌঁছানো যায়নি। আবার চেষ্টা করুন।",
+    "sidebar": {
+      "title": "PocketPal Plus",
+      "unlocked": "আনলক করা",
+      "subtitleOne": "{{first}}",
+      "subtitleTwo": "{{first}}, {{second}}",
+      "subtitleMore": "{{first}}, {{second}} ও আরও"
+    }
+  }
+}

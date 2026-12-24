@@ -59,6 +59,7 @@ export const FONT_FAMILIES = {
  */
 export const NON_LATIN_LOCALES: ReadonlyArray<AvailableLanguage> = [
   'ar',
+  'bn',
   'fa',
   'he',
   'ja',
