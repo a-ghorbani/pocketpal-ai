@@ -1,5 +1,5 @@
 import axios from 'axios';
-import {checkConnectivity} from '../network';
+import {checkConnectivity, isLocalHost, isValidUrl} from '../network';
 
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
@@ -45,6 +45,34 @@ describe('network utilities', () => {
       const result = await checkConnectivity(1000);
 
       expect(result).toBe(false);
+    });
+  });
+
+  describe('isValidUrl', () => {
+    it.each([
+      'http://example.com',
+      'https://192.168.1.5:8080/v1',
+      'http://localhost:1234',
+    ])('accepts %s', url => {
+      expect(isValidUrl(url)).toBe(true);
+    });
+
+    it.each(['', 'not a url', 'http://', 'http://192.168.0.10:99999'])(
+      'rejects %j',
+      url => {
+        expect(isValidUrl(url)).toBe(false);
+      },
+    );
+  });
+
+  describe('isLocalHost', () => {
+    it('treats local addresses as local', () => {
+      expect(isLocalHost('http://localhost:1234')).toBe(true);
+      expect(isLocalHost('http://192.168.1.5:8080')).toBe(true);
+    });
+
+    it('returns false when the URL cannot be parsed', () => {
+      expect(isLocalHost('http://192.168.0.10:99999')).toBe(false);
     });
   });
 });
