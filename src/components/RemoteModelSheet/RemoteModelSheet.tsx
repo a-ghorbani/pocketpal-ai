@@ -6,7 +6,7 @@ import React, {
   useMemo,
   useRef,
 } from 'react';
-import {Alert, Keyboard, TouchableOpacity, View} from 'react-native';
+import {Alert, Keyboard, Platform, TouchableOpacity, View} from 'react-native';
 import {
   Text,
   Button,
@@ -25,7 +25,7 @@ import {ServerQRScanner, Sheet, TextInput} from '..';
 import {useTheme} from '../../hooks';
 import {routerStore, serverStore} from '../../store';
 import {L10nContext} from '../../utils';
-import {isLocalHost} from '../../utils/network';
+import {isLocalHost, isValidUrl} from '../../utils/network';
 import {parseTimeoutMs} from '../../utils/timeout';
 import {
   SERVER_TYPE_DROPDOWN_OPTIONS,
@@ -127,6 +127,7 @@ export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
       async (probeUrl: string) => {
         const trimmedUrl = probeUrl.trim();
         if (!trimmedUrl) {
+          setProbeResult(null);
           return;
         }
         try {
@@ -137,6 +138,7 @@ export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
           }
         } catch {
           setUrlError(l10n.settings.serverUrlInvalid);
+          setProbeResult(null);
           return;
         }
         setUrlError('');
@@ -233,7 +235,10 @@ export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
     }, [url, debouncedProbe, selectedServerId]);
 
     const showHttpWarning =
-      url.startsWith('http://') && url.length > 7 && !isLocalHost(url);
+      Platform.OS === 'ios' &&
+      url.startsWith('http://') &&
+      isValidUrl(url) &&
+      !isLocalHost(url);
 
     const toggleSecureEntry = () => {
       setSecureTextEntry(!secureTextEntry);
