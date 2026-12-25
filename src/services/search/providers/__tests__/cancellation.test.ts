@@ -1,4 +1,8 @@
-import {abortableFetch, okResponse} from '../../../../../jest/abortableFetch';
+import {
+  abortableFetch,
+  okResponse,
+  stalledBodyFetch,
+} from '../../../../../jest/abortableFetch';
 
 import {createSearchProvider, readWithDefaultReader} from '../..';
 import {SEARCH_PROVIDERS} from '../../../../store/SearchProviderStore';
@@ -20,15 +24,22 @@ const searches: Array<[string, NetworkCall]> = providers.map(
   ],
 );
 
-const reads: Array<[string, NetworkCall]> = [
-  ...providers.flatMap(([label, provider]): Array<[string, NetworkCall]> => {
+const nativeReads = providers.flatMap(
+  ([label, provider]): Array<[string, NetworkCall]> => {
     const read = provider.read?.bind(provider);
     return read ? [[`${label} read`, s => read(pageUrl, s)]] : [];
-  }),
+  },
+);
+
+const reads: Array<[string, NetworkCall]> = [
+  ...nativeReads,
   ['default reader', s => readWithDefaultReader(pageUrl, s)],
 ];
 
 const calls = [...searches, ...reads];
+
+/** Every call that reads its body inside fetchJson; the default reader does not. */
+const jsonCalls = [...searches, ...nativeReads];
 
 describe('search network calls honour the caller signal', () => {
   beforeEach(() => {
@@ -63,6 +74,43 @@ describe('search network calls honour the caller signal', () => {
     });
 
     await expect(run()).resolves.toBeDefined();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('search network calls whose body never arrives', () => {
+  const messageOf = (call: Promise<unknown>) =>
+    call.then(
+      () => 'resolved',
+      (e: Error) => e.message,
+    );
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    global.fetch = stalledBodyFetch();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it.each(jsonCalls)('%s rejects "cancelled" on Stop', async (_label, run) => {
+    const caller = new AbortController();
+    const message = messageOf(run(caller.signal));
+    await jest.advanceTimersByTimeAsync(1000);
+    caller.abort();
+
+    expect(await message).toBe('cancelled');
+    expect(jest.getTimerCount()).toBe(0);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(jsonCalls)('%s rejects "timed out" at 12 s', async (_label, run) => {
+    const message = messageOf(run());
+    await jest.advanceTimersByTimeAsync(12000);
+
+    expect(await message).toBe('timed out');
+    expect(jest.getTimerCount()).toBe(0);
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 });

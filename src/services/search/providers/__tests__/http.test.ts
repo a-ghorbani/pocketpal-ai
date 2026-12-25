@@ -1,6 +1,10 @@
-import {abortableFetch} from '../../../../../jest/abortableFetch';
+import {
+  abortableFetch,
+  okResponse,
+  stalledBodyFetch,
+} from '../../../../../jest/abortableFetch';
 
-import {fetchText, fetchJson, requireKey} from '../http';
+import {fetchText, fetchJson, HttpError, requireKey} from '../http';
 
 const headers = (entries: Record<string, string>) => ({
   get: (name: string) => entries[name.toLowerCase()] ?? null,
@@ -202,6 +206,100 @@ describe('caller signal', () => {
     const passed = (global.fetch as jest.Mock).mock.calls[0][1].signal;
     expect(passed).not.toBe(caller.signal);
     expect(caller.signal.aborted).toBe(false);
+  });
+});
+
+describe('a body that never arrives', () => {
+  const url = 'https://api.example.com/s';
+  const request = (signal?: AbortSignal) =>
+    fetchJson(
+      url,
+      {method: 'GET', signal},
+      {retryOn429: true, readErrorCode: body => body.error.code},
+    );
+  const track = (call: Promise<unknown>) => {
+    const settled = jest.fn();
+    call.then(
+      () => settled('resolved'),
+      (e: Error) => settled(e.message),
+    );
+    return settled;
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it.each([200, 400, 429])('times out at 12 s on a %i', async status => {
+    global.fetch = stalledBodyFetch(status);
+
+    const settled = track(request());
+    await jest.advanceTimersByTimeAsync(11999);
+    expect(settled).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+
+    expect(settled.mock.calls).toEqual([['timed out']]);
+    await jest.advanceTimersByTimeAsync(20000);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it.each([200, 400, 429])('is cancelled by Stop on a %i', async status => {
+    global.fetch = stalledBodyFetch(status);
+    const caller = new AbortController();
+    const remove = jest.spyOn(caller.signal, 'removeEventListener');
+
+    const settled = track(request(caller.signal));
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(settled).not.toHaveBeenCalled();
+    caller.abort();
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(settled.mock.calls).toEqual([['cancelled']]);
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+    await jest.advanceTimersByTimeAsync(20000);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the retry its own 12 s', async () => {
+    global.fetch = stalledBodyFetch().mockResolvedValueOnce({
+      ...okResponse('{"error":{"code":"SLOW_DOWN"}}'),
+      ok: false,
+      status: 429,
+    });
+
+    const settled = track(request());
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(11999);
+    expect(settled).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+
+    expect(settled.mock.calls).toEqual([['timed out']]);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('is ignored when it turns up after the timeout', async () => {
+    let finishBody!: (text: string) => void;
+    global.fetch = jest.fn().mockResolvedValue({
+      ...okResponse(''),
+      text: () =>
+        new Promise<string>(resolve => {
+          finishBody = resolve;
+        }),
+    });
+
+    const settled = track(request());
+    await jest.advanceTimersByTimeAsync(12000);
+    finishBody('{"a":1}');
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(settled.mock.calls).toEqual([['timed out']]);
   });
 });
 
@@ -421,6 +519,64 @@ describe('429 retry', () => {
 
     expect(await result).toBe('request failed (500)');
     expect(mock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('error codes', () => {
+  const url = 'https://api.example.com/s';
+  const failWith = (body: string, contentLength?: number) => {
+    const text = jest.fn().mockResolvedValue(body);
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      headers: headers(
+        contentLength ? {'content-length': String(contentLength)} : {},
+      ),
+      text,
+    });
+    return text;
+  };
+  const failure = (readErrorCode?: (body: any) => unknown) =>
+    fetchJson<Error>(url, {method: 'GET'}, {readErrorCode}).catch(
+      (e: Error) => e,
+    );
+
+  it('puts the code on the error and keeps the body out of it', async () => {
+    failWith('{"error":{"code":"NOPE","message":"secret"}}');
+    const error = await failure(body => body.error.code);
+    expect(error).toBeInstanceOf(HttpError);
+    expect(error).toMatchObject({
+      message: 'request failed (400)',
+      status: 400,
+      code: 'NOPE',
+    });
+    expect(JSON.stringify(error)).not.toContain('secret');
+  });
+
+  it('does not read the error body unless asked to', async () => {
+    const text = failWith('{"error":{"code":"NOPE"}}');
+    expect(await failure()).toMatchObject({status: 400, code: undefined});
+    expect(text).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['is not JSON', '<html>secret</html>'],
+    ['is null', 'null'],
+    ['has a non-string code', '{"error":{"code":{"a":"secret"}}}'],
+  ])('has no code when the body %s', async (_label, body) => {
+    failWith(body);
+    expect(await failure(b => b.error.code)).toMatchObject({
+      message: 'request failed (400)',
+      code: undefined,
+    });
+  });
+
+  it('does not buffer a declared over-cap error body', async () => {
+    const text = failWith('{}', 5 * 1024 * 1024);
+    expect((await failure(b => b.error.code)).message).toBe(
+      'request failed (400)',
+    );
+    expect(text).not.toHaveBeenCalled();
   });
 });
 
