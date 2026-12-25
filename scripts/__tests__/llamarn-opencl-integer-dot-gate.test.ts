@@ -222,12 +222,27 @@ interface IfReturn {
 /**
  * Each whole statement `if (C) return …;` (braces optional) at the top level
  * of a function body: not nested in a block, not the tail of an `else`, a
- * loop or another `if`, and not after a preprocessor line.
+ * loop or another `if`, not after a preprocessor line, and not inside an
+ * `#if`/`#ifdef`/`#ifndef` block.
  */
 function topLevelIfReturns(body: string): IfReturn[] {
   const found: IfReturn[] = [];
   let depth = 0;
+  let conditionalDepth = 0;
   for (let i = 0; i < body.length; i++) {
+    const directive =
+      i === 0 || body[i - 1] === '\n'
+        ? body.slice(i).match(/^[ \t]*#\s*(\w*)[^\n]*/)
+        : null;
+    if (directive) {
+      if (/^if(?:n?def)?$/.test(directive[1])) {
+        conditionalDepth++;
+      } else if (directive[1] === 'endif') {
+        conditionalDepth--;
+      }
+      i += directive[0].length - 1;
+      continue;
+    }
     if (body[i] === '{') {
       depth++;
       continue;
@@ -238,7 +253,7 @@ function topLevelIfReturns(body: string): IfReturn[] {
     }
     const head = /if\s*\(/y;
     head.lastIndex = i;
-    if (depth !== 0 || !head.test(body)) {
+    if (depth !== 0 || conditionalDepth !== 0 || !head.test(body)) {
       continue;
     }
     const before = body.slice(0, i).trimEnd();
@@ -972,6 +987,19 @@ bool x_run(ggml_backend_t backend, const ggml_tensor * q, ggml_tensor * dst) {
       shape({
         check:
           'if (q->ne[0] != 0) {\n        log_skip();\n        if (!x_supports(backend_ctx, dst)) return false;\n    }',
+      }),
+    ],
+    [
+      'an early return inside an #ifdef block',
+      shape({
+        check:
+          '#ifdef GGML_OPENCL_REQUIRE_DOT\n    log_skip();\n    if (!x_supports(backend_ctx, dst)) return false;\n#endif',
+      }),
+    ],
+    [
+      'a predicate whose refusal sits inside an #if block',
+      shape({
+        refusal: `#if GGML_OPENCL_REQUIRE_DOT\n    log_skip();\n    if (${GATED_REFUSAL}) return false;\n#endif`,
       }),
     ],
     [
