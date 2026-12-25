@@ -12,6 +12,7 @@ export const LAZY_TENSORS: Readonly<Record<string, readonly string[]>> = {
   qwen4exp: ['per_layer_token_embd.weight'],
   deepseek41: ['per_layer_token_embd.weight'],
   hy_v4_flash: ['per_layer_token_embd.weight'],
+  clef2: ['per_layer_token_embd.weight'],
 };
 
 export const lazyTensorNames = (
