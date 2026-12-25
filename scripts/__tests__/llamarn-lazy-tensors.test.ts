@@ -127,12 +127,12 @@ function enclosingClass(source: string, offset: number): string | undefined {
 
 function topLevelSubclasses(modelsHeader: string, base: string): string[] {
   const subclasses: string[] = [];
-  const re = /^struct\s+llama_model_(\w+)\s*:\s*([^{]+)\{/gm;
+  const re = /^struct\s+llama_model_(\w+)(?:\s+final)?\s*:\s*([^{]+)\{/gm;
   for (const [, name, bases] of modelsHeader.matchAll(re)) {
     const baseNames = bases
       .split(',')
       .map(spec => spec.replace(/\b(public|protected|private|virtual)\b/g, ''))
-      .map(spec => spec.trim());
+      .map(spec => spec.trim().replace(/^::/, ''));
     if (baseNames.includes(`llama_model_${base}`)) {
       subclasses.push(name);
     }
@@ -164,7 +164,7 @@ function runsBaseTensorLoader(
 ): boolean | undefined {
   const header = codeOnly(tree.modelsHeader);
   const struct = new RegExp(
-    `^struct\\s+llama_model_${subclass}\\s*:[^{]*\\{`,
+    `^struct\\s+llama_model_${subclass}(?:\\s+final)?\\s*:[^{]*\\{`,
     'm',
   ).exec(header);
   if (!struct) {
@@ -375,6 +375,21 @@ describe('the lazy tensor scan', () => {
       expect(scan.errors).toEqual([]);
       expect(scan.pairs).toContain('gemma4child: per_layer_token_embd.weight');
       expect(scan.pairs).toContain('gemma4: per_layer_token_embd.weight');
+    });
+
+    it.each([
+      [
+        'a final subclass',
+        'struct llama_model_gemma4_child final : public llama_model_gemma4 {\n};',
+      ],
+      [
+        'a subclass naming its base with a leading ::',
+        'struct llama_model_gemma4_child : public ::llama_model_gemma4 {\n};',
+      ],
+    ])('follows %s', (_name, struct) => {
+      const scan = scanLazyPairs(withChild(struct));
+      expect(scan.errors).toEqual([]);
+      expect(scan.pairs).toContain('gemma4child: per_layer_token_embd.weight');
     });
 
     it('inherits the marked pairs when its loader calls the base loader', () => {
