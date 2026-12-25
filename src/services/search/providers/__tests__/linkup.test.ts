@@ -478,4 +478,129 @@ describe('LinkupProvider', () => {
       });
     });
   });
+
+  describe('read', () => {
+    const pageUrl = 'https://example.com/a%20b/?q=x%2By&z=1';
+    const read = (signal?: AbortSignal) => provider.read(pageUrl, signal);
+
+    it('posts the exact URL and returns the markdown without a title', async () => {
+      const mock = mockFetch(
+        response(200, {
+          markdown: '# Page\n\nBody',
+          favicon: 'https://example.com/i.ico',
+        }),
+      );
+      await expect(read()).resolves.toEqual({
+        url: pageUrl,
+        text: '# Page\n\nBody',
+      });
+
+      const [url, init] = mock.mock.calls[0];
+      expect(url).toBe('https://api.linkup.so/v1/fetch');
+      expect(init?.method).toBe('POST');
+      expect(init?.headers).toMatchObject({Authorization: `Bearer ${KEY}`});
+      expect(JSON.parse(init?.body as string)).toEqual({
+        url: pageUrl,
+        mode: 'standard',
+        renderJs: false,
+      });
+    });
+
+    it.each([
+      ['blank markdown', {markdown: ' \n '}, 'no readable content'],
+      ['no markdown', {favicon: ''}, 'unexpected response'],
+      ['non-string markdown', {markdown: ['x']}, 'unexpected response'],
+      ['null', null, 'unexpected response'],
+      ['HTML', `<html>${UPSTREAM_DETAIL}</html>`, 'unexpected response'],
+    ])('throws a fixed message on %s', async (_label, body, expected) => {
+      mockFetch(response(200, body));
+      expect(await messageOf(read())).toBe(expected);
+    });
+
+    it.each([
+      [400, 'FETCH_TARGET_NOT_FOUND', 'request failed (400)'],
+      [401, 'UNAUTHORIZED', 'request failed (401)'],
+      [403, 'FORBIDDEN', 'request failed (403)'],
+      [429, 'INSUFFICIENT_FUNDS_CREDITS', LINKUP_NO_CREDIT_MESSAGE],
+      [429, 'TOO_MANY_REQUESTS', LINKUP_RATE_LIMIT_MESSAGE],
+      [429, 'EXCEED_BUDGET_LIMIT', 'request failed (429)'],
+      [500, 'INTERNAL_SERVER_ERROR', 'request failed (500)'],
+      [504, 'REQUEST_DEADLINE_EXCEEDED', 'request failed (504)'],
+    ])(
+      'fails a %i %s once with a fixed message',
+      async (status, code, expected) => {
+        const mock = mockFetch(apiError(status, code));
+        expect(await messageOf(read())).toBe(expected);
+        expect(mock).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each([
+      ...MISPLACED_CODES,
+      [400, 'SEARCH_QUERY_NO_RESULT'] as [number, string],
+    ])('goes by the status alone on a %i %s', async (status, code) => {
+      const mock = mockFetch(apiError(status, code));
+      expect(await messageOf(read())).toBe(`request failed (${status})`);
+      expect(mock).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(LEAKY_FAILURES)(
+      'hides %s thrown by the request or the body read',
+      async (_label, failure) => {
+        global.fetch = jest
+          .fn()
+          .mockRejectedValueOnce(failure)
+          .mockResolvedValueOnce({
+            ...response(200, ''),
+            text: () => Promise.reject(failure),
+          });
+        for (const error of [await errorOf(read()), await errorOf(read())]) {
+          expect(error.message).toBe('request failed');
+          expectNoLeak(error);
+        }
+      },
+    );
+
+    it('drops an unknown code', async () => {
+      mockFetch(apiError(400, `NEW_CODE ${leakyText}`));
+      const error = await errorOf(read());
+      expect(error).toMatchObject({status: 400, code: undefined});
+      expectNoLeak(error);
+    });
+
+    it.each([200, 429])(
+      'stops, or times out at 12 s, when a %i body never arrives',
+      async status => {
+        jest.useFakeTimers();
+        global.fetch = stalledBodyFetch(status);
+        const run = new AbortController();
+        const stopped = messageOf(read(run.signal));
+        const timedOut = messageOf(read());
+        await jest.advanceTimersByTimeAsync(5000);
+        run.abort();
+        expect(await stopped).toBe('cancelled');
+
+        await jest.advanceTimersByTimeAsync(7000);
+        expect(await timedOut).toBe('timed out');
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(jest.getTimerCount()).toBe(0);
+      },
+    );
+
+    it('throws when no key is set without calling fetch', async () => {
+      const mock = mockFetch();
+      expect(await messageOf(new LinkupProvider(() => '').read(pageUrl))).toBe(
+        'Linkup key not set',
+      );
+      expect(mock).not.toHaveBeenCalled();
+    });
+
+    it('times out at 12 s', async () => {
+      jest.useFakeTimers();
+      global.fetch = abortableFetch();
+      const message = messageOf(read());
+      await jest.advanceTimersByTimeAsync(12000);
+      expect(await message).toBe('timed out');
+    });
+  });
 });

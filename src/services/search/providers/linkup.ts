@@ -1,4 +1,9 @@
-import type {SearchProvider, SearchHit, SearchOptions} from '../types';
+import type {
+  SearchProvider,
+  SearchHit,
+  SearchOptions,
+  PageContent,
+} from '../types';
 import {fetchJson, HttpError, requireKey} from './http';
 
 const MAX_RESULTS = 20;
@@ -32,6 +37,10 @@ interface LinkupResult {
 
 interface LinkupSearchResponse {
   results?: LinkupResult[];
+}
+
+interface LinkupFetchResponse {
+  markdown?: string;
 }
 
 const asString = (value: unknown): string =>
@@ -110,6 +119,22 @@ export class LinkupProvider implements SearchProvider {
         snippet: asString(r.content),
         ...(asString(r.publishedAt) ? {publishedAt: r.publishedAt} : {}),
       }));
+  }
+
+  async read(url: string, signal?: AbortSignal): Promise<PageContent> {
+    const data = await this.post<LinkupFetchResponse | null>(
+      '/fetch',
+      {url, mode: 'standard', renderJs: false},
+      {signal},
+    );
+    const text = data?.markdown;
+    if (typeof text !== 'string') {
+      throw new Error('unexpected response');
+    }
+    if (!text.trim()) {
+      throw new Error('no readable content');
+    }
+    return {url, text};
   }
 
   private async post<T>(

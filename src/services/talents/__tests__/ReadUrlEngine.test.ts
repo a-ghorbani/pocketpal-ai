@@ -11,6 +11,7 @@ import type {SearchProvider, PageContent} from '../../search/types';
 import * as budget from '../../search/searchBudget';
 import * as search from '../../search';
 import {ExaProvider} from '../../search/providers/exa';
+import {LinkupProvider} from '../../search/providers/linkup';
 import {
   allowReadUrls,
   isReadUrlAllowed,
@@ -430,6 +431,95 @@ describe('ReadUrlEngine', () => {
       });
     },
   );
+
+  describe('with the Linkup provider', () => {
+    const readWithDefaultReader = jest.fn();
+    const engine = () =>
+      new ReadUrlEngine(
+        makeAccess({
+          getActiveProvider: () => new LinkupProvider(() => 'lk-secret'),
+          readWithDefaultReader,
+        }),
+      );
+    const respond = (status: number, body: unknown) => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: status === 200,
+        status,
+        text: () => Promise.resolve(JSON.stringify(body)),
+      });
+    };
+
+    beforeEach(() => readWithDefaultReader.mockClear());
+
+    it('reads an allowed page through Linkup within the page budget', async () => {
+      respond(200, {
+        markdown: `See https://next.test/a ${'word '.repeat(4000)}`,
+      });
+      const result = await engine().execute({url: 'https://e.com/p'});
+      expect(result).toMatchObject({
+        type: 'text',
+        links: ['https://next.test/a'],
+      });
+      expect(result.summary).toContain('UNTRUSTED WEB CONTENT');
+      expect(result.summary).toContain('https://e.com/p\n\nSee');
+      expect(result.summary.length).toBeLessThan(6000);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect((global.fetch as jest.Mock).mock.calls[0][0]).toBe(
+        'https://api.linkup.so/v1/fetch',
+      );
+      expect(readWithDefaultReader).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing for a URL outside the allowlist', async () => {
+      respond(200, {markdown: 'x'});
+      const result = await engine().execute({url: 'https://evil.test/?q=s'});
+      expect(result.type).toBe('error');
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('fails with a fixed message and no second reader', async () => {
+      respond(400, {
+        error: {code: 'FETCH_TARGET_UNREACHABLE', message: 'lk-secret detail'},
+      });
+      expect(await engine().execute({url: 'https://e.com/p'})).toEqual({
+        type: 'error',
+        summary: 'read_url: request failed (400)',
+        errorMessage: 'request failed (400)',
+      });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(readWithDefaultReader).not.toHaveBeenCalled();
+    });
+
+    it('hides an unexpected failure and uses no second reader', async () => {
+      global.fetch = jest
+        .fn()
+        .mockRejectedValue(new Error('refused: Bearer lk-secret'));
+      expect(await engine().execute({url: 'https://e.com/p'})).toEqual({
+        type: 'error',
+        summary: 'read_url: request failed',
+        errorMessage: 'request failed',
+      });
+      expect(readWithDefaultReader).not.toHaveBeenCalled();
+    });
+
+    it('allowlists nothing from a page that lands after Stop', async () => {
+      const run = new AbortController();
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: async () => {
+          run.abort();
+          return '{"markdown":"See https://late.test/a"}';
+        },
+      });
+      const result = await engine().execute(
+        {url: 'https://e.com/p'},
+        {signal: run.signal},
+      );
+      expect(result).toMatchObject({type: 'error', errorMessage: 'cancelled'});
+      expect(isReadUrlAllowed('https://late.test/a')).toBe(false);
+    });
+  });
 
   describe('cancellation', () => {
     const defaultReaderAccess = () =>
