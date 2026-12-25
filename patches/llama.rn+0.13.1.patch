@@ -129,10 +129,10 @@ index a11a0d5..86e119c 100644
      extern ContextManager<rnllama::llama_rn_context> g_llamaContexts;
  }
 diff --git a/node_modules/llama.rn/cpp/jsi/JSIParams.cpp b/node_modules/llama.rn/cpp/jsi/JSIParams.cpp
-index c5560a0..5f0272f 100644
+index 231584f..0576482 100644
 --- a/node_modules/llama.rn/cpp/jsi/JSIParams.cpp
 +++ b/node_modules/llama.rn/cpp/jsi/JSIParams.cpp
-@@ -555,6 +555,16 @@ static common_grammar makeGrammar(common_grammar_type type, std::string grammar)
+@@ -558,6 +558,16 @@ static common_grammar makeGrammar(common_grammar_type type, std::string grammar)
                  if (!reasoningBudgetEnd.empty()) {
                      sparams.reasoning_budget_end.push_back(std::move(reasoningBudgetEnd));
                  }
@@ -286,7 +286,7 @@ index eb52272..9ff97ad 100644
      void invokeAsyncTracked(
          std::shared_ptr<react::CallInvoker> callInvoker,
 diff --git a/node_modules/llama.rn/cpp/jsi/RNLlamaJSI.cpp b/node_modules/llama.rn/cpp/jsi/RNLlamaJSI.cpp
-index 808f223..6d4a2a5 100644
+index 4e9a7ae..11abf8a 100644
 --- a/node_modules/llama.rn/cpp/jsi/RNLlamaJSI.cpp
 +++ b/node_modules/llama.rn/cpp/jsi/RNLlamaJSI.cpp
 @@ -13,11 +13,13 @@
@@ -409,7 +409,7 @@ index 808f223..6d4a2a5 100644
                      return [tokens_saved](jsi::Runtime& rt) {
                          return jsi::Value(tokens_saved);
                      };
-@@ -1141,7 +1169,7 @@ namespace rnllama_jsi {
+@@ -1192,7 +1220,7 @@ namespace rnllama_jsi {
                  ContextClaim claim(ctx);
                  ctx->completion->rewind();
  
@@ -418,7 +418,7 @@ index 808f223..6d4a2a5 100644
  
                  std::vector<std::string> mediaPaths;
                  // media_paths: string | string[]
-@@ -1166,7 +1194,7 @@ namespace rnllama_jsi {
+@@ -1217,7 +1245,7 @@ namespace rnllama_jsi {
  
                  jsi::Value promise = createPromiseTask(runtime, callInvoker, [runtimePtr = std::shared_ptr<jsi::Runtime>(&runtime, [](jsi::Runtime*){}), contextId, onToken, emitPartial, mediaPaths, chat_format, reasoning_format, generation_prompt, chat_parser, prefill_text, callInvoker]() -> PromiseResultGenerator {
                      auto ctx = getContextOrThrow(contextId);
@@ -427,7 +427,7 @@ index 808f223..6d4a2a5 100644
  
                      if (ctx->completion == nullptr) {
                          throw std::runtime_error("Completion not initialized");
-@@ -1242,7 +1270,7 @@ namespace rnllama_jsi {
+@@ -1293,7 +1321,7 @@ namespace rnllama_jsi {
  
                                      auto runtime = runtimePtr;
                                      if (runtime) {
@@ -436,7 +436,7 @@ index 808f223..6d4a2a5 100644
                                          if (has_partial_output) {
                                              addChatOutputFields(tokenResult, partial_output);
                                          }
-@@ -1270,7 +1298,7 @@ namespace rnllama_jsi {
+@@ -1321,7 +1349,7 @@ namespace rnllama_jsi {
                      ctx->completion->endCompletion();
  
                      // Snapshot the result here, before another task can touch the context
@@ -445,7 +445,7 @@ index 808f223..6d4a2a5 100644
  
                      return [contextId, result](jsi::Runtime& rt) -> jsi::Value {
                          if (!g_llamaContexts.get(contextId)) {
-@@ -1388,7 +1416,7 @@ namespace rnllama_jsi {
+@@ -1439,7 +1467,7 @@ namespace rnllama_jsi {
                      throw jsi::JSError(runtime, "This model only answers decisions, see decide()");
                  }
                  auto originalParams = ctxPtr->params;
@@ -454,8 +454,8 @@ index 808f223..6d4a2a5 100644
                  common_params cparams = ctxPtr->params;
                  ctxPtr->params = originalParams;
  
-@@ -1427,7 +1455,14 @@ namespace rnllama_jsi {
-                     auto tokenizeResult = ctx->tokenize(cparams.prompt, mediaPaths);
+@@ -1479,7 +1507,14 @@ namespace rnllama_jsi {
+                     auto tokenizeResult = ctx->tokenize(cparams.prompt, mediaPaths, /* add_special= */ true);
                      std::vector<llama_token> tokens = tokenizeResult.tokens;
  
 -                    auto tokenCallback = [contextId, callInvoker, ctx, runtimePtr](const rnllama::completion_token_output& token) {
@@ -470,7 +470,7 @@ index 808f223..6d4a2a5 100644
                          int requestId = token.request_id;
                          rnllama::completion_chat_output parsed_output;
                          bool has_parsed_output = false;
-@@ -1445,7 +1480,7 @@ namespace rnllama_jsi {
+@@ -1497,7 +1532,7 @@ namespace rnllama_jsi {
  
                          auto callbacks = RequestManager::getInstance().getRequest(contextId, requestId);
                          if (callbacks.onToken) {
@@ -479,7 +479,7 @@ index 808f223..6d4a2a5 100644
                              if (has_parsed_output) {
                                  addChatOutputFields(tokenResult, parsed_output);
                              }
-@@ -1521,7 +1556,7 @@ namespace rnllama_jsi {
+@@ -1573,7 +1608,7 @@ namespace rnllama_jsi {
                      if (result == rnllama::llama_rn_cancel_result::QUEUED) {
                          auto callbacks = RequestManager::getInstance().takeRequest(contextId, requestId);
                          if (callbacks.onComplete) {
@@ -488,7 +488,7 @@ index 808f223..6d4a2a5 100644
                              callbacks.onComplete->call(runtime, fromJson(runtime, response));
                          }
                      }
-@@ -1781,12 +1816,9 @@ namespace rnllama_jsi {
+@@ -1833,12 +1868,9 @@ namespace rnllama_jsi {
                  int contextId = (int)arguments[0].asNumber();
                  int subscriberId = (int)arguments[1].asNumber();
  
@@ -504,7 +504,7 @@ index 808f223..6d4a2a5 100644
                  }
  
                  return jsi::Value::undefined();
-@@ -1801,33 +1833,17 @@ namespace rnllama_jsi {
+@@ -1853,33 +1885,17 @@ namespace rnllama_jsi {
                   int contextId = (int)arguments[0].asNumber();
                   return createPromiseTask(runtime, callInvoker, [contextId]() -> PromiseResultGenerator {
                       RequestManager::getInstance().clearContext(contextId);
@@ -543,7 +543,7 @@ index 808f223..6d4a2a5 100644
                       }
                       return [](jsi::Runtime& rt) { return jsi::Value::undefined(); };
                   }, contextId, false);  // trackTask=false - release should not count itself
-@@ -1842,33 +1858,18 @@ namespace rnllama_jsi {
+@@ -1894,33 +1910,18 @@ namespace rnllama_jsi {
                   return createPromiseTask(runtime, callInvoker, []() -> PromiseResultGenerator {
                       RequestManager::getInstance().clearAll();
  
@@ -583,7 +583,7 @@ index 808f223..6d4a2a5 100644
                       return [](jsi::Runtime& rt) { return jsi::Value::undefined(); };
                   }, -1, false);  // contextId=-1 (not tracked), trackTask=false
              }
-@@ -2069,7 +2070,7 @@ namespace rnllama_jsi {
+@@ -2121,7 +2122,7 @@ namespace rnllama_jsi {
                      if (!ctx->isVocoderEnabled()) throw std::runtime_error("Vocoder is not enabled");
  
                      try {
@@ -592,7 +592,7 @@ index 808f223..6d4a2a5 100644
                          json res = json::object({{"prompt", audio_result.prompt}});
                          if (!audio_result.grammar.empty()) {
                              res["grammar"] = audio_result.grammar;
-@@ -2102,7 +2103,7 @@ namespace rnllama_jsi {
+@@ -2154,7 +2155,7 @@ namespace rnllama_jsi {
                  return createPromiseTask(runtime, callInvoker, [contextId]() -> PromiseResultGenerator {
                      auto ctx = getContextOrThrow(contextId);
                      if (!ctx->isVocoderEnabled()) throw std::runtime_error("Vocoder is not enabled");
@@ -601,7 +601,7 @@ index 808f223..6d4a2a5 100644
                      json res = json::object({
                          {"type", cap.type},
                          {"promptKind", cap.prompt_kind},
-@@ -2136,7 +2137,7 @@ namespace rnllama_jsi {
+@@ -2188,7 +2189,7 @@ namespace rnllama_jsi {
                      if (!ctx->isVocoderEnabled()) throw std::runtime_error("Vocoder is not enabled");
  
                      try {
@@ -610,7 +610,7 @@ index 808f223..6d4a2a5 100644
                          return [audio_data](jsi::Runtime& rt) {
                              return makeFloat32Array(rt, audio_data);
                          };
-@@ -2165,14 +2166,14 @@ namespace rnllama_jsi {
+@@ -2217,14 +2218,14 @@ namespace rnllama_jsi {
                      auto ctx = getContextOrThrow(contextId);
                      if (!ctx->isVocoderEnabled()) throw std::runtime_error("Vocoder is not enabled");
  
@@ -627,7 +627,7 @@ index 808f223..6d4a2a5 100644
                          has_emotion ? opts.emotion : 0.5f, has_emotion);
  
                      json res = json::object({{"id", speakerId}, {"family", family}});
-@@ -2223,7 +2224,7 @@ namespace rnllama_jsi {
+@@ -2275,7 +2276,7 @@ namespace rnllama_jsi {
                      const int speakerId = ctx->tts_wrapper->loadSpeaker(path, name);
                      json res = json::object({
                          {"id", speakerId},
@@ -636,7 +636,7 @@ index 808f223..6d4a2a5 100644
                      });
                      return [res](jsi::Runtime& rt) {
                          return fromJson(rt, res);
-@@ -2290,7 +2291,7 @@ namespace rnllama_jsi {
+@@ -2342,7 +2343,7 @@ namespace rnllama_jsi {
                      if (!ctx->isVocoderEnabled()) throw std::runtime_error("Vocoder is not enabled");
  
                      try {
@@ -645,7 +645,7 @@ index 808f223..6d4a2a5 100644
                          return [audio_data](jsi::Runtime& rt) {
                              return makeFloat32Array(rt, audio_data);
                          };
-@@ -2365,19 +2366,9 @@ namespace rnllama_jsi {
+@@ -2417,19 +2418,9 @@ namespace rnllama_jsi {
          llama_log_set(llama_log_callback_default, nullptr);
  
          RequestManager::getInstance().clearAll();
@@ -668,7 +668,7 @@ index 808f223..6d4a2a5 100644
          }
  
          if (contexts.empty()) {
-@@ -2386,12 +2377,9 @@ namespace rnllama_jsi {
+@@ -2438,12 +2429,9 @@ namespace rnllama_jsi {
          }
          ThreadPool::getInstance().shutdown();
  
@@ -858,10 +858,10 @@ index ba87331..c194d10 100644
      void startGenerationTiming();
      void updateGenerationTiming();
 diff --git a/node_modules/llama.rn/cpp/rn-llama.cpp b/node_modules/llama.rn/cpp/rn-llama.cpp
-index ef30ee9..5110c56 100644
+index 3b6b166..3d33d2f 100644
 --- a/node_modules/llama.rn/cpp/rn-llama.cpp
 +++ b/node_modules/llama.rn/cpp/rn-llama.cpp
-@@ -171,6 +171,28 @@ void install_ggml_abort_handler() {
+@@ -172,6 +172,28 @@ void install_ggml_abort_handler() {
      ggml_set_abort_callback(ggml_abort_log_callback);
  }
  
@@ -890,7 +890,7 @@ index ef30ee9..5110c56 100644
  static const std::vector<ggml_type> kv_cache_types = {
      GGML_TYPE_F32,
      GGML_TYPE_F16,
-@@ -604,6 +626,13 @@ bool llama_rn_context::attachThreadpoolsIfAvailable() {
+@@ -605,6 +627,13 @@ bool llama_rn_context::attachThreadpoolsIfAvailable() {
  }
  
  llama_rn_context::~llama_rn_context() {
@@ -904,7 +904,7 @@ index ef30ee9..5110c56 100644
      // Disable parallel mode first (cleans up slot_manager)
      disableParallelMode();
  
-@@ -655,6 +684,7 @@ bool llama_rn_context::loadModel(common_params &params_)
+@@ -656,6 +685,7 @@ bool llama_rn_context::loadModel(common_params &params_)
          }
          return false;
      }
@@ -912,7 +912,7 @@ index ef30ee9..5110c56 100644
      default_samplers = params.sampling.samplers;
      {
          const llama_vocab * vocab = llama_model_get_vocab(model);
-@@ -815,7 +845,13 @@ llama_context * llama_rn_context::createMTPDraftContext(const common_params &par
+@@ -816,7 +846,13 @@ llama_context * llama_rn_context::createMTPDraftContext(const common_params &par
          cparams.ctx_other = ctx;
      }
  
@@ -928,10 +928,10 @@ index ef30ee9..5110c56 100644
  
  
 diff --git a/node_modules/llama.rn/cpp/rn-llama.h b/node_modules/llama.rn/cpp/rn-llama.h
-index a55a9da..e223ea6 100644
+index 1862971..b283098 100644
 --- a/node_modules/llama.rn/cpp/rn-llama.h
 +++ b/node_modules/llama.rn/cpp/rn-llama.h
-@@ -274,6 +274,13 @@ struct llama_rn_context {
+@@ -292,6 +292,13 @@ struct llama_rn_context {
  
      // Cache management
      void clearCache(bool clear_data = false);
@@ -946,10 +946,10 @@ index a55a9da..e223ea6 100644
  
  // Utility functions
 diff --git a/node_modules/llama.rn/cpp/rn-mtmd.hpp b/node_modules/llama.rn/cpp/rn-mtmd.hpp
-index 3dce7ad..74f3163 100644
+index 04d1cb4..6188170 100644
 --- a/node_modules/llama.rn/cpp/rn-mtmd.hpp
 +++ b/node_modules/llama.rn/cpp/rn-mtmd.hpp
-@@ -658,6 +658,10 @@ inline void llama_rn_context_mtmd::processMedia(
+@@ -744,6 +744,10 @@ inline void llama_rn_context_mtmd::processMedia(
              );
              if (res != 0) {
                  mtmd_input_chunks_free(chunks);
@@ -961,7 +961,7 @@ index 3dce7ad..74f3163 100644
              }
              n_past = new_n_past;
 diff --git a/node_modules/llama.rn/llama-rn.podspec b/node_modules/llama.rn/llama-rn.podspec
-index d6f3b16..ac4738d 100644
+index cf5d868..435438c 100644
 --- a/node_modules/llama.rn/llama-rn.podspec
 +++ b/node_modules/llama.rn/llama-rn.podspec
 @@ -7,12 +7,12 @@ base_compiler_flags = "-fno-objc-arc -fvisibility-inlines-hidden -DGGML_USE_CPU
@@ -989,10 +989,10 @@ index d6f3b16..ac4738d 100644
        "#{llama_cpp}/common/**/*.{h,cpp}",
        "#{llama_cpp}/tools/mtmd/**/*.{h,cpp}",
 diff --git a/node_modules/llama.rn/src/index.ts b/node_modules/llama.rn/src/index.ts
-index ec75e51..8103185 100644
+index f4296a2..8ce9548 100644
 --- a/node_modules/llama.rn/src/index.ts
 +++ b/node_modules/llama.rn/src/index.ts
-@@ -421,6 +421,10 @@ export class LlamaSpeaker {
+@@ -467,6 +467,10 @@ export class LlamaSpeaker {
  export class LlamaContext {
    id: number
  
@@ -1003,7 +1003,7 @@ index ec75e51..8103185 100644
    gpu: boolean = false
  
    reasonNoGPU: string = ''
-@@ -913,6 +917,7 @@ export class LlamaContext {
+@@ -1001,6 +1005,7 @@ export class LlamaContext {
      params: CompletionParams & { speaker?: string | LlamaSpeaker },
      callback?: (data: TokenData) => void,
    ): Promise<NativeCompletionResult> {
@@ -1011,7 +1011,7 @@ index ec75e51..8103185 100644
      const { speaker, ...rest } = params
      const nativeParams: NativeCompletionRequestParams & {
        speakerId?: number
-@@ -1002,11 +1007,16 @@ export class LlamaContext {
+@@ -1053,11 +1058,16 @@ export class LlamaContext {
      if (!nativeParams.prompt && !params.embedding && !nativeParams.media_paths)
        throw new Error('Prompt is required')
  
@@ -1031,7 +1031,7 @@ index ec75e51..8103185 100644
      return llamaStopCompletion(this.id)
    }
 diff --git a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m
-index fcec73f..bd110e6 100644
+index b2fc841..48fad56 100644
 --- a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m
 +++ b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m
 @@ -514,10 +514,10 @@ ggml_metal_library_t ggml_metal_library_init(ggml_metal_device_t dev) {
@@ -1057,10 +1057,10 @@ index fcec73f..bd110e6 100644
      NSString * path_resource = [[NSProcessInfo processInfo].environment objectForKey:@"GGML_METAL_PATH_RESOURCES"];
      if (path_resource) {
 diff --git a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-opencl/ggml-opencl.cpp b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-opencl/ggml-opencl.cpp
-index 9dd132d..80ec696 100644
+index 5bb0d89..34f47c9 100644
 --- a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-opencl/ggml-opencl.cpp
 +++ b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-opencl/ggml-opencl.cpp
-@@ -405,12 +405,7 @@ static void ggml_opencl_print_backend_info(ggml_backend_opencl_device_context *
+@@ -644,12 +644,7 @@ static void ggml_opencl_print_backend_info(ggml_backend_opencl_device_context *
  #endif // GGML_OPENCL_USE_ADRENO_KERNELS
  
      if (backend_ctx->adreno_use_large_buffer) {
@@ -1074,7 +1074,7 @@ index 9dd132d..80ec696 100644
      }
  
      if (dev_ctx->opfilter) {
-@@ -501,6 +496,18 @@ static bool ggml_opencl_is_device_supported(ggml_backend_dev_t dev) {
+@@ -758,6 +753,18 @@ static bool ggml_opencl_is_device_supported(ggml_backend_dev_t dev) {
      return true;
  }
  
@@ -1093,7 +1093,7 @@ index 9dd132d..80ec696 100644
  // Initialize device if it is supported (returns nullptr if it is not).
  static ggml_backend_opencl_context * ggml_cl_init(ggml_backend_dev_t dev) {
      GGML_ASSERT(dev);
-@@ -640,8 +647,18 @@ static ggml_backend_opencl_context * ggml_cl_init(ggml_backend_dev_t dev) {
+@@ -936,8 +943,18 @@ static ggml_backend_opencl_context * ggml_cl_init(ggml_backend_dev_t dev) {
  #endif
  
      // determine whether to use large buffer for Adreno
@@ -1110,13 +1110,13 @@ index 9dd132d..80ec696 100644
 +        }
 +    }
  
-     backend_ctx->kernel_compile_opts = ggml_opencl_make_compile_opts(backend_ctx.get());
-     CL_CHECK(clGetDeviceInfo(device, CL_DEVICE_MAX_COMPUTE_UNITS,
+ #if GGML_OPENCL_TARGET_VERSION >= 210
+ #if defined(_WIN32) || defined(GGML_OPENCL_STATIC)
 diff --git a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-opencl/ops/mul_mat_adreno.cpp b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-opencl/ops/mul_mat_adreno.cpp
-index 55997ab..c6afdbc 100644
+index c09b10e..a2d9a96 100644
 --- a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-opencl/ops/mul_mat_adreno.cpp
 +++ b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-opencl/ops/mul_mat_adreno.cpp
-@@ -707,7 +707,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
+@@ -1105,7 +1105,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
      }
  
      // gemm_noshuffle_q3_k_q8_1_dp4a
@@ -1125,7 +1125,7 @@ index 55997ab..c6afdbc 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_q3_k_q8_1_dp4a.cl.h"
-@@ -757,7 +757,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
+@@ -1155,7 +1155,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
  #endif
  
      // gemm_noshuffle_q2_0_q8_1_dp4a
@@ -1134,7 +1134,7 @@ index 55997ab..c6afdbc 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_q2_0_q8_1_dp4a.cl.h"
-@@ -829,7 +829,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
+@@ -1227,7 +1227,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
      }
  
      // gemm_noshuffle_iq2_s_q8_1_dp4a
@@ -1143,7 +1143,7 @@ index 55997ab..c6afdbc 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq2_s_q8_1_dp4a.cl.h"
-@@ -847,7 +847,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
+@@ -1245,7 +1245,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
      }
  
      // gemm_noshuffle_iq2_xs_q8_1_dp4a
@@ -1152,7 +1152,7 @@ index 55997ab..c6afdbc 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq2_xs_q8_1_dp4a.cl.h"
-@@ -865,7 +865,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
+@@ -1263,7 +1263,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
      }
  
      // gemm_noshuffle_iq2_xxs_q8_1_dp4a
@@ -1161,7 +1161,7 @@ index 55997ab..c6afdbc 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq2_xxs_q8_1_dp4a.cl.h"
-@@ -1090,7 +1090,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
+@@ -1488,7 +1488,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
      }
  
      // gemm_noshuffle_iq1_s_q8_1_dp4a
@@ -1170,7 +1170,7 @@ index 55997ab..c6afdbc 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq1_s_q8_1_dp4a.cl.h"
-@@ -1177,7 +1177,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
+@@ -1575,7 +1575,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
      }
  
      // gemm_noshuffle_iq1_m_q8_1_dp4a
@@ -1179,7 +1179,7 @@ index 55997ab..c6afdbc 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq1_m_q8_1_dp4a.cl.h"
-@@ -1245,7 +1245,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
+@@ -1643,7 +1643,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
      }
  
      // gemm_noshuffle_iq3_s_q8_1_dp4a
@@ -1188,7 +1188,7 @@ index 55997ab..c6afdbc 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq3_s_q8_1_dp4a.cl.h"
-@@ -1332,7 +1332,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
+@@ -1730,7 +1730,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
      }
  
      // gemm_noshuffle_iq3_xxs_q8_1_dp4a
@@ -1197,7 +1197,7 @@ index 55997ab..c6afdbc 100644
  #ifdef GGML_OPENCL_EMBED_KERNELS
          const std::string kernel_src {
              #include "gemm_noshuffle_iq3_xxs_q8_1_dp4a.cl.h"
-@@ -1419,7 +1419,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
+@@ -1817,7 +1817,7 @@ void ggml_cl_load_kernels_mul_mat_adreno(ggml_backend_opencl_context * backend_c
      }
  
      // gemm_noshuffle_iq4_xs_q8_1_dp4a
