@@ -199,50 +199,179 @@ function isGateCondition(cond: string): boolean {
   );
 }
 
+const NEGATED_GATE = /^!\s*backend_ctx\s*->\s*has_integer_dot$/;
+
+function closingParen(src: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    depth += src[i] === '(' ? 1 : src[i] === ')' ? -1 : 0;
+    if (depth === 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+interface IfReturn {
+  condition: string;
+  value: string;
+  start: number;
+  end: number;
+}
+
+/**
+ * Each whole statement `if (C) return …;` (braces optional) at the top level
+ * of a function body: not nested in a block, not the tail of an `else`, a
+ * loop or another `if`, and not after a preprocessor line.
+ */
+function topLevelIfReturns(body: string): IfReturn[] {
+  const found: IfReturn[] = [];
+  let depth = 0;
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === '{') {
+      depth++;
+      continue;
+    }
+    if (body[i] === '}') {
+      depth--;
+      continue;
+    }
+    const head = /if\s*\(/y;
+    head.lastIndex = i;
+    if (depth !== 0 || !head.test(body)) {
+      continue;
+    }
+    const before = body.slice(0, i).trimEnd();
+    if (before !== '' && !/[;}]$/.test(before)) {
+      continue;
+    }
+    const open = head.lastIndex - 1;
+    const close = closingParen(body, open);
+    const ret = /\s*(\{\s*)?return\b\s*([^;{}]*?)\s*;/y;
+    ret.lastIndex = close + 1;
+    const m = close === -1 ? null : ret.exec(body);
+    if (!m) {
+      continue;
+    }
+    let end = ret.lastIndex;
+    if (m[1]) {
+      const brace = /\s*\}/y;
+      brace.lastIndex = end;
+      if (!brace.test(body)) {
+        continue;
+      }
+      end = brace.lastIndex;
+    }
+    found.push({
+      condition: body.slice(open + 1, close),
+      value: m[2],
+      start: i,
+      end,
+    });
+  }
+  return found;
+}
+
+const LAMBDA_HEAD =
+  /(?:^|[=(,]|\breturn)\s*\[[^[\]]*\]\s*(?:\([^()]*\))?\s*(?:mutable\s*)?(?:->\s*[\w:<>*&\s]+)?$/;
+
+function blankLambdaBodies(body: string): string {
+  const out = body.split('');
+  let headStart = 0;
+  for (let i = 0; i < out.length; i++) {
+    const c = out[i];
+    if (c === '{') {
+      const head = out.slice(headStart, i).join('').replace(/\s+/g, ' ').trim();
+      if (LAMBDA_HEAD.test(head)) {
+        const end = bodyOf(body, i + 1).length + i + 1;
+        for (let j = i + 1; j < end; j++) {
+          out[j] = out[j] === '\n' ? '\n' : ' ';
+        }
+        i = end - 1;
+      }
+      headStart = i + 1;
+    } else if (c === '}' || c === ';') {
+      headStart = i + 1;
+    }
+  }
+  return out.join('');
+}
+
+/**
+ * Whether static bool `name` says no without integer dot: among its top-level
+ * statements, lambda bodies ignored, an `if (C) return false;` with
+ * `!backend_ctx->has_integer_dot` as one `||` operand of C comes before any
+ * return of something other than `false`.
+ */
 function predicateRequiresGate(code: string, name: string): boolean {
   const def = new RegExp(`\\bstatic\\s+bool\\s+${name}\\s*\\([^)]*\\)\\s*\\{`);
   const m = def.exec(code);
   if (!m) {
     return false;
   }
-  const body = bodyOf(code, m.index + m[0].length);
-  const refusal = new RegExp(
-    `if\\s*\\(\\s*!\\s*${INTEGER_DOT_GATE.replace(/[->]/g, '\\$&')}\\s*\\)\\s*\\{?\\s*return\\s+false\\s*;`,
+  const body = blankLambdaBodies(bodyOf(code, m.index + m[0].length));
+  const refusal = topLevelIfReturns(body).find(
+    r =>
+      r.value === 'false' &&
+      topLevelSplit(unwrap(r.condition), '||').some(part =>
+        NEGATED_GATE.test(unwrap(part)),
+      ),
   );
-  const refused = body.search(refusal);
-  const firstTrue = body.search(/return\s+true\s*;/);
-  return refused !== -1 && (firstTrue === -1 || refused < firstTrue);
-}
-
-function firstIfReturnCondition(body: string): string | null {
-  const open = body.match(/^\s*if\s*\(/);
-  if (!open) {
-    return null;
-  }
-  let depth = 1;
-  let i = open[0].length;
-  for (; i < body.length && depth > 0; i++) {
-    depth += body[i] === '(' ? 1 : body[i] === ')' ? -1 : 0;
-  }
-  if (depth !== 0 || !/^\s*\{?\s*return\s*;/.test(body.slice(i))) {
-    return null;
-  }
-  return body.slice(open[0].length, i - 1);
-}
-
-function returnsUnlessIntegerDot(code: string, fn: Opener): boolean {
-  const condition = firstIfReturnCondition(bodyOf(code, fn.bodyStart));
-  if (condition === null) {
+  if (!refusal) {
     return false;
   }
-  return topLevelSplit(unwrap(condition), '||').some(part => {
-    const p = unwrap(part);
-    if (p === `!${INTEGER_DOT_GATE}` || p === `! ${INTEGER_DOT_GATE}`) {
-      return true;
+  const other = [...body.matchAll(/\breturn\b\s*([^;]*);/g)].find(
+    r => r[1].trim() !== 'false',
+  );
+  return other === undefined || refusal.start < (other.index ?? 0);
+}
+
+function negatedPredicateCall(operand: string): string | null {
+  const m = operand.match(/^!\s*(\w+)\s*\(/);
+  if (!m) {
+    return null;
+  }
+  const open = m[0].length - 1;
+  if (closingParen(operand, open) !== operand.length - 1) {
+    return null;
+  }
+  const args = operand.slice(open + 1, -1);
+  let depth = 0;
+  let firstArgEnd = args.length;
+  for (let i = 0; i < args.length; i++) {
+    depth += args[i] === '(' ? 1 : args[i] === ')' ? -1 : 0;
+    if (depth === 0 && args[i] === ',') {
+      firstArgEnd = i;
+      break;
     }
-    const call = p.match(/^!\s*(\w+)\s*\(\s*backend_ctx\s*\)$/);
-    return !!call && predicateRequiresGate(code, call[1]);
-  });
+  }
+  return args.slice(0, firstArgEnd).trim() === 'backend_ctx' ? m[1] : null;
+}
+
+/**
+ * Whether the function returns before `offset` without integer dot: a
+ * top-level `if (C) return;` or `if (C) return false;` ends before it, with
+ * `!backend_ctx->has_integer_dot` or `!P(backend_ctx, …)` as one `||` operand
+ * of C, where P is a predicate that requires integer dot.
+ */
+function returnsUnlessIntegerDot(
+  code: string,
+  fn: Opener,
+  offset: number,
+): boolean {
+  return topLevelIfReturns(bodyOf(code, fn.bodyStart)).some(
+    r =>
+      fn.bodyStart + r.end <= offset &&
+      (r.value === '' || r.value === 'false') &&
+      topLevelSplit(unwrap(r.condition), '||').some(part => {
+        const p = unwrap(part);
+        if (NEGATED_GATE.test(p)) {
+          return true;
+        }
+        const predicate = negatedPredicateCall(p);
+        return predicate !== null && predicateRequiresGate(code, predicate);
+      }),
+  );
 }
 
 type Sources = Record<string, string>;
@@ -293,7 +422,7 @@ function siteIsGated(
   if (!fn) {
     return false;
   }
-  if (returnsUnlessIntegerDot(code, fn)) {
+  if (returnsUnlessIntegerDot(code, fn, offset)) {
     return true;
   }
   const name = fn.head.match(/^static\b[\s\S]*?\b(\w+)\s*\([^()]*\)/)?.[1];
@@ -762,5 +891,141 @@ static void load_all(ggml_backend_opencl_context * backend_ctx) {
     ],
   ])('passes %s', (_name, sources) => {
     expect(ungatedIntegerDotLoads(sources, [P])).toEqual([]);
+  });
+});
+
+describe('ungatedIntegerDotLoads, early return after other statements', () => {
+  const P = 'gemm_x_dp4a.cl';
+  const GATED_REFUSAL =
+    '!enabled || backend_ctx->gmem_size == 0 || !backend_ctx->has_integer_dot';
+  const ENABLED_FROM_ENV = `static const bool enabled = [] {
+        const char * e = getenv("X");
+        return e != nullptr && atoi(e) != 0;
+    }();`;
+  const LOAD_BLOCK = `{
+        const std::string kernel_src {
+            #include "${P}.h"
+        };
+    }`;
+  const shape = ({
+    preamble = ENABLED_FROM_ENV,
+    refusal = `if (${GATED_REFUSAL}) {\n        return false;\n    }`,
+    beforeCheck = '',
+    check = 'if (!x_supports(backend_ctx, dst)) {\n        return false;\n    }',
+  } = {}) => `
+static bool x_supports(const ggml_backend_opencl_context * backend_ctx, const ggml_tensor * dst) {
+    ${preamble}
+    ${refusal}
+    return dst->type == GGML_TYPE_F32;
+}
+static cl_kernel x_get_kernel(ggml_backend_opencl_context * backend_ctx, int dk) {
+    const auto it = backend_ctx->kernels.find(dk);
+    if (it != backend_ctx->kernels.end()) {
+        return it->second;
+    }
+    const std::string kernel_src {
+        #include "${P}.h"
+    };
+    return backend_ctx->kernels[dk] = x_build(backend_ctx, kernel_src);
+}
+bool x_run(ggml_backend_t backend, const ggml_tensor * q, ggml_tensor * dst) {
+    auto * backend_ctx = (ggml_backend_opencl_context *) backend->context;
+    ${beforeCheck}
+    ${check}
+    cl_kernel k = q->ne[0] <= 512 ? x_get_kernel(backend_ctx, q->ne[0]) : nullptr;
+    return k != nullptr;
+}
+`;
+
+  it.each([
+    [
+      'a refusal that leaves out integer dot',
+      shape({
+        refusal: 'if (!enabled || backend_ctx->gmem_size == 0) return false;',
+      }),
+    ],
+    [
+      'a refusal whose || is turned into &&',
+      shape({
+        refusal: `if (${GATED_REFUSAL.replace(/\|\|/g, '&&')}) return false;`,
+      }),
+    ],
+    [
+      'a load planted before the early return',
+      shape({beforeCheck: LOAD_BLOCK}),
+    ],
+    [
+      'a predicate that returns a value before its refusal',
+      shape({
+        preamble:
+          'if (dst->ne[0] == 0) {\n        return dst->type == GGML_TYPE_F16;\n    }',
+      }),
+    ],
+    [
+      'a predicate whose refusal is nested in a block',
+      shape({
+        refusal: `if (dst->ne[0] != 0) {\n        log_skip();\n        if (${GATED_REFUSAL}) return false;\n    }`,
+      }),
+    ],
+    [
+      'an early return nested in a conditional block',
+      shape({
+        check:
+          'if (q->ne[0] != 0) {\n        log_skip();\n        if (!x_supports(backend_ctx, dst)) return false;\n    }',
+      }),
+    ],
+    [
+      'an early return that is the tail of an else',
+      shape({
+        check:
+          'if (q->ne[0] == 0) {\n        log_skip();\n    } else if (!x_supports(backend_ctx, dst)) {\n        return false;\n    }',
+      }),
+    ],
+    [
+      'an early return inside a loop',
+      shape({
+        check:
+          'for (int i = 0; i < 1; i++)\n        if (!x_supports(backend_ctx, dst)) return false;',
+      }),
+    ],
+    [
+      'an early return that needs integer dot only together with another test',
+      shape({
+        check:
+          'if (!x_supports(backend_ctx, dst) && force) {\n        return false;\n    }',
+      }),
+    ],
+    [
+      'a predicate asked about another context',
+      shape({
+        check:
+          'if (!x_supports(other_ctx, dst)) {\n        return false;\n    }',
+      }),
+    ],
+  ])('flags %s', (_name, cpp) => {
+    expect(ungatedIntegerDotLoads({'a.cpp': cpp}, [P])).toEqual([P]);
+  });
+
+  it.each([
+    [
+      'a load after a non-void early return through a predicate refusing in one || chain',
+      shape(),
+    ],
+    [
+      'a refusal without braces',
+      shape({refusal: `if (${GATED_REFUSAL}) return false;`}),
+    ],
+    [
+      'a load after a later void early return on integer dot itself',
+      `static void load_x(ggml_backend_opencl_context * backend_ctx) {
+    const bool adreno = backend_ctx->gpu_family == GPU_FAMILY::ADRENO;
+    if (!adreno || !backend_ctx->has_integer_dot) {
+        return;
+    }
+    ${LOAD_BLOCK}
+}`,
+    ],
+  ])('passes %s', (_name, cpp) => {
+    expect(ungatedIntegerDotLoads({'a.cpp': cpp}, [P])).toEqual([]);
   });
 });
