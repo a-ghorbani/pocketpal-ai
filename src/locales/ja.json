@@ -1272,7 +1272,7 @@
         "noModelFits": "このデバイスにはこのPalを動かすのに十分なメモリがありません。"
       },
       "storeOnly": "Google Play / App Store版のアプリでのみご利用いただけます",
-      "pendingNote": "お支払いが完了するのを待っています。"
+      "pendingNote": "お支払いの完了を待っています。"
     }
   },
   "validation": {
