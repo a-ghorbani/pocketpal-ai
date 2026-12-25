@@ -127,17 +127,77 @@ function enclosingClass(source: string, offset: number): string | undefined {
 
 function topLevelSubclasses(modelsHeader: string, base: string): string[] {
   const subclasses: string[] = [];
-  const re = /^struct\s+llama_model_(\w+)\s*:\s*([^{]+)\{/gm;
+  const re = /^struct\s+llama_model_(\w+)(?:\s+final)?\s*:\s*([^{]+)\{/gm;
   for (const [, name, bases] of modelsHeader.matchAll(re)) {
     const baseNames = bases
       .split(',')
       .map(spec => spec.replace(/\b(public|protected|private|virtual)\b/g, ''))
-      .map(spec => spec.trim());
+      .map(spec => spec.trim().replace(/^::/, ''));
     if (baseNames.includes(`llama_model_${base}`)) {
       subclasses.push(name);
     }
   }
   return subclasses;
+}
+
+function bracedBody(code: string, open: number): string {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    depth += code[i] === '{' ? 1 : code[i] === '}' ? -1 : 0;
+    if (depth === 0) {
+      return code.slice(open + 1, i);
+    }
+  }
+  return code.slice(open + 1);
+}
+
+/**
+ * Whether `subclass` runs its base's tensor loader: it does not override
+ * `load_arch_tensors`, or its override calls
+ * `llama_model_<base>::load_arch_tensors(`. Undefined when the override is
+ * declared but its body is not found.
+ */
+function runsBaseTensorLoader(
+  tree: VendorTree,
+  subclass: string,
+  base: string,
+): boolean | undefined {
+  const header = codeOnly(tree.modelsHeader);
+  const struct = new RegExp(
+    `^struct\\s+llama_model_${subclass}(?:\\s+final)?\\s*:[^{]*\\{`,
+    'm',
+  ).exec(header);
+  if (!struct) {
+    return undefined;
+  }
+  const structBody = bracedBody(header, struct.index + struct[0].length - 1);
+  if (!/\bload_arch_tensors\s*\(/.test(structBody)) {
+    return true;
+  }
+  const definitions: string[] = [];
+  const inline = /\bload_arch_tensors\s*\([^)]*\)[^;{]*\{/.exec(structBody);
+  if (inline) {
+    definitions.push(
+      bracedBody(structBody, inline.index + inline[0].length - 1),
+    );
+  }
+  const outOfLine = new RegExp(
+    `\\bllama_model_${subclass}::load_arch_tensors\\s*\\([^)]*\\)[^;{]*\\{`,
+    'g',
+  );
+  for (const source of Object.values(tree.sources)) {
+    const code = codeOnly(source);
+    for (const m of code.matchAll(outOfLine)) {
+      definitions.push(bracedBody(code, (m.index ?? 0) + m[0].length - 1));
+    }
+  }
+  if (definitions.length === 0) {
+    return undefined;
+  }
+  const baseCall = new RegExp(
+    `\\bllama_model_${base}::load_arch_tensors\\s*\\(`,
+  );
+  return definitions.every(body => baseCall.test(body));
 }
 
 function scanLazyPairs(tree: VendorTree): LazyScan {
@@ -172,25 +232,38 @@ function scanLazyPairs(tree: VendorTree): LazyScan {
         errors.push(`${at}: enclosing llama_model_<x> class not resolved`);
         continue;
       }
-      const ids = archIds.get(className) ?? [];
-      if (ids.length === 0) {
-        errors.push(`${at}: llama_model_${className} has no factory case`);
-        continue;
-      }
-      for (const subclass of topLevelSubclasses(tree.modelsHeader, className)) {
-        errors.push(
-          `${at}: llama_model_${subclass} inherits lazy tensors from llama_model_${className}`,
-        );
-      }
       const tensorName = `${tensorNames.get(tensor[1])}.${tensor[2]}`;
-      for (const id of ids) {
-        const arch = archNames.get(id);
-        if (!arch) {
-          errors.push(`${at}: LLM_ARCH_${id} has no architecture string`);
-          continue;
+      const addPairs = (owner: string, visited: Set<string>) => {
+        const ids = archIds.get(owner) ?? [];
+        if (ids.length === 0) {
+          errors.push(`${at}: llama_model_${owner} has no factory case`);
+          return;
         }
-        pairs.add(`${arch}: ${tensorName}`);
-      }
+        for (const id of ids) {
+          const arch = archNames.get(id);
+          if (!arch) {
+            errors.push(`${at}: LLM_ARCH_${id} has no architecture string`);
+            continue;
+          }
+          pairs.add(`${arch}: ${tensorName}`);
+        }
+        for (const subclass of topLevelSubclasses(tree.modelsHeader, owner)) {
+          if (visited.has(subclass)) {
+            continue;
+          }
+          const runsBase = runsBaseTensorLoader(tree, subclass, owner);
+          if (runsBase !== true) {
+            errors.push(
+              runsBase === undefined
+                ? `${at}: llama_model_${subclass} derives from llama_model_${owner}; its load_arch_tensors body was not found`
+                : `${at}: llama_model_${subclass} derives from llama_model_${owner}; its load_arch_tensors does not call llama_model_${owner}::load_arch_tensors`,
+            );
+            continue;
+          }
+          addPairs(subclass, new Set(visited).add(subclass));
+        }
+      };
+      addPairs(className, new Set([className]));
     }
   }
   return {pairs: [...pairs].sort(), errors};
@@ -273,16 +346,127 @@ describe('the lazy tensor scan', () => {
     expect(scan.pairs).not.toEqual(tablePairs());
   });
 
-  it('fails when a top-level model class derives from a marked class', () => {
-    const scan = scanLazyPairs({
+  describe('a top-level model class derived from a marked class', () => {
+    const withChild = (struct: string, extra: Record<string, string> = {}) => ({
       ...vendorTree,
-      modelsHeader: `${vendorTree.modelsHeader}\nstruct llama_model_gemma4_child : public llama_model_gemma4 {\n};\n`,
-    });
-    expect(scan.errors).toEqual([
-      expect.stringContaining(
-        'llama_model_gemma4_child inherits lazy tensors from llama_model_gemma4',
+      sources: {...vendorTree.sources, ...extra},
+      modelsHeader: `${vendorTree.modelsHeader}\n${struct}\n`,
+      llamaArch: vendorTree.llamaArch.replace(
+        /\{\s*LLM_ARCH_GEMMA4,/,
+        '{ LLM_ARCH_GEMMA4_CHILD, "gemma4child" },\n    $&',
       ),
-    ]);
+      llamaModel: vendorTree.llamaModel.replace(
+        /^(\s*)case LLM_ARCH_GEMMA4:$/m,
+        '$1case LLM_ARCH_GEMMA4_CHILD:\n$1    return new llama_model_gemma4_child(params);\n$&',
+      ),
+    });
+    const OVERRIDING =
+      'struct llama_model_gemma4_child : public llama_model_gemma4 {\n    void load_arch_tensors(llama_model_loader & ml) override;\n};';
+    const childLoader = (body: string) => ({
+      'models/gemma4-child.cpp': `void llama_model_gemma4_child::load_arch_tensors(llama_model_loader & ml) {\n${body}\n}\n`,
+    });
+
+    it('inherits the marked pairs when it keeps the base tensor loader', () => {
+      const scan = scanLazyPairs(
+        withChild(
+          'struct llama_model_gemma4_child : public llama_model_gemma4 {\n};',
+        ),
+      );
+      expect(scan.errors).toEqual([]);
+      expect(scan.pairs).toContain('gemma4child: per_layer_token_embd.weight');
+      expect(scan.pairs).toContain('gemma4: per_layer_token_embd.weight');
+    });
+
+    it.each([
+      [
+        'a final subclass',
+        'struct llama_model_gemma4_child final : public llama_model_gemma4 {\n};',
+      ],
+      [
+        'a subclass naming its base with a leading ::',
+        'struct llama_model_gemma4_child : public ::llama_model_gemma4 {\n};',
+      ],
+    ])('follows %s', (_name, struct) => {
+      const scan = scanLazyPairs(withChild(struct));
+      expect(scan.errors).toEqual([]);
+      expect(scan.pairs).toContain('gemma4child: per_layer_token_embd.weight');
+    });
+
+    it('inherits the marked pairs when its loader calls the base loader', () => {
+      const scan = scanLazyPairs(
+        withChild(
+          OVERRIDING,
+          childLoader(
+            '    llama_model_gemma4::load_arch_tensors(ml);\n    head.load_tensors(ml, *this);',
+          ),
+        ),
+      );
+      expect(scan.errors).toEqual([]);
+      expect(scan.pairs).toContain('gemma4child: per_layer_token_embd.weight');
+    });
+
+    it('fails closed when its loader does not call the base loader', () => {
+      const scan = scanLazyPairs(
+        withChild(
+          OVERRIDING,
+          childLoader(
+            '    // llama_model_gemma4::load_arch_tensors(ml);\n    head.load_tensors(ml, *this);',
+          ),
+        ),
+      );
+      expect(scan.errors).toEqual([
+        expect.stringContaining(
+          'llama_model_gemma4_child derives from llama_model_gemma4; its load_arch_tensors does not call llama_model_gemma4::load_arch_tensors',
+        ),
+      ]);
+    });
+
+    it('fails closed when its loader body is not found', () => {
+      const scan = scanLazyPairs(withChild(OVERRIDING));
+      expect(scan.errors).toEqual([
+        expect.stringContaining(
+          'llama_model_gemma4_child derives from llama_model_gemma4; its load_arch_tensors body was not found',
+        ),
+      ]);
+    });
+
+    it('fails closed when it has no factory case', () => {
+      const scan = scanLazyPairs({
+        ...vendorTree,
+        modelsHeader: `${vendorTree.modelsHeader}\nstruct llama_model_gemma4_child : public llama_model_gemma4 {\n};\n`,
+      });
+      expect(scan.errors).toEqual([
+        expect.stringContaining('llama_model_gemma4_child has no factory case'),
+      ]);
+    });
+  });
+
+  describe('on the installed clef2', () => {
+    const file = 'models/clef2.cpp';
+
+    it('inherits qwen4exp through its base loader call', () => {
+      expect(vendorTree.sources[file]).toMatch(
+        /llama_model_qwen4exp::load_arch_tensors\(ml\);/,
+      );
+      expect(scanLazyPairs(vendorTree).pairs).toContain(
+        'clef2: per_layer_token_embd.weight',
+      );
+    });
+
+    it('fails closed when the base loader call is removed', () => {
+      const source = vendorTree.sources[file].replace(
+        /^\s*llama_model_qwen4exp::load_arch_tensors\(ml\);$/m,
+        '',
+      );
+      expect(source).not.toEqual(vendorTree.sources[file]);
+      const scan = scanLazyPairs(withSource(file, source));
+      expect(scan.errors).toEqual([
+        expect.stringContaining(
+          'llama_model_clef2 derives from llama_model_qwen4exp; its load_arch_tensors does not call',
+        ),
+      ]);
+      expect(scan.pairs).not.toContain('clef2: per_layer_token_embd.weight');
+    });
   });
 
   it('ignores a nested graph that derives from a marked class graph', () => {
