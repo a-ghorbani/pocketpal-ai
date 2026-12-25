@@ -1,3 +1,27 @@
+diff --git a/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdownInternalText.kt b/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdownInternalText.kt
+index 0c27211..6583c7f 100644
+--- a/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdownInternalText.kt
++++ b/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdownInternalText.kt
+@@ -20,6 +20,7 @@ import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForCheckboxT
+ import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForLinkTap
+ import com.swmansion.enriched.markdown.utils.text.view.createSelectionActionModeCallback
+ import com.swmansion.enriched.markdown.utils.text.view.reallowParentInterceptIfLinkReleased
++import com.swmansion.enriched.markdown.utils.text.view.refreshSelectionControllers
+ import com.swmansion.enriched.markdown.utils.text.view.setupAsMarkdownTextView
+ 
+ class EnrichedMarkdownInternalText
+@@ -90,6 +91,11 @@ class EnrichedMarkdownInternalText
+       spoilerOverlayDrawer?.draw(canvas)
+     }
+ 
++    override fun onAttachedToWindow() {
++      super.onAttachedToWindow()
++      refreshSelectionControllers()
++    }
++
+     override fun onDetachedFromWindow() {
+       spoilerOverlayDrawer?.stop()
+       spoilerOverlayDrawer = null
 diff --git a/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/renderer/ListRenderer.kt b/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/renderer/ListRenderer.kt
 index 2bac5b1..a0c0431 100644
 --- a/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/renderer/ListRenderer.kt
@@ -193,6 +217,23 @@ index 296673b..abaf1ac 100644
  
    var pos = start
    for ((exStart, exEnd) in excludedRanges) {
+diff --git a/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/TextViewSetup.kt b/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/TextViewSetup.kt
+index 4b2ad01..602c739 100644
+--- a/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/TextViewSetup.kt
++++ b/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/TextViewSetup.kt
+@@ -117,3 +117,12 @@ fun AppCompatTextView.applySelectableState(selectable: Boolean) {
+   movementMethod = LinkLongPressMovementMethod.createInstance()
+   if (!selectable && !isClickable) isClickable = true
+ }
++
++// Editor disables selection if the first layout is built before the view is in a window, and
++// doesn't re-check on attach. setMovementMethod does re-check, but only when given a different
++// object, so this must be a new instance rather than the current one.
++fun AppCompatTextView.refreshSelectionControllers() {
++  if (isTextSelectable && layout != null) {
++    movementMethod = LinkLongPressMovementMethod.createInstance()
++  }
++}
 diff --git a/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/views/ContextMenuPopup.kt b/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/views/ContextMenuPopup.kt
 index 37082b4..b07e36e 100644
 --- a/node_modules/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/views/ContextMenuPopup.kt

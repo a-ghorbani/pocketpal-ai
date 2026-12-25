@@ -303,13 +303,14 @@ export const ThinkingBubble: React.FC<ThinkingBubbleProps> = ({
 
   // PARTIAL / EXPANDED — original card rendering.
   return (
-    <TouchableOpacity
-      style={styles.shadowContainer}
-      activeOpacity={0.9}
-      onPress={handlePress}>
+    <View style={styles.shadowContainer}>
       <View style={containerStyle}>
-        {/* Header */}
-        <View style={styles.headerContainer}>
+        <TouchableOpacity
+          style={styles.headerContainer}
+          accessibilityRole="button"
+          accessibilityLabel={l10n.components.thinkingBubble.reasoning}
+          activeOpacity={0.9}
+          onPress={handlePress}>
           <Text variant="titleSmall" style={styles.headerText}>
             {l10n.components.thinkingBubble.reasoning}
           </Text>
@@ -330,7 +331,7 @@ export const ThinkingBubble: React.FC<ThinkingBubbleProps> = ({
               stroke={theme.colors.thinkingBubbleText}
             />
           </Animated.View>
-        </View>
+        </TouchableOpacity>
 
         {/* Content */}
         {isContentVisible && (
@@ -383,6 +384,6 @@ export const ThinkingBubble: React.FC<ThinkingBubbleProps> = ({
           </>
         )}
       </View>
-    </TouchableOpacity>
+    </View>
   );
 };
