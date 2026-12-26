@@ -113,6 +113,53 @@ describe('SearchProviderStore', () => {
     });
   });
 
+  describe('Linkup', () => {
+    const service = 'search_provider_service_linkup';
+
+    it('is opt-in and needs a key and consent', async () => {
+      const store = await newStore();
+      expect(store.activeProviderId).toBe('brave');
+      store.setActiveProvider('linkup');
+      store.setConsent(true);
+      expect(store.activeProviderId).toBe('linkup');
+      expect(store.canSearch).toBe(false);
+      await store.setKey('linkup', 'lk-key');
+      expect(store.canSearch).toBe(true);
+    });
+
+    it('keeps its key across restarts and provider switches until cleared', async () => {
+      const keychain = new Map<string, string>();
+      setMock.mockImplementation(async (_user, password, opts) => {
+        keychain.set(opts.service, password);
+        return true;
+      });
+      getMock.mockImplementation(async opts => {
+        const password = keychain.get(opts.service);
+        return password ? {username: 'linkup', password} : false;
+      });
+      resetMock.mockImplementation(async opts => keychain.delete(opts.service));
+
+      const first = await newStore();
+      await first.setKey('linkup', 'lk-key');
+      expect([...keychain.keys()]).toEqual([service]);
+
+      const restarted = await newStore();
+      restarted.activeProviderId = 'linkup';
+      restarted.normalizeHydratedPrefs();
+      expect(restarted.activeProviderId).toBe('linkup');
+      expect(restarted.getKey('linkup')).toBe('lk-key');
+
+      restarted.setActiveProvider('brave');
+      expect(restarted.isProviderConfigured).toBe(false);
+      restarted.setActiveProvider('linkup');
+      expect(restarted.isProviderConfigured).toBe(true);
+
+      await restarted.clearKey('linkup');
+      expect(restarted.isProviderConfigured).toBe(false);
+      expect((await newStore()).hasKey('linkup')).toBe(false);
+    });
+  });
+
   describe('preferences', () => {
     it('sets the active provider only for selectable providers', async () => {
       const store = await newStore();

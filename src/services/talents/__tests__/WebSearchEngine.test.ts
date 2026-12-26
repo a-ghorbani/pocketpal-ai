@@ -7,6 +7,10 @@ import * as budget from '../../search/searchBudget';
 import {resetSearchCache} from '../../search/searchBudget';
 import {BraveProvider} from '../../search/providers/brave';
 import {TavilyProvider} from '../../search/providers/tavily';
+import {
+  LinkupProvider,
+  LINKUP_NO_CREDIT_MESSAGE,
+} from '../../search/providers/linkup';
 import * as readUrlAllowlist from '../readUrlAllowlist';
 
 const hit = (overrides: Partial<SearchHit> = {}): SearchHit => ({
@@ -351,6 +355,95 @@ describe('WebSearchEngine', () => {
       if (result.type === 'error') {
         expect(result.summary).toMatch(/no results for "mars"/);
       }
+    });
+  });
+
+  describe('with the Linkup provider', () => {
+    const engine = () =>
+      new WebSearchEngine(
+        makeAccess({
+          getActiveProvider: () => new LinkupProvider(() => 'lk-secret'),
+        }),
+      );
+    const url = 'https://example.com/Mars_(planet)?b=2&a=%20#top';
+    const results = JSON.stringify({
+      results: [{type: 'text', name: 'Mars', url, content: 'rover'}],
+    });
+
+    it('shows the exact result URL to the model and allows reading it', async () => {
+      readUrlAllowlist.resetReadUrlAllowlist();
+      global.fetch = abortableFetch({body: results});
+      const result = await engine().execute({query: 'mars'});
+      expect(result).toMatchObject({
+        type: 'search',
+        results: [{title: 'Mars', url, snippet: 'rover'}],
+      });
+      expect(result.summary).toContain(`<${url}>`);
+      expect(readUrlAllowlist.isReadUrlAllowed(url)).toBe(true);
+    });
+
+    it('shows the model a fixed message, never the error body or key', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 429,
+        text: () =>
+          Promise.resolve(
+            '{"error":{"code":"INSUFFICIENT_FUNDS_CREDITS","message":"lk-secret org-42"}}',
+          ),
+      });
+      expect(await engine().execute({query: 'mars'})).toEqual({
+        type: 'error',
+        summary: `web_search: ${LINKUP_NO_CREDIT_MESSAGE}`,
+        errorMessage: LINKUP_NO_CREDIT_MESSAGE,
+      });
+    });
+
+    it('shows the model a fixed message for an unexpected failure', async () => {
+      global.fetch = jest
+        .fn()
+        .mockRejectedValue(new Error('refused: Bearer lk-secret'));
+      expect(await engine().execute({query: 'mars'})).toEqual({
+        type: 'error',
+        summary: 'web_search: request failed',
+        errorMessage: 'request failed',
+      });
+    });
+
+    it.each([
+      'SEARCH_QUERY_NO_RESULT',
+      'TOO_MANY_REQUESTS',
+      'INSUFFICIENT_FUNDS_CREDITS',
+    ])('reports a 503 %s as a plain failure', async code => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+        text: () => Promise.resolve(JSON.stringify({error: {code}})),
+      });
+      expect(await engine().execute({query: 'mars'})).toEqual({
+        type: 'error',
+        summary: 'web_search: request failed (503)',
+        errorMessage: 'request failed (503)',
+      });
+    });
+
+    it('caches and allowlists nothing from a reply that lands after Stop', async () => {
+      readUrlAllowlist.resetReadUrlAllowlist();
+      const run = new AbortController();
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: async () => {
+          run.abort();
+          return results;
+        },
+      });
+      const result = await engine().execute(
+        {query: 'mars'},
+        {signal: run.signal},
+      );
+      expect(result).toMatchObject({type: 'error', errorMessage: 'cancelled'});
+      expect(budget.getCachedHits('linkup', 'mars', 3)).toBeUndefined();
+      expect(readUrlAllowlist.isReadUrlAllowed(url)).toBe(false);
     });
   });
 

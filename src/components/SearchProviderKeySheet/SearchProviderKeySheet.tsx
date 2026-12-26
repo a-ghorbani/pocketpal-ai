@@ -39,6 +39,8 @@ export const SearchProviderKeySheet: React.FC<SearchProviderKeySheetProps> =
     const [secureTextEntry, setSecureTextEntry] = useState(true);
 
     useEffect(() => {
+      // Runs on close too, so a revealed key is masked before the next open.
+      setSecureTextEntry(true);
       if (isVisible) {
         setKey(searchProviderStore.getKey(providerId));
       }

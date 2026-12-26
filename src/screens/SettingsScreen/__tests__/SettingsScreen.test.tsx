@@ -1755,6 +1755,21 @@ describe('SettingsScreen', () => {
       );
     });
 
+    it('offers Linkup and asks for its key', () => {
+      const {getByTestId, getByText} = render(<SettingsScreen />, {
+        withSafeArea: true,
+        withNavigation: true,
+      });
+
+      fireEvent.press(getByTestId('search-provider-selector-button'));
+      fireEvent.press(getByTestId('search-provider-option-linkup'));
+
+      expect(getByTestId('search-provider-selector-button')).toHaveTextContent(
+        /Linkup$/,
+      );
+      expect(getByText('No key set for Linkup.')).toBeTruthy();
+    });
+
     it('dismissing closes the menu without changing the provider', () => {
       const {getByTestId, UNSAFE_getAllByType} = render(<SettingsScreen />, {
         withSafeArea: true,
