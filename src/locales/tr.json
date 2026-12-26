@@ -263,7 +263,7 @@
       "notOnWifi": "Wi-Fi'ye bağlı değil, bu yüzden ağ URL'si gösterilmiyor.",
       "apiKey": "API anahtarı",
       "apiKeySet": "İsteklerin bu anahtarı göndermesi gerekir",
-      "apiKeyNotSet": "Anahtar yok: tarayıcı sayfaları dışında, sunucuya ulaşabilen her uygulama onu kullanabilir.",
+      "apiKeyNotSet": "Anahtar yok: sunucuya ulaşabilen her uygulama onu kullanabilir.",
       "setApiKey": "Anahtarı ayarla",
       "clearApiKey": "Anahtarı temizle",
       "apiKeyPlaceholder": "Bir API anahtarı girin",
@@ -278,7 +278,10 @@
         "listenFailed": "Sunucu başlatılamadı. Kapatıp yeniden açın veya başka bir port seçin.",
         "stoppedListening": "Sunucu beklenmedik biçimde durdu. Kapatıp yeniden açın.",
         "keyUnavailable": "API anahtarı okunamadı. Telefonunuzun kilidini açın, ardından sunucuyu kapatıp yeniden açın."
-      }
+      },
+      "webApps": "Web uygulamalarına izin ver",
+      "webAppsDescription": "Tarayıcınızdaki web sitelerinin bu sunucuyu kullanmasına izin verir.",
+      "webAppsWarning": "Açtığınız her web sitesi modelinizi kullanabilir. Bunu sınırlamak için bir API anahtarı belirleyin."
     }
   },
   "memory": {
@@ -1126,6 +1129,29 @@
       "importPals": "Pal'leri içe aktar",
       "importSuccess": "{{count}} Pal başarıyla içe aktarıldı.",
       "importError": "Pal'ler içe aktarılamadı. Lütfen dosya biçimini denetleyin."
+    },
+    "messageMenuButton": {
+      "accessibilityLabel": "Diğer işlemler",
+      "openMenuAction": "Mesajlar menüsünü aç"
+    },
+    "markdownView": {
+      "selectionMenu": {
+        "copy": "Kopyala",
+        "copyAsMarkdown": "Markdown olarak kopyala",
+        "copyImageUrl": "Görsel bağlantısını kopyala",
+        "copyImageUrls": "{{count}} görselin bağlantısını kopyala"
+      },
+      "accessibility": {
+        "bulletPoint": "Madde işareti",
+        "nestedBulletPoint": "İç içe madde işareti",
+        "orderedItem": "Liste öğesi {{n}}",
+        "nestedOrderedItem": "İç içe liste öğesi {{n}}",
+        "quote": "Blok alıntı",
+        "nestedQuote": "İç içe blok alıntı",
+        "rotorHeadings": "Başlıklar",
+        "rotorLinks": "Bağlantılar",
+        "rotorImages": "Görseller"
+      }
     }
   },
   "palsScreen": {
@@ -1618,7 +1644,13 @@
     "engineRetryCta": "Tekrar dene",
     "voicesEmptyState": "Ses bulunamadı.",
     "kokoroDeviceNote": "Bazı sesler her cihazda çalışmayabilir.",
-    "insufficientStorage": "Yeterli yer yok — bu motoru kurmak için {{requiredMb}} MB boşaltın ({{freeMb}} MB kullanılabilir)."
+    "insufficientStorage": "Yeterli yer yok — bu motoru kurmak için {{requiredMb}} MB boşaltın ({{freeMb}} MB kullanılabilir).",
+    "speakingNotificationTitle": "PocketPal konuşuyor",
+    "speakingNotificationStop": "Dur",
+    "speakingNotificationChannel": "Konuşma",
+    "systemNeedsInternet": "İnternet gerekiyor",
+    "systemOnDeviceSection": "Bu telefonda",
+    "systemLanguagesLabel": "Diller"
   },
   "voiceInput": {
     "micLabel": "Dikte et",

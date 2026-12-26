@@ -1271,7 +1271,8 @@
         "needsMemory": "این پَل برای کوچک‌ترین مدلش به دستگاهی با حداقل {{size}} حافظه نیاز دارد.",
         "noModelFits": "این دستگاه حافظه کافی برای این پَل ندارد."
       },
-      "storeOnly": "فقط در نسخه Google Play / App Store در دسترس است"
+      "storeOnly": "فقط در نسخه Google Play / App Store در دسترس است",
+      "pendingNote": "پرداخت شما در انتظار تأیید است."
     }
   },
   "validation": {
