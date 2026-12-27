@@ -3084,7 +3084,7 @@ class ModelStore {
       runInAction(() => {
         this.models.push(newModel);
       });
-      modelToReturn = newModel;
+      modelToReturn = this.models[this.models.length - 1];
     }
 
     // For multimodal models, always ensure projection models are in the store

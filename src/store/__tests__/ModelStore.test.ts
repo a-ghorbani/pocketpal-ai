@@ -3382,6 +3382,81 @@ describe('ModelStore', () => {
       });
     });
 
+    // Every projector in turn, so at least one is not the automatic pick.
+    describe.each(
+      hfGemma3VisionRepos['unsloth/gemma-3-4b-it-GGUF'].model.siblings
+        .map(s => s.rfilename)
+        .filter(name => name.startsWith('mmproj')),
+    )('search download of a new model with %s chosen', chosen => {
+      const repo: Repo = 'unsloth/gemma-3-4b-it-GGUF';
+      const filename = 'gemma-3-4b-it-Q4_0.gguf';
+
+      it('stores and downloads the chosen projector', async () => {
+        const hfModel = searchModel(repo);
+
+        await modelStore.downloadHFModel(hfModel, fileOf(hfModel, filename), {
+          enableVision: true,
+          projectionModelId: `${repo}/${chosen}`,
+        });
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        const record = modelStore.models.find(
+          m => m.id === `${repo}/${filename}`,
+        );
+        expect(record?.defaultProjectionModel).toBe(`${repo}/${chosen}`);
+        expect(downloadedIds()).toEqual([
+          `${repo}/${filename}`,
+          `${repo}/${chosen}`,
+        ]);
+      });
+
+      it('over a bookmarked model also downloads the chosen projector', async () => {
+        const hfModel = searchModel(repo);
+        const modelFile = fileOf(hfModel, filename);
+        await modelStore.addHFModel(hfModel, modelFile);
+
+        await modelStore.downloadHFModel(hfModel, modelFile, {
+          enableVision: true,
+          projectionModelId: `${repo}/${chosen}`,
+        });
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(downloadedIds()).toEqual([
+          `${repo}/${filename}`,
+          `${repo}/${chosen}`,
+        ]);
+      });
+
+      it('with Vision off downloads only the model', async () => {
+        const hfModel = searchModel(repo);
+
+        await modelStore.downloadHFModel(hfModel, fileOf(hfModel, filename), {
+          enableVision: false,
+          projectionModelId: `${repo}/${chosen}`,
+        });
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(downloadedIds()).toEqual([`${repo}/${filename}`]);
+      });
+    });
+
+    it('a projector that is not in the repo falls back to the automatic pick', async () => {
+      const repo: Repo = 'unsloth/gemma-3-4b-it-GGUF';
+      const hfModel = searchModel(repo);
+      const modelFile = fileOf(hfModel, 'gemma-3-4b-it-Q4_0.gguf');
+      const fresh = hfAsModel(hfModel, modelFile);
+      const warn = jest.spyOn(console, 'warn').mockImplementation();
+
+      await modelStore.downloadHFModel(hfModel, modelFile, {
+        enableVision: true,
+        projectionModelId: `${repo}/mmproj-missing.gguf`,
+      });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      warn.mockRestore();
+
+      expect(downloadedIds()).toEqual([fresh.id, fresh.defaultProjectionModel]);
+    });
+
     describe('addHFModel over an existing record', () => {
       const ios = cases[0];
       const snapshot = (value: unknown) => JSON.parse(JSON.stringify(value));
