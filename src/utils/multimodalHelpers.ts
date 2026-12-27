@@ -2,6 +2,8 @@
  * Helper functions for multimodal support
  */
 
+import {Platform} from 'react-native';
+
 import {extractModelPrecision, getQuantRank} from '.';
 import {HuggingFaceModel, ModelFile} from './types';
 import {MMProjRegex} from './multimodalPatterns';
@@ -42,16 +44,25 @@ export function isProjectionModel(filename: string): boolean {
   return MMProjRegex.test(filename);
 }
 
+// BF16 has no fast path on ARM CPUs: images encode 1.6-4x slower than with F16.
+function dropSlowProjectionModels(projModels: string[]): string[] {
+  const hasF16 = projModels.some(p => extractModelPrecision(p) === 'f16');
+  return Platform.OS === 'android' && hasF16
+    ? projModels.filter(p => extractModelPrecision(p) !== 'bf16')
+    : projModels;
+}
+
 /**
  * Gets the recommended projection model for a vision model
  * @param visionModelFilename Vision model filename
- * @param availableProjModels Array of available projection model filenames
+ * @param projModels Array of available projection model filenames
  * @returns The recommended projection model filename or undefined if none found
  */
 export function getRecommendedProjectionModel(
   visionModelFilename: string,
-  availableProjModels: string[],
+  projModels: string[],
 ): string | undefined {
+  const availableProjModels = dropSlowProjectionModels(projModels);
   if (availableProjModels.length === 0) {
     return undefined;
   }

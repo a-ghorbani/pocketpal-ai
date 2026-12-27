@@ -82,7 +82,7 @@ const MTP_MODEL = {
   downloadFile: 'Qwen3.5-0.8B-Q4_0.gguf',
   prompts: [{input: 'Hi', description: 'Basic greeting'}],
   downloadTimeout: 900000,
-  // The repo carries a BF16 mmproj that auto-downloads with the model; the
+  // The repo carries an mmproj that auto-downloads with the model; the
   // engagement gate is about speculation, not vision, so load text-only and
   // keep the projector out of memory on small devices.
   disableVisionBeforeLoad: true,

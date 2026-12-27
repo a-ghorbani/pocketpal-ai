@@ -3192,7 +3192,7 @@ describe('ModelStore', () => {
         signals: {ramBytes: 16 * 1e9, socModel: 'SM8850'},
         repo: 'unsloth/gemma-3-4b-it-GGUF' as Repo,
         filename: 'gemma-3-4b-it-Q4_0.gguf',
-        projector: 'unsloth/gemma-3-4b-it-GGUF/mmproj-BF16.gguf',
+        projector: 'unsloth/gemma-3-4b-it-GGUF/mmproj-F16.gguf',
       },
     ];
 
@@ -3639,6 +3639,43 @@ describe('ModelStore', () => {
         await new Promise(resolve => setTimeout(resolve, 50));
 
         expect(downloadedIds()).toEqual([projector]);
+      });
+
+      it('keeps a downloaded BF16 projector on Android and queues nothing', async () => {
+        Platform.OS = 'android';
+        const {repo: androidRepo, filename: llm} = cases[1];
+        const bf16 = `${androidRepo}/mmproj-BF16.gguf`;
+        const hfModel = searchModel(androidRepo);
+        const modelFile = fileOf(hfModel, llm);
+        runInAction(() => {
+          modelStore.models = [
+            {
+              ...hfAsModel(hfModel, modelFile),
+              isDownloaded: true,
+              ggufMetadata: {architecture: 'gemma3'} as GGUFMetadata,
+              defaultProjectionModel: bf16,
+            },
+            {
+              ...hfAsModel(hfModel, fileOf(hfModel, 'mmproj-BF16.gguf')),
+              isDownloaded: true,
+            },
+          ];
+        });
+        (RNFS.exists as jest.Mock).mockImplementation(
+          async (path: string) =>
+            path.endsWith(`/${llm}`) || path.endsWith('/mmproj-BF16.gguf'),
+        );
+
+        await modelStore.downloadHFModel(hfModel, modelFile, {
+          enableVision: true,
+        });
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(
+          modelStore.models.find(m => m.id === `${androidRepo}/${llm}`)
+            ?.defaultProjectionModel,
+        ).toBe(bf16);
+        expect(downloadedIds()).toEqual([]);
       });
 
       it('queues nothing for a text-only record still waiting for its header', async () => {
