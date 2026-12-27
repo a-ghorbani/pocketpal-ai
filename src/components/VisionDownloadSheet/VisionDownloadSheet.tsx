@@ -1,4 +1,4 @@
-import React, {useState, useContext, useMemo} from 'react';
+import React, {useState, useContext, useEffect, useMemo} from 'react';
 import {View} from 'react-native';
 import {
   Text,
@@ -51,11 +51,15 @@ export const VisionDownloadSheet: React.FC<VisionDownloadSheetProps> = ({
     return mmprojFiles.map(file => hfAsModel(hfModel, file));
   }, [hfModel]);
 
-  const handleVisionToggle = (enabled: boolean) => {
-    setVisionEnabled(enabled);
-    if (!enabled) {
+  useEffect(() => {
+    if (!isVisible) {
       setSelectedProjectionModel(null);
     }
+  }, [isVisible]);
+
+  const handleVisionToggle = (enabled: boolean) => {
+    setVisionEnabled(enabled);
+    setSelectedProjectionModel(null);
   };
 
   const handleProjectionModelSelect = (projectionModelId: string | null) => {
