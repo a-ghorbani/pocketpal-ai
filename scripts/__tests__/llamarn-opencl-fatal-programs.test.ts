@@ -57,22 +57,23 @@ interface FatalBuildScan {
   errors: string[];
 }
 
-const PRIMITIVES: Record<string, Builder> = {
-  build_program_from_source: {
+const SEEDS: Record<string, Builder> = {
+  build_program_from_source_ex: {
+    source: 2,
+    fatality: {kind: 'argument', index: 4, fatalWhenAbsent: true},
+  },
+  build_program_from_source_cached: {
     source: 1,
     fatality: {kind: 'argument', index: 3, fatalWhenAbsent: true},
   },
-  build_program_from_source_cached_ex: {
-    source: 1,
-    fatality: {kind: 'argument', index: 3, fatalWhenAbsent: true},
-  },
-  cl_create_kernel_for: {source: 1, fatality: {kind: 'always', fatal: true}},
 };
-const PRIMITIVE_DEFINITIONS = new Set([
-  ...Object.keys(PRIMITIVES),
+const CL_BUILD_PROGRAM_CALLERS = [
+  'build_program_from_binary',
   'build_program_from_source_ex',
-  'build_program_from_source_cached',
-]);
+  'cl_program_cache_try_load',
+  'ggml_opencl_compiler_accepts',
+];
+const ALWAYS_FATAL: Fatality = {kind: 'always', fatal: true};
 const NOT_FUNCTIONS = new Set(['if', 'for', 'while', 'switch']);
 
 /**
@@ -271,38 +272,66 @@ function forwardsOwnSource(
     : -1;
 }
 
+function combine(fatalities: Fatality[]): Fatality {
+  if (fatalities.some(f => f.kind === 'always' && f.fatal)) {
+    return ALWAYS_FATAL;
+  }
+  const forwarded = fatalities.flatMap(f => (f.kind === 'argument' ? [f] : []));
+  if (forwarded.length === 0) {
+    return {kind: 'always', fatal: false};
+  }
+  const [first] = forwarded;
+  return forwarded.every(
+    f => f.index === first.index && f.fatalWhenAbsent === first.fatalWhenAbsent,
+  )
+    ? first
+    : ALWAYS_FATAL;
+}
+
 /**
- * Adds, until nothing changes, every function that passes one of its own
- * parameters as the source of a build primitive or an already lifted helper.
+ * The build helpers, from the two internal builders: every function that
+ * passes one of its own parameters as the source of a builder, recomputed
+ * until nothing changes. A helper is fatal when any of its forwarding calls
+ * is.
  */
 function liftHelpers(
   bodies: FunctionBody[],
   codes: Record<string, string>,
 ): Record<string, Builder> {
-  const builders: Record<string, Builder> = {...PRIMITIVES};
-  let changed = true;
-  while (changed) {
-    changed = false;
+  let builders: Record<string, Builder> = {...SEEDS};
+  for (let round = 0; round <= bodies.length; round++) {
+    const next: Record<string, Builder> = {...SEEDS};
     for (const fn of bodies) {
-      if (PRIMITIVE_DEFINITIONS.has(fn.name) || builders[fn.name]) {
+      if (fn.name in SEEDS) {
         continue;
       }
       const body = codes[fn.file].slice(fn.start, fn.end);
-      for (const call of callsTo(body, Object.keys(builders))) {
+      const forwarding = callsTo(body, Object.keys(builders)).flatMap(call => {
         const inner = builders[call.name];
         const source = forwardsOwnSource(call, inner, fn.params);
-        if (source >= 0) {
-          builders[fn.name] = {
-            source,
-            fatality: callFatality(inner.fatality, call.args, fn.params),
-          };
-          changed = true;
-          break;
-        }
+        return source < 0
+          ? []
+          : [
+              {
+                source,
+                fatality: callFatality(inner.fatality, call.args, fn.params),
+              },
+            ];
+      });
+      if (forwarding.length > 0) {
+        const earlier = next[fn.name] ? [next[fn.name]] : [];
+        next[fn.name] = {
+          source: (earlier[0] ?? forwarding[0]).source,
+          fatality: combine([...earlier, ...forwarding].map(f => f.fatality)),
+        };
       }
     }
+    if (JSON.stringify(next) === JSON.stringify(builders)) {
+      return builders;
+    }
+    builders = next;
   }
-  return builders;
+  throw new Error('build helper lifting did not settle');
 }
 
 function embeddedProgram(before: string, operand: string): string | undefined {
@@ -334,7 +363,7 @@ function scanFatalBuilds(sources: Record<string, string>): FatalBuildScan {
   const sites: BuildSite[] = [];
   const errors: string[] = [];
   for (const fn of bodies) {
-    if (PRIMITIVE_DEFINITIONS.has(fn.name)) {
+    if (fn.name in SEEDS) {
       continue;
     }
     const code = codes[fn.file];
@@ -348,10 +377,14 @@ function scanFatalBuilds(sources: Record<string, string>): FatalBuildScan {
         errors.push(`${at}: too few arguments`);
         continue;
       }
-      if (
-        builders[fn.name] &&
-        forwardsOwnSource(call, builder, fn.params) >= 0
-      ) {
+      const forwarded = builders[fn.name]
+        ? forwardsOwnSource(call, builder, fn.params)
+        : -1;
+      if (forwarded >= 0 && forwarded === builders[fn.name].source) {
+        continue;
+      }
+      if (forwarded >= 0) {
+        errors.push(`${at}: builds a second source parameter of ${fn.name}`);
         continue;
       }
       const fatal = isFatal(builder.fatality, call.args);
@@ -377,7 +410,56 @@ function scanFatalBuilds(sources: Record<string, string>): FatalBuildScan {
       });
     }
   }
+  errors.push(...unreadBuilderCalls(codes, bodies, Object.keys(builders)));
   return {builders, sites, errors};
+}
+
+/**
+ * Calls of a builder, or of clBuildProgram, that sit in no function body the
+ * scan reads and are not a definition or declaration head: a macro, an
+ * initializer, a default argument, or a function whose head the scan does not
+ * recognise.
+ */
+function unreadBuilderCalls(
+  codes: Record<string, string>,
+  bodies: FunctionBody[],
+  names: string[],
+): string[] {
+  const pattern = new RegExp(
+    `\\b(${[...names, 'clBuildProgram'].join('|')})\\s*\\(`,
+    'g',
+  );
+  return Object.entries(codes).flatMap(([file, code]) =>
+    [...code.matchAll(pattern)]
+      .filter(m => {
+        const at = m.index ?? 0;
+        if (bodies.some(b => b.file === file && at > b.start && at < b.end)) {
+          return false;
+        }
+        const line = code.slice(code.lastIndexOf('\n', at) + 1, at);
+        const close = closing(code, code.indexOf('(', at));
+        const typed =
+          /(?:[\w>]\s+|[*&]\s*)$/.test(line) &&
+          !/\b(?:return|else|case|throw|new|co_return|co_yield)\s*$/.test(line);
+        const head = /^[ \t]*(?:const[ \t]*)?[;{]/.test(code.slice(close + 1));
+        return /^\s*#/.test(line) || !typed || !head;
+      })
+      .map(
+        m =>
+          `${file}:${code.slice(0, m.index).split('\n').length} ${m[1]}: outside any function the scan reads`,
+      ),
+  );
+}
+
+/** Every function whose body calls clBuildProgram directly. */
+function clBuildProgramCallers(sources: Record<string, string>): string[] {
+  const names = Object.entries(sources).flatMap(([file, src]) => {
+    const code = codeView(src);
+    return functionBodies(file, code)
+      .filter(b => /\bclBuildProgram\s*\(/.test(code.slice(b.start, b.end)))
+      .map(b => b.name);
+  });
+  return [...new Set(names)].sort();
 }
 
 /**
@@ -540,8 +622,38 @@ describe('installed llama.rn ggml-opencl', () => {
     });
   });
 
+  it('lifts the public builders from the internal ones', () => {
+    const {builders} = scanFatalBuilds(sources);
+    expect(builders.build_program_from_source?.fatality).toEqual({
+      kind: 'argument',
+      index: 3,
+      fatalWhenAbsent: true,
+    });
+    expect(builders.build_program_from_source_cached_ex?.fatality).toEqual({
+      kind: 'argument',
+      index: 3,
+      fatalWhenAbsent: true,
+    });
+    expect(builders.cl_create_kernel_for?.fatality).toEqual(ALWAYS_FATAL);
+  });
+
+  it('calls clBuildProgram only from the known builders and probes', () => {
+    expect(clBuildProgramCallers(sources)).toEqual(CL_BUILD_PROGRAM_CALLERS);
+  });
+
   it('builds no program fatally that is not on the allowlist', () => {
     expect(fatalProgramProblems(sources, FATAL_PROGRAM_ALLOWLIST)).toEqual([]);
+  });
+
+  it('lists only programs that are built fatally', () => {
+    const fatal = new Set(
+      scanFatalBuilds(sources)
+        .sites.filter(s => s.fatal)
+        .map(s => s.program),
+    );
+    expect(
+      Object.keys(FATAL_PROGRAM_ALLOWLIST).filter(p => !fatal.has(p)),
+    ).toEqual([]);
   });
 
   it('creates and releases the conv_3d kernels only for programs that built', () => {
@@ -575,6 +687,55 @@ const FORWARDING_HELPER = `static cl_program helper(ggml_backend_opencl_context 
 }
 `;
 const OLD = {'old.cl': 'proven'};
+const BUILDERS = `static cl_program build_program_from_source_ex(cl_context ctx, cl_device_id dev, const char* program_buffer, const std::string &compile_opts, bool fatal, const char *tag, cl_command_queue retry_queue) {
+    cl_program p = clCreateProgramWithSource(ctx, 1, &program_buffer, NULL, &err);
+    err = clBuildProgram(p, 0, NULL, compile_opts.c_str(), NULL, NULL);
+    if (err != CL_SUCCESS && fatal) {
+        exit(1);
+    }
+    return err == CL_SUCCESS ? p : nullptr;
+}
+static cl_program build_program_from_source_cached(ggml_backend_opencl_context * backend_ctx, const char * program_buffer, const std::string & compile_opts, bool fatal, const char * tag, cl_command_queue retry_queue, bool * cache_hit) {
+    return build_program_from_source_ex(backend_ctx->context, backend_ctx->device, program_buffer, compile_opts, fatal, tag, retry_queue);
+}
+cl_program build_program_from_source(ggml_backend_opencl_context * backend_ctx, const char* program_buffer, const std::string &compile_opts, bool fatal, const char *tag, cl_command_queue retry_queue) {
+    return build_program_from_source_cached(backend_ctx, program_buffer, compile_opts, fatal, tag, retry_queue, nullptr);
+}
+cl_kernel cl_create_kernel_for(ggml_backend_opencl_context * backend_ctx, const std::string & kernel_src,
+                               const std::string & compile_opts, cl_program & shared, int idx,
+                               const char * name, cl_int * err) {
+    if (!shared) {
+        shared = build_program_from_source(backend_ctx, kernel_src.c_str(), compile_opts);
+    }
+    return clCreateKernel(shared, name, err);
+}
+cl_program build_program_from_source_cached_ex(ggml_backend_opencl_context * backend_ctx, const char* program_buffer, const std::string &compile_opts, bool fatal, const char *tag, cl_command_queue retry_queue) {
+    bool hit = false;
+    return build_program_from_source_cached(backend_ctx, program_buffer, compile_opts, fatal, tag, retry_queue, &hit);
+}
+`;
+const BUILDER_DECLARATIONS = `cl_program build_program_from_source(
+        ggml_backend_opencl_context * backend_ctx, const char * program_buffer,
+        const std::string & compile_opts, bool fatal = true,
+        const char * tag = nullptr, cl_command_queue retry_queue = nullptr);
+cl_kernel cl_create_kernel_for(
+        ggml_backend_opencl_context * backend_ctx, const std::string & kernel_src,
+        const std::string & compile_opts, cl_program & shared, int idx,
+        const char * name, cl_int * err);
+`;
+const problemsWith = (
+  cpp: string,
+  allowlist: Record<string, string>,
+  common = BUILDERS,
+) =>
+  fatalProgramProblems(
+    {
+      'cl-common.cpp': common,
+      'cl-common.h': BUILDER_DECLARATIONS,
+      'ops/x.cpp': cpp,
+    },
+    allowlist,
+  );
 
 describe('fatalProgramProblems', () => {
   it.each([
@@ -691,14 +852,144 @@ describe('fatalProgramProblems', () => {
         ),
       ['ops/x.cpp:8 builds foo.cl fatally and it is not on the allowlist'],
     ],
+    [
+      'a helper that tries non-fatally, then falls back to a fatal build',
+      `static cl_program try_build(ggml_backend_opencl_context * backend_ctx, const char * src, const std::string & opts) {
+    cl_program p = build_program_from_source(backend_ctx, src, opts, false);
+    return p != nullptr ? p : build_program_from_source(backend_ctx, src, opts + " -O0");
+}
+` +
+        loader(
+          INC('kernel_src', 'foo.cl'),
+          '    p = try_build(backend_ctx, kernel_src.c_str(), opts);',
+        ),
+      ['ops/x.cpp:9 builds foo.cl fatally and it is not on the allowlist'],
+    ],
+    [
+      'a helper that builds a second source parameter',
+      `static void build_pair(ggml_backend_opencl_context * backend_ctx, const char * a, const char * b) {
+    pa = build_program_from_source(backend_ctx, a, opts, false);
+    pb = build_program_from_source(backend_ctx, b, opts);
+}
+` +
+        loader(
+          INC('src_a', 'old.cl'),
+          INC('src_b', 'foo.cl'),
+          '    build_pair(backend_ctx, src_a.c_str(), src_b.c_str());',
+        ),
+      [
+        'ops/x.cpp:3 build_program_from_source: builds a second source parameter of build_pair',
+      ],
+    ],
+    [
+      'a build inside a function whose head the scan does not read',
+      `static cl_program strict_build(ggml_backend_opencl_context * backend_ctx, const char * src) noexcept {
+    return build_program_from_source(backend_ctx, src, opts);
+}
+` +
+        loader(
+          INC('kernel_src', 'foo.cl'),
+          '    p = strict_build(backend_ctx, kernel_src.c_str());',
+        ),
+      [
+        'ops/x.cpp:2 build_program_from_source: outside any function the scan reads',
+      ],
+    ],
+    [
+      'a build in a macro',
+      '#define BUILD(src) build_program_from_source(backend_ctx, src, opts)\n' +
+        loader(
+          INC('kernel_src', 'foo.cl'),
+          '    p = BUILD(kernel_src.c_str());',
+        ),
+      [
+        'ops/x.cpp:1 build_program_from_source: outside any function the scan reads',
+      ],
+    ],
   ])('flags %s', (_name, cpp, problems) => {
-    expect(fatalProgramProblems({'ops/x.cpp': cpp}, OLD)).toEqual(problems);
+    expect(problemsWith(cpp, OLD)).toEqual(problems);
+  });
+
+  it('flags a new public wrapper of the internal builder', () => {
+    const wrapper = `cl_program build_program_from_source_quiet(ggml_backend_opencl_context * backend_ctx, const char * program_buffer, const std::string & compile_opts) {
+    return build_program_from_source_cached(backend_ctx, program_buffer, compile_opts, true, nullptr, nullptr, nullptr);
+}
+`;
+    expect(
+      problemsWith(
+        loader(
+          INC('kernel_src', 'foo.cl'),
+          '    p = build_program_from_source_quiet(backend_ctx, kernel_src.c_str(), opts);',
+        ),
+        OLD,
+        BUILDERS + wrapper,
+      ),
+    ).toEqual([
+      'ops/x.cpp:5 builds foo.cl fatally and it is not on the allowlist',
+    ]);
+  });
+
+  it('flags a helper that forwards two different fatal parameters', () => {
+    const twoFlags = `static cl_program two_flags(ggml_backend_opencl_context * backend_ctx, const char * src, bool quiet = false, bool fatal = true) {
+    cl_program p = build_program_from_source(backend_ctx, src, opts, quiet);
+    return p != nullptr ? p : build_program_from_source(backend_ctx, src, opts, fatal);
+}
+`;
+    expect(
+      problemsWith(
+        twoFlags +
+          loader(
+            INC('kernel_src', 'foo.cl'),
+            '    p = two_flags(backend_ctx, kernel_src.c_str(), false);',
+          ),
+        OLD,
+      ),
+    ).toEqual([
+      'ops/x.cpp:9 builds foo.cl fatally and it is not on the allowlist',
+    ]);
+  });
+
+  it('flags a builder whose head the scan does not read', () => {
+    const noexceptBuilders = BUILDERS.replace(
+      'bool * cache_hit) {',
+      'bool * cache_hit) noexcept {',
+    );
+    expect(
+      problemsWith(
+        loader(
+          INC('kernel_src', 'old.cl'),
+          '    p = build_program_from_source(backend_ctx, kernel_src.c_str(), opts);',
+        ),
+        OLD,
+        noexceptBuilders,
+      ),
+    ).toEqual([
+      'cl-common.cpp:9 build_program_from_source_cached: outside any function the scan reads',
+      'cl-common.cpp:10 build_program_from_source_ex: outside any function the scan reads',
+    ]);
+  });
+
+  it('names a new direct caller of clBuildProgram', () => {
+    expect(
+      clBuildProgramCallers({
+        'cl-common.cpp': BUILDERS,
+        'ops/x.cpp': `static cl_program my_build(cl_program p, const char * opts) {
+    clBuildProgram(p, 0, NULL, opts, NULL, NULL);
+    return p;
+}
+`,
+      }),
+    ).not.toEqual(CL_BUILD_PROGRAM_CALLERS);
   });
 
   it('names both programs of the fatal conv_3d loader in llama.rn 0.13.1', () => {
     expect(
       fatalProgramProblems(
-        {'ops/conv_3d.cpp': PRISTINE_CONV_3D_LOADER},
+        {
+          'cl-common.cpp': BUILDERS,
+          'cl-common.h': BUILDER_DECLARATIONS,
+          'ops/conv_3d.cpp': PRISTINE_CONV_3D_LOADER,
+        },
         FATAL_PROGRAM_ALLOWLIST,
       ),
     ).toEqual([
@@ -771,20 +1062,17 @@ describe('fatalProgramProblems', () => {
       OLD,
     ],
   ])('passes %s', (_name, cpp, allowlist) => {
-    expect(fatalProgramProblems({'ops/x.cpp': cpp}, allowlist)).toEqual([]);
+    expect(problemsWith(cpp, allowlist)).toEqual([]);
   });
 
   it('reads a helper inside a namespace', () => {
     expect(
-      fatalProgramProblems(
-        {
-          'ops/x.cpp':
-            `namespace {\n${FORWARDING_HELPER}}\n` +
-            loader(
-              INC('kernel_src', 'foo.cl'),
-              '    p = helper(backend_ctx, kernel_src.c_str(), opts, n);',
-            ),
-        },
+      problemsWith(
+        `namespace {\n${FORWARDING_HELPER}}\n` +
+          loader(
+            INC('kernel_src', 'foo.cl'),
+            '    p = helper(backend_ctx, kernel_src.c_str(), opts, n);',
+          ),
         OLD,
       ),
     ).toEqual([
