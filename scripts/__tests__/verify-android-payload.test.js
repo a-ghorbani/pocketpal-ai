@@ -99,16 +99,19 @@ const REQUIRED_HEXAGON_SYMBOLS = [
 
 const CORE_PATCH_MARKER = 'rnllama_patch_abort_v4';
 const JSI_PATCH_MARKER = 'rnllama_jsi_patch_ownership_v4';
+const SGEMM_SYMBOL = 'llamafile_sgemm';
 
 const isJniWrapper = lib => lib.startsWith('librnllama_jni');
+const isArm64Variant = lib => lib.startsWith('librnllama_v8');
 
-/** A library as the patched from-source build emits it: its marker defined. */
-function patchedElf(lib) {
+/** A library as the patched from-source build emits it: its symbols defined. */
+function patchedElf(lib, {withSgemm = isArm64Variant(lib)} = {}) {
   return buildElf([
     {
       name: isJniWrapper(lib) ? JSI_PATCH_MARKER : CORE_PATCH_MARKER,
       defined: true,
     },
+    ...(withSgemm ? [{name: SGEMM_SYMBOL, defined: true}] : []),
     {name: 'lm_ggml_backend_reg_count', defined: true},
     {name: 'malloc', defined: false},
   ]);
@@ -128,6 +131,7 @@ function hexagonDynsym({withRequired = true} = {}) {
     }
   }
   symbols.push({name: CORE_PATCH_MARKER, defined: true});
+  symbols.push({name: SGEMM_SYMBOL, defined: true});
   for (const name of REQUIRED_HEXAGON_SYMBOLS) {
     symbols.push({name: `lm_${name}`, defined: true});
   }
@@ -488,6 +492,37 @@ describe('the llama.rn patch markers', () => {
     const {status, output} = gateApk(entries);
     expect(status).toBe(1);
     expect(output).toContain(`MISSING  ${CORE_PATCH_MARKER}`);
+  });
+});
+
+describe('the llamafile sgemm symbol', () => {
+  it('is demanded of the arm64 CPU-feature libraries and nothing else', () => {
+    const demanding = manifest.abis.flatMap(abi =>
+      abi.requiredSymbols
+        .filter(rule => rule.mustExport.includes(SGEMM_SYMBOL))
+        .map(rule => rule.lib),
+    );
+    expect(demanding).toEqual([
+      'librnllama_v8.so',
+      'librnllama_v8_2.so',
+      'librnllama_v8_2_dotprod.so',
+      'librnllama_v8_2_dotprod_i8mm.so',
+      'librnllama_v8_2_dotprod_i8mm_hexagon_opencl.so',
+    ]);
+  });
+
+  // What a library built or cached from the patch before sgemm looks like.
+  it('fails a library that carries the core marker but not the symbol', () => {
+    const lib = 'librnllama_v8_2_dotprod_i8mm.so';
+    const entries = conformingEntries();
+    entries[`lib/arm64-v8a/${lib}`] = patchedElf(lib, {withSgemm: false});
+    const {status, output} = gateApk(entries);
+    expect(status).toBe(1);
+    expect(output).toContain(
+      `lib/arm64-v8a/${lib} in app-prod-release.apk does not export ${SGEMM_SYMBOL}`,
+    );
+    expect(output).not.toContain(`MISSING  ${CORE_PATCH_MARKER}`);
+    expect(output).toContain('patches/');
   });
 });
 
