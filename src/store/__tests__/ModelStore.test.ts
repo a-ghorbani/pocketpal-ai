@@ -3392,6 +3392,9 @@ describe('ModelStore', () => {
       const filename = 'gemma-3-4b-it-Q4_0.gguf';
 
       it('stores and downloads the chosen projector', async () => {
+        runInAction(() => {
+          modelStore.models = [presetModelFixture];
+        });
         const hfModel = searchModel(repo);
 
         await modelStore.downloadHFModel(hfModel, fileOf(hfModel, filename), {
