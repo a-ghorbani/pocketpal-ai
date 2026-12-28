@@ -340,7 +340,7 @@ export async function hasEnoughSpace(model: Model): Promise<boolean> {
   try {
     const requiredSpaceBytes = getRequiredSpace(model);
 
-    if (isNaN(requiredSpaceBytes) || requiredSpaceBytes <= 0) {
+    if (isNaN(requiredSpaceBytes) || model.size <= 0) {
       console.error('Invalid model size:', model.size);
       return false;
     }

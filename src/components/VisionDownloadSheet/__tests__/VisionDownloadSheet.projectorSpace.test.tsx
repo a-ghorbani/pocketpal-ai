@@ -79,6 +79,7 @@ const sized: HuggingFaceModel = {
   siblings: createSiblingsFromFileDetails(searchResult.id, tree),
 };
 const TEXT = 'gemma-4-E2B-it-Q4_0.gguf';
+const OTHER_TEXT = 'gemma-4-E2B-it-Q8_0.gguf';
 const DRAFT = 'mtp-gemma-4-E2B-it-Q8_0.gguf';
 const id = `${sized.id}/${TEXT}`;
 const sizeOf = (name: string) => tree.find(f => f.path === name)!.size;
@@ -140,8 +141,12 @@ const renderModelCard = () => {
   };
 };
 
-const downloadFromSheet = async (projectorName: string, vision = true) => {
-  const view = renderFileCard(sized);
+const downloadFromSheet = async (
+  projectorName: string,
+  vision = true,
+  hfModel = sized,
+) => {
+  const view = renderFileCard(hfModel);
   fireEvent.press(view.getByText(/vision/i));
   if (vision) {
     const option = view
@@ -306,6 +311,16 @@ describe('projector size source', () => {
     }).toEqual({size: formatBytes(T + p.size), fits: false});
   });
 
+  it.each(each)(
+    '%s downloaded on its own needs its own size',
+    async (_n, p) => {
+      free = p.size;
+      const fits = await hasEnoughSpace(p);
+      free = p.size - 1;
+      expect([fits, await hasEnoughSpace(p)]).toEqual([true, false]);
+    },
+  );
+
   it('an unsized record on disk is not counted as space', async () => {
     await store(projectors[0].id);
     runInAction(() => {
@@ -319,22 +334,44 @@ describe('projector size source', () => {
 });
 
 describe('model without a size', () => {
-  it('shows no size and is not offered for download', async () => {
+  it.each([true, false])(
+    'shows no size and is not offered for download, Vision %s',
+    async vision => {
+      await store(projectors[0].id, vision);
+      runInAction(() => {
+        record().size = 0;
+      });
+      expect(getModelSizeString(record(), false)).toBe(
+        l10n.en.models.modelDescription.notAvailable,
+      );
+      const view = renderModelCard();
+      await settle();
+      expect(view.canDownload()).toBe(false);
+    },
+  );
+
+  it.each([undefined, NaN, 0])('does not fit with size %s', async size => {
     await store(projectors[0].id);
     runInAction(() => {
-      record().size = 0;
-    });
-    expect(getModelSizeString(record(), false)).toBe(
-      l10n.en.models.modelDescription.notAvailable,
-    );
-    runInAction(() => {
-      record().visionEnabled = false;
+      record().size = size as number;
     });
     expect(await hasEnoughSpace(record())).toBe(false);
-    const view = renderModelCard();
-    await settle();
-    expect(view.canDownload()).toBe(false);
   });
+
+  it.each(['android', 'ios'] as const)(
+    'starts nothing from the sheet before the sizes load, %s',
+    async os => {
+      Platform.OS = os;
+      await modelStore.addHFModel(sized, file(sized, OTHER_TEXT));
+      free = T - 1;
+      await downloadFromSheet(projectors[0].name, true, searchResult);
+      expect(record().size).toBe(0);
+      expect({started, error: modelStore.downloadError?.code}).toEqual({
+        started: [],
+        error: 'storage',
+      });
+    },
+  );
 });
 
 describe('model card storage check', () => {
