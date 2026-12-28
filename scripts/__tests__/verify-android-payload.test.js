@@ -522,7 +522,7 @@ describe('the llamafile sgemm symbol', () => {
       `lib/arm64-v8a/${lib} in app-prod-release.apk does not export ${SGEMM_SYMBOL}`,
     );
     expect(output).not.toContain(`MISSING  ${CORE_PATCH_MARKER}`);
-    expect(output).toContain('patches/');
+    expect(output).toContain('older version of the patch');
   });
 });
 

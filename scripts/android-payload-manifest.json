@@ -64,7 +64,7 @@
             "rnllama_patch_abort_v4",
             "llamafile_sgemm"
           ],
-          "why": "The llama.rn patch in patches/ is not in this library: patch-package must apply it at install and llama.rn must be built from source (ORG_GRADLE_PROJECT_rnllamaBuildFromSource=true)."
+          "why": "The llama.rn patch in patches/ is not in this library: patch-package must apply it at install and llama.rn must be built from source (ORG_GRADLE_PROJECT_rnllamaBuildFromSource=true). If only llamafile_sgemm is missing, the library was built from an older version of the patch: delete android/.cxx and android/build in node_modules/llama.rn and rebuild."
         },
         {
           "lib": "librnllama_jni_v8.so",
@@ -81,7 +81,7 @@
             "rnllama_patch_abort_v4",
             "llamafile_sgemm"
           ],
-          "why": "The llama.rn patch in patches/ is not in this library: patch-package must apply it at install and llama.rn must be built from source (ORG_GRADLE_PROJECT_rnllamaBuildFromSource=true)."
+          "why": "The llama.rn patch in patches/ is not in this library: patch-package must apply it at install and llama.rn must be built from source (ORG_GRADLE_PROJECT_rnllamaBuildFromSource=true). If only llamafile_sgemm is missing, the library was built from an older version of the patch: delete android/.cxx and android/build in node_modules/llama.rn and rebuild."
         },
         {
           "lib": "librnllama_jni_v8_2.so",
@@ -98,7 +98,7 @@
             "rnllama_patch_abort_v4",
             "llamafile_sgemm"
           ],
-          "why": "The llama.rn patch in patches/ is not in this library: patch-package must apply it at install and llama.rn must be built from source (ORG_GRADLE_PROJECT_rnllamaBuildFromSource=true)."
+          "why": "The llama.rn patch in patches/ is not in this library: patch-package must apply it at install and llama.rn must be built from source (ORG_GRADLE_PROJECT_rnllamaBuildFromSource=true). If only llamafile_sgemm is missing, the library was built from an older version of the patch: delete android/.cxx and android/build in node_modules/llama.rn and rebuild."
         },
         {
           "lib": "librnllama_jni_v8_2_dotprod.so",
@@ -115,7 +115,7 @@
             "rnllama_patch_abort_v4",
             "llamafile_sgemm"
           ],
-          "why": "The llama.rn patch in patches/ is not in this library: patch-package must apply it at install and llama.rn must be built from source (ORG_GRADLE_PROJECT_rnllamaBuildFromSource=true)."
+          "why": "The llama.rn patch in patches/ is not in this library: patch-package must apply it at install and llama.rn must be built from source (ORG_GRADLE_PROJECT_rnllamaBuildFromSource=true). If only llamafile_sgemm is missing, the library was built from an older version of the patch: delete android/.cxx and android/build in node_modules/llama.rn and rebuild."
         },
         {
           "lib": "librnllama_jni_v8_2_dotprod_i8mm.so",
@@ -132,7 +132,7 @@
             "rnllama_patch_abort_v4",
             "llamafile_sgemm"
           ],
-          "why": "The llama.rn patch in patches/ is not in this library: patch-package must apply it at install and llama.rn must be built from source (ORG_GRADLE_PROJECT_rnllamaBuildFromSource=true)."
+          "why": "The llama.rn patch in patches/ is not in this library: patch-package must apply it at install and llama.rn must be built from source (ORG_GRADLE_PROJECT_rnllamaBuildFromSource=true). If only llamafile_sgemm is missing, the library was built from an older version of the patch: delete android/.cxx and android/build in node_modules/llama.rn and rebuild."
         },
         {
           "lib": "librnllama_jni_v8_2_dotprod_i8mm_hexagon_opencl.so",
