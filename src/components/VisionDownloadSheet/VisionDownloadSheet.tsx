@@ -51,6 +51,16 @@ export const VisionDownloadSheet: React.FC<VisionDownloadSheetProps> = ({
     return mmprojFiles.map(file => hfAsModel(hfModel, file));
   }, [hfModel]);
 
+  const storedProjectionModel = modelStore.models.find(
+    m => m.id === convertedModel.id,
+  )?.defaultProjectionModel;
+  const defaultProjectionModel = repositoryProjectionModels.some(
+    m => m.id === storedProjectionModel,
+  )
+    ? storedProjectionModel
+    : convertedModel.defaultProjectionModel;
+  const model = {...convertedModel, defaultProjectionModel};
+
   useEffect(() => {
     if (!isVisible) {
       setSelectedProjectionModel(null);
@@ -71,7 +81,7 @@ export const VisionDownloadSheet: React.FC<VisionDownloadSheetProps> = ({
     try {
       await modelStore.downloadHFModel(hfModel, modelFile, {
         enableVision: visionEnabled,
-        projectionModelId: selectedProjectionModel || undefined,
+        projectionModelId: selectedProjectionModel ?? defaultProjectionModel,
       });
       onClose();
     } catch (error) {
@@ -109,7 +119,7 @@ export const VisionDownloadSheet: React.FC<VisionDownloadSheetProps> = ({
         <View style={styles.projectionModelsContainer}>
           <View style={styles.disabledProjectionSelector}>
             <ProjectionModelSelector
-              model={convertedModel}
+              model={model}
               context="search"
               availableProjectionModels={repositoryProjectionModels}
               onProjectionModelSelect={handleProjectionModelSelect}
@@ -122,7 +132,7 @@ export const VisionDownloadSheet: React.FC<VisionDownloadSheetProps> = ({
 
     return (
       <ProjectionModelSelector
-        model={convertedModel}
+        model={model}
         context="search"
         availableProjectionModels={repositoryProjectionModels}
         onProjectionModelSelect={handleProjectionModelSelect}
