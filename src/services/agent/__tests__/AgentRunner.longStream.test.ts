@@ -1,3 +1,5 @@
+import {constants} from 'node:buffer';
+
 import {OpenAICompletionEngine} from '../../../api/completionEngines';
 import type {ApiCompletionParams} from '../../../utils/completionTypes';
 import {runAgent} from '../AgentRunner';
@@ -26,7 +28,10 @@ class StreamXHR {
 
 type Delta = {content?: string; reasoning_content?: string};
 
-async function streamRemoteReply(deltas: Delta[]): Promise<AgentEvent[]> {
+async function streamRemoteReply(
+  deltas: Delta[],
+  triggerMarkers = [MARKER],
+): Promise<AgentEvent[]> {
   const run = runAgent({
     engine: new OpenAICompletionEngine({
       url: 'http://localhost:1234',
@@ -39,7 +44,7 @@ async function streamRemoteReply(deltas: Delta[]): Promise<AgentEvent[]> {
     allowedTalentNames: [],
     talentLookup: () => undefined,
     messageId: 'msg',
-    triggerMarkers: [MARKER],
+    triggerMarkers,
   });
   const collected = (async () => {
     const events: AgentEvent[] = [];
@@ -112,5 +117,20 @@ describe('runAgent on a long remote reply', () => {
 
     expect(events.filter(e => e.type === 'token')).toHaveLength(2);
     expect(events.filter(e => e.type === 'marker_seen')).toHaveLength(0);
+  });
+
+  it('finishes when the snapshots add up to more than the longest string', async () => {
+    const content = 'x'.repeat(1_000_000);
+    const snapshots = Math.ceil(constants.MAX_STRING_LENGTH / content.length);
+    const deltas = [
+      {content},
+      ...Array.from({length: snapshots}, () => ({content: 'x'})),
+    ];
+
+    const events = await streamRemoteReply(deltas, []);
+
+    expect(snapshots).toBeGreaterThan(1);
+    expect(events.filter(e => e.type === 'token')).toHaveLength(snapshots + 1);
+    expect(events[events.length - 1].type).toBe('run_finished');
   });
 });
