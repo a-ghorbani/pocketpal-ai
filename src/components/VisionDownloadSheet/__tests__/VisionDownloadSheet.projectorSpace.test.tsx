@@ -5,7 +5,7 @@ import React from 'react';
 import {Alert, Platform} from 'react-native';
 
 import {runInAction} from 'mobx';
-import {Switch} from 'react-native-paper';
+import {IconButton, Switch} from 'react-native-paper';
 import DeviceInfo from 'react-native-device-info';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 import {act, fireEvent, waitFor} from '@testing-library/react-native';
@@ -29,7 +29,8 @@ import {
   createSiblingsFromFileDetails,
   processHFSearchResults,
 } from '../../../utils/hf';
-import type {HuggingFaceModel} from '../../../utils/types';
+import {downloadModel} from '../../../utils/downloadModel';
+import type {HuggingFaceModel, Model} from '../../../utils/types';
 
 // Store actions are read-only unless the store is built with this off.
 jest.mock('mobx', () => {
@@ -797,5 +798,254 @@ describe('memory warning', () => {
     act(() => modelStore.setDefaultProjectionModel(id, large.id));
     await settle();
     expect([before, warning(view)]).toEqual([false, true]);
+  });
+});
+
+describe('a file acted on before its details load', () => {
+  // A copy, as the store fills in the details of the entry it holds.
+  const unsized = (): HuggingFaceModel => ({
+    ...searchResult,
+    siblings: searchResult.siblings.map(s => ({...s})),
+  });
+  const unsizedRecords = () =>
+    modelStore.models.filter(m => m.size <= 0).map(m => m.filename);
+  const failure = () => modelStore.downloadError?.message;
+  const pressSheetDownload = async (view: ReturnType<typeof render>) => {
+    fireEvent.press(view.getByText(/vision/i));
+    await act(async () => {
+      fireEvent.press(view.getByText('Download'));
+      await new Promise(resolve => setTimeout(resolve, 400));
+    });
+  };
+  /** The list an older build leaves behind. */
+  const storeUnsized = async (projector = projectors[0].id) => {
+    await modelStore.addHFModel(unsized(), file(unsized(), TEXT));
+    runInAction(() => {
+      record().defaultProjectionModel = projector;
+      record().completionSettings = {
+        ...record().completionSettings,
+        temperature: 0.123,
+      };
+    });
+  };
+  const presets = async () => {
+    const models: Model[] = await (modelStore as any).resolvePresets();
+    expect(models.length).toBeGreaterThan(0);
+    runInAction(() => {
+      modelStore.models = models;
+    });
+    return models.map(m => m.id);
+  };
+  const bookmarkIcon = (view: ReturnType<typeof render>) =>
+    view
+      .UNSAFE_getAllByType(IconButton)
+      .find(b => b.props.testID === 'bookmark-button')!.props.icon;
+
+  it('stores no model without a size from the Vision sheet', async () => {
+    await pressSheetDownload(renderFileCard(unsized()));
+    expect(unsizedRecords()).toEqual([]);
+  });
+
+  it('stores no model without a size from the bookmark', async () => {
+    const view = renderFileCard(unsized());
+    fireEvent.press(view.getByTestId('bookmark-button'));
+    await settle();
+    expect(unsizedRecords()).toEqual([]);
+  });
+
+  it('downloads from the Vision sheet once the repo is opened with sizes', async () => {
+    const early = renderFileCard(unsized());
+    await pressSheetDownload(early);
+    early.unmount();
+    modelStore.clearDownloadError();
+
+    await pressSheetDownload(renderFileCard(await openInSearch()));
+    expect({
+      size: record().size,
+      text: started.includes(TEXT),
+      error: failure(),
+    }).toEqual({size: T, text: true, error: undefined});
+  });
+
+  it.each(each)(
+    'downloads %s with a sized model when its record has no size',
+    async (name, p) => {
+      await modelStore.addHFModel(unsized(), file(unsized(), OTHER_TEXT));
+      const opened = await openInSearch();
+      await act(async () => {
+        await modelStore.downloadHFModel(opened, file(opened, TEXT), {
+          enableVision: true,
+          projectionModelId: p.id,
+        });
+      });
+      await settle();
+      expect({started, error: failure()}).toEqual({
+        started: [TEXT, name],
+        error: undefined,
+      });
+    },
+  );
+
+  it.each(each)(
+    'a stored model without a size downloads with %s from its model card',
+    async (name, p) => {
+      await storeUnsized(p.id);
+      const view = renderModelCard();
+      await settle();
+      expect(view.canDownload()).toBe(true);
+
+      fireEvent.press(view.getByTestId('download-button'));
+      await settle(400);
+      expect({
+        started,
+        size: record().size,
+        temperature: record().completionSettings.temperature,
+        projector: record().defaultProjectionModel,
+      }).toEqual({
+        started: [TEXT, name],
+        size: T,
+        temperature: 0.123,
+        projector: p.id,
+      });
+    },
+  );
+
+  it('a model recreated from a Pal copy without a size downloads', async () => {
+    await storeUnsized();
+    const copy = JSON.parse(JSON.stringify(record()));
+    runInAction(() => {
+      modelStore.models = [];
+    });
+    await act(async () => {
+      await downloadModel(copy);
+    });
+    await settle();
+    expect({size: record().size, text: started.includes(TEXT)}).toEqual({
+      size: T,
+      text: true,
+    });
+  });
+
+  it('reads the missing size with the Hugging Face token', async () => {
+    await storeUnsized();
+    runInAction(() => {
+      hfStore.hfToken = 'hf_test';
+    });
+    await act(async () => {
+      await modelStore.checkSpaceAndDownload(id);
+    });
+    runInAction(() => {
+      hfStore.hfToken = null;
+    });
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining(searchResult.id),
+      expect.objectContaining({
+        headers: expect.objectContaining({Authorization: 'Bearer hf_test'}),
+      }),
+    );
+  });
+
+  it('says the network failed, not that space is short, when the size cannot be read', async () => {
+    await storeUnsized();
+    (global as any).fetch = jest.fn(async () => {
+      throw new TypeError('Network request failed');
+    });
+    await act(async () => {
+      await modelStore.checkSpaceAndDownload(id);
+    });
+    expect(started).toEqual([]);
+    expect(modelStore.downloadError).toBeTruthy();
+    expect(modelStore.downloadError!.code).not.toBe('storage');
+  });
+
+  describe.each([
+    ['are loading', unsized],
+    [
+      'failed to load',
+      async () => {
+        (global as any).fetch = jest.fn(async () => ({
+          ok: false,
+          statusText: 'Service Unavailable',
+        }));
+        return openInSearch();
+      },
+    ],
+    [
+      'arrive after a new search replaced the results',
+      async () => {
+        const shown = unsized();
+        runInAction(() => {
+          hfStore.models = [shown];
+        });
+        let answer = () => {};
+        (global as any).fetch = jest.fn(
+          () =>
+            new Promise(resolve => {
+              answer = () => resolve({ok: true, json: async () => tree});
+            }),
+        );
+        const details = hfStore.fetchModelFileDetails(shown.id);
+        runInAction(() => {
+          hfStore.models = [];
+        });
+        answer();
+        await details;
+        return shown;
+      },
+    ],
+  ])('while details %s', (_when, open) => {
+    it('a file card is not bookmarked and its bookmark offers no removal', async () => {
+      const before = await presets();
+      const view = renderFileCard(await open());
+      expect(bookmarkIcon(view)).toBe('bookmark-outline');
+
+      fireEvent.press(view.getByTestId('bookmark-button'));
+      await settle();
+      expect(Alert.alert).not.toHaveBeenCalled();
+      expect(modelStore.models.map(m => m.id)).toEqual(
+        expect.arrayContaining(before),
+      );
+      expect(unsizedRecords()).toEqual([]);
+    });
+
+    it('a file card is not shown as downloaded for another model on disk', async () => {
+      await presets();
+      runInAction(() => {
+        modelStore.models[0].isDownloaded = true;
+      });
+      const view = renderFileCard(await open());
+      expect(
+        view.queryByText(
+          l10n.en.models.multimodal.visionControls.visionEnabled,
+        ),
+      ).toBeNull();
+    });
+  });
+
+  it('with details loaded, bookmark and removal act on the shown file', async () => {
+    const before = await presets();
+    const view = renderFileCard(await openInSearch());
+    expect(bookmarkIcon(view)).toBe('bookmark-outline');
+    fireEvent.press(view.getByTestId('bookmark-button'));
+    await settle();
+    expect(record().size).toBe(T);
+    expect(bookmarkIcon(view)).toBe('bookmark');
+
+    fireEvent.press(view.getByTestId('bookmark-button'));
+    const buttons = (Alert.alert as jest.Mock).mock.calls[0][2];
+    act(() => buttons[1].onPress());
+    expect(record()).toBeUndefined();
+    expect(modelStore.models.map(m => m.id)).toEqual(
+      expect.arrayContaining(before),
+    );
+  });
+
+  it('a sized model downloads without asking for its details again', async () => {
+    await store(projectors[0].id);
+    await act(async () => {
+      await modelStore.checkSpaceAndDownload(id);
+    });
+    expect(started).toEqual([TEXT, projectors[0].filename]);
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });
