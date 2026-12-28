@@ -293,7 +293,7 @@ describe('multimodalHelpers', () => {
       expect(result).toBe('mmproj-llama-3.1-vision-q4_k.gguf');
     });
 
-    describe('BF16 and F16 projectors', () => {
+    describe('projector pick per platform', () => {
       const originalOS = Platform.OS;
 
       afterEach(() => {
@@ -304,6 +304,7 @@ describe('multimodalHelpers', () => {
       const Q8 = 'model-Q8_0.gguf';
       const BF16 = 'model-BF16.gguf';
       const F16 = 'model-F16.gguf';
+      const F32 = 'model-F32.gguf';
       const NO_QUANT = 'model.gguf';
 
       const picks: [
@@ -313,28 +314,39 @@ describe('multimodalHelpers', () => {
         string | undefined,
       ][] = [
         // text model, projectors in the repo, iOS pick, Android pick
+        [Q4, ['Q8_0', 'BF16', 'F16'], 'Q8_0', 'Q8_0'],
+        [Q8, ['Q8_0', 'BF16', 'F16'], 'Q8_0', 'Q8_0'],
+        [BF16, ['Q8_0', 'BF16', 'F16'], 'BF16', 'Q8_0'],
+        [F16, ['Q8_0', 'BF16', 'F16'], 'F16', 'Q8_0'],
+        [F32, ['Q8_0', 'BF16', 'F16'], 'F16', 'Q8_0'],
+        [NO_QUANT, ['Q8_0', 'BF16', 'F16'], 'F16', 'Q8_0'],
+        [BF16, ['F16', 'BF16', 'Q8_0'], 'BF16', 'Q8_0'],
+        [BF16, ['q8_0', 'bf16', 'f16'], 'bf16', 'q8_0'],
+        [Q4, ['Q8_0', 'F16'], 'Q8_0', 'Q8_0'],
+        [F16, ['Q8_0', 'F16'], 'F16', 'Q8_0'],
+        [BF16, ['Q8_0', 'BF16'], 'BF16', 'Q8_0'],
+        [NO_QUANT, ['Q8_0', 'F32'], 'F32', 'Q8_0'],
+        [Q4, ['Q4_0', 'Q8_0'], 'Q4_0', 'Q8_0'],
+
         [Q4, ['BF16', 'F16', 'F32'], 'BF16', 'F16'],
         [Q8, ['BF16', 'F16', 'F32'], 'BF16', 'F16'],
         [BF16, ['BF16', 'F16', 'F32'], 'BF16', 'F16'],
         [F16, ['BF16', 'F16', 'F32'], 'F16', 'F16'],
-        [NO_QUANT, ['BF16', 'F16', 'F32'], 'F32', 'F32'],
+        [F32, ['BF16', 'F16', 'F32'], 'F32', 'F16'],
+        [NO_QUANT, ['BF16', 'F16', 'F32'], 'F32', 'F16'],
         [Q4, ['BF16', 'F16'], 'BF16', 'F16'],
         [Q4, ['F16', 'BF16'], 'BF16', 'F16'],
         [Q4, ['bf16', 'f16'], 'bf16', 'f16'],
         [NO_QUANT, ['BF16', 'F16'], 'F16', 'F16'],
+        [Q4, ['Q4_0', 'F16'], 'Q4_0', 'F16'],
+        [Q4, ['F16'], 'F16', 'F16'],
+
         [Q4, ['BF16'], 'BF16', 'BF16'],
         [F16, ['BF16'], 'BF16', 'BF16'],
-        [Q4, ['F16'], 'F16', 'F16'],
-        [BF16, ['F16'], 'F16', 'F16'],
         [Q4, ['BF16', 'F32'], 'BF16', 'BF16'],
         [F16, ['BF16', 'F32'], 'F32', 'F32'],
-        [Q4, ['Q8_0', 'F16'], 'Q8_0', 'Q8_0'],
-        [BF16, ['Q8_0', 'F16'], 'F16', 'F16'],
-        [Q4, ['Q8_0', 'BF16'], 'Q8_0', 'Q8_0'],
-        [BF16, ['Q8_0', 'BF16'], 'BF16', 'BF16'],
-        [Q4, ['Q8_0', 'BF16', 'F16'], 'Q8_0', 'Q8_0'],
-        [Q8, ['Q8_0', 'BF16', 'F16'], 'Q8_0', 'Q8_0'],
-        [BF16, ['Q8_0', 'BF16', 'F16'], 'BF16', 'F16'],
+        [Q4, ['Q4_0', 'BF16'], 'Q4_0', 'Q4_0'],
+        [Q8, ['Q4_0', 'BF16'], 'BF16', 'BF16'],
         [Q4, [], undefined, undefined],
       ];
 

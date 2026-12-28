@@ -44,30 +44,30 @@ export function isProjectionModel(filename: string): boolean {
   return MMProjRegex.test(filename);
 }
 
-// BF16 has no fast path on ARM CPUs: images encode 1.6-4x slower than with F16.
-function dropSlowProjectionModels(projModels: string[]): string[] {
-  const hasF16 = projModels.some(p => extractModelPrecision(p) === 'f16');
-  return Platform.OS === 'android' && hasF16
-    ? projModels.filter(p => extractModelPrecision(p) !== 'bf16')
-    : projModels;
-}
-
 /**
  * Gets the recommended projection model for a vision model
  * @param visionModelFilename Vision model filename
- * @param projModels Array of available projection model filenames
+ * @param availableProjModels Array of available projection model filenames
  * @returns The recommended projection model filename or undefined if none found
  */
 export function getRecommendedProjectionModel(
   visionModelFilename: string,
-  projModels: string[],
+  availableProjModels: string[],
 ): string | undefined {
-  const availableProjModels = dropSlowProjectionModels(projModels);
   if (availableProjModels.length === 0) {
     return undefined;
   }
   if (availableProjModels.length === 1) {
     return availableProjModels[0];
+  }
+
+  if (Platform.OS === 'android') {
+    const firstOf = (quant: string) =>
+      availableProjModels.find(p => extractModelPrecision(p) === quant);
+    const preferred = firstOf('q8') ?? firstOf('f16');
+    if (preferred) {
+      return preferred;
+    }
   }
 
   // Helper function to get the highest quality projection model
