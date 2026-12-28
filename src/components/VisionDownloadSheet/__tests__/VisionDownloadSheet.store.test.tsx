@@ -57,6 +57,9 @@ describe('VisionDownloadSheet over a model in the store', () => {
     s => s.rfilename === 'gemma-3-4b-it-Q4_0.gguf',
   )!;
   const id = `${hfModel.id}/${modelFile.rfilename}`;
+  const otherFile = hfModel.siblings.find(
+    s => s.rfilename === 'gemma-3-4b-it-Q8_0.gguf',
+  )!;
   const projectors = hfModel.siblings
     .filter(s => s.rfilename.startsWith('mmproj'))
     .map(s => hfAsModel(hfModel, s));
@@ -98,7 +101,7 @@ describe('VisionDownloadSheet over a model in the store', () => {
     jest.spyOn(Alert, 'alert').mockImplementation();
     (RNFS.exists as jest.Mock).mockResolvedValue(false);
     runInAction(() => {
-      modelStore.models = [];
+      modelStore.models = [hfAsModel(hfModel, otherFile)];
     });
   });
 
@@ -135,13 +138,47 @@ describe('VisionDownloadSheet over a model in the store', () => {
     },
   );
 
-  it('falls back to the stored projector when Vision is toggled', async () => {
+  const bookmarkWithAnotherProjector = async () => {
     await bookmark();
     const automatic = record().defaultProjectionModel;
-    const stored = projectors.find(p => p.id !== automatic)!.id;
+    const stored = projectors.find(p => p.id !== automatic)!;
     runInAction(() => {
-      record().defaultProjectionModel = stored;
+      record().defaultProjectionModel = stored.id;
     });
+    return stored;
+  };
+
+  it('highlights and keeps the stored projector with Vision off, and downloads none', async () => {
+    const {id: stored} = await bookmarkWithAnotherProjector();
+
+    const sheet = openSheet();
+    fireEvent(sheet.getByRole('switch'), 'valueChange', false);
+
+    expect(sheet.highlighted()).toBe(stored);
+    expect(await sheet.download()).toEqual([]);
+    expect(downloadManager.startDownload).toHaveBeenCalledTimes(1);
+    expect(record().defaultProjectionModel).toBe(stored);
+    expect(record().visionEnabled).toBe(false);
+  });
+
+  it('downloads nothing when the model and its stored projector are on disk', async () => {
+    const stored = await bookmarkWithAnotherProjector();
+    (RNFS.exists as jest.Mock).mockImplementation(async (path: string) =>
+      [modelFile.rfilename, stored.filename!].some(f => path.endsWith(f)),
+    );
+    await modelStore.refreshDownloadStatuses();
+    expect(record().isDownloaded).toBe(true);
+
+    const sheet = openSheet();
+    expect(sheet.highlighted()).toBe(stored.id);
+    await sheet.download();
+
+    expect(downloadManager.startDownload).not.toHaveBeenCalled();
+    expect(record().defaultProjectionModel).toBe(stored.id);
+  });
+
+  it('falls back to the stored projector when Vision is toggled', async () => {
+    const {id: stored} = await bookmarkWithAnotherProjector();
 
     const sheet = openSheet();
     expect(sheet.chooseAnother()).not.toBe(stored);
