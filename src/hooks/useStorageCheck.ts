@@ -10,6 +10,11 @@ import {Model, ModelOrigin} from '../utils/types';
 
 interface StorageCheckOptions {
   /**
+   * Whether to check at all. While false, the last status is kept.
+   * @default true
+   */
+  enabled?: boolean;
+  /**
    * Whether to periodically check storage.
    * If false, storage will only be checked once.
    * @default true
@@ -26,7 +31,11 @@ export const useStorageCheck = (
   model: Model,
   options: StorageCheckOptions = {},
 ) => {
-  const {enablePeriodicCheck = true, checkInterval = 10000} = options;
+  const {
+    enabled = true,
+    enablePeriodicCheck = true,
+    checkInterval = 10000,
+  } = options;
   const l10n = useContext(L10nContext);
 
   const [storageStatus, setStorageStatus] = useState({
@@ -38,6 +47,9 @@ export const useStorageCheck = (
 
   // Effect to check storage and set up periodic checking if enabled
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     const abortController = new AbortController();
 
     const checkStorage = async () => {
@@ -67,15 +79,13 @@ export const useStorageCheck = (
             freeSpace: formatBytes(freeDisk),
           });
 
-          setStorageStatus({
-            isOk: false,
-            message,
-          });
+          setStorageStatus(prev =>
+            prev.message === message ? prev : {isOk: false, message},
+          );
         } else {
-          setStorageStatus({
-            isOk: true,
-            message: '',
-          });
+          setStorageStatus(prev =>
+            prev.isOk ? prev : {isOk: true, message: ''},
+          );
         }
       } catch (error) {
         if (!abortController.signal.aborted) {
@@ -97,7 +107,7 @@ export const useStorageCheck = (
         clearInterval(intervalId);
       }
     };
-  }, [model, requiredSpace, enablePeriodicCheck, checkInterval, l10n]);
+  }, [model, requiredSpace, enabled, enablePeriodicCheck, checkInterval, l10n]);
 
   return storageStatus;
 };

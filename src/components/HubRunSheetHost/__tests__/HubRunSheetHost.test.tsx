@@ -38,8 +38,10 @@ jest.mock('../../../utils', () => {
 });
 
 // Stub DetailsView so the test asserts the host presents it, not its internals.
+const mockDetailsView = jest.fn();
 jest.mock('../../../screens/ModelsScreen/HFModelSearch/DetailsView', () => ({
   DetailsView: ({hfModel}: {hfModel: {id: string}}) => {
+    mockDetailsView(hfModel);
     const ReactStub = require('react');
     const {Text: RNText} = require('react-native');
     return ReactStub.createElement(
@@ -95,6 +97,10 @@ describe('HubRunSheetHost', () => {
     });
     expect(getByTestId('details-view')).toHaveTextContent('author/model');
     expect(mockResolveRepo).toHaveBeenCalledWith('author/model', undefined);
+    // Without the file sizes, Download stays disabled.
+    expect(mockDetailsView).toHaveBeenCalledWith(
+      expect.objectContaining({siblings: resolvedModel.siblings}),
+    );
   });
 
   it('shows the error state with Retry when resolve fails', async () => {

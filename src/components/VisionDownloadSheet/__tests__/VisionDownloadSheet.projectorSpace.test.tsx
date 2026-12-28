@@ -285,6 +285,36 @@ describe('projector size source', () => {
       fits: await hasEnoughSpace(record()),
     }).toEqual({size: formatBytes(T + p.size), fits: false});
   });
+
+  it('an unsized record on disk is not counted as space', async () => {
+    await store(projectors[0].id);
+    runInAction(() => {
+      const projector = modelStore.models.find(m => m.id === projectors[0].id)!;
+      projector.size = 0;
+      projector.isDownloaded = true;
+    });
+    free = T;
+    expect(await hasEnoughSpace(record())).toBe(true);
+  });
+});
+
+describe('model without a size', () => {
+  it('shows no size and is not offered for download', async () => {
+    await store(projectors[0].id);
+    runInAction(() => {
+      record().size = 0;
+    });
+    expect(getModelSizeString(record(), false)).toBe(
+      l10n.en.models.modelDescription.notAvailable,
+    );
+    runInAction(() => {
+      record().visionEnabled = false;
+    });
+    expect(await hasEnoughSpace(record())).toBe(false);
+    const view = renderModelCard();
+    await settle();
+    expect(view.canDownload()).toBe(false);
+  });
 });
 
 describe('model card storage check', () => {
@@ -484,7 +514,78 @@ describe('file card storage check', () => {
 });
 
 describe('file card storage warning', () => {
-  it('stays away while its own download uses up the space', async () => {
+  const lowStorage = l10n.en.models.modelFile.warnings.storage.shortMessage;
+
+  it('shows when the file does not fit', async () => {
+    free = 1;
+    const view = renderFileCard(sized);
+    await settle();
+    expect(view.queryByText(lowStorage)).toBeTruthy();
+  });
+
+  it('waits for the file sizes and the first answer', async () => {
+    const logged = jest.spyOn(console, 'error');
+    const view = renderFileCard(searchResult);
+    await settle();
+    expect(view.queryByText(lowStorage)).toBeNull();
+    expect(view.canDownload()).toBe(false);
+    expect(logged).not.toHaveBeenCalledWith(
+      'Invalid model size:',
+      expect.anything(),
+    );
+    logged.mockRestore();
+
+    let answer: (bytes: number) => void = () => {};
+    (DeviceInfo.getFreeDiskStorage as jest.Mock).mockReturnValue(
+      new Promise(resolve => {
+        answer = resolve;
+      }),
+    );
+    view.rerender(
+      <ModelFileCard hfModel={sized} modelFile={file(sized, TEXT)} />,
+    );
+    await settle();
+    expect(view.queryByText(lowStorage)).toBeNull();
+    await act(async () => answer(Number.MAX_SAFE_INTEGER));
+    await settle();
+    expect(view.canDownload()).toBe(true);
+  });
+
+  it('follows freed space, and stops checking once unmounted', async () => {
+    free = 1;
+    jest.useFakeTimers();
+    try {
+      const tick = (ms: number) =>
+        act(async () => {
+          await jest.advanceTimersByTimeAsync(ms);
+        });
+      const view = renderFileCard(sized);
+      await tick(100);
+      const before = view.canDownload();
+      free = Number.MAX_SAFE_INTEGER;
+      await tick(10000);
+      expect([before, view.canDownload()]).toEqual([false, true]);
+
+      view.unmount();
+      (DeviceInfo.getFreeDiskStorage as jest.Mock).mockClear();
+      await tick(30000);
+      expect(DeviceInfo.getFreeDiskStorage).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not check a file on disk', async () => {
+    await store(projectors[0].id);
+    onDisk = [TEXT];
+    await modelStore.refreshDownloadStatuses();
+    (DeviceInfo.getFreeDiskStorage as jest.Mock).mockClear();
+    renderFileCard(sized);
+    await settle();
+    expect(DeviceInfo.getFreeDiskStorage).not.toHaveBeenCalled();
+  });
+
+  it('stays away while its own download uses up the space, and after', async () => {
     Platform.OS = 'android';
     free = T + projectors[0].size;
     await store(projectors[0].id);
@@ -502,9 +603,18 @@ describe('file card storage warning', () => {
       }),
     );
     await settle();
-    expect(
-      view.queryByText(l10n.en.models.modelFile.warnings.storage.shortMessage),
-    ).toBeNull();
+    expect(view.queryByText(lowStorage)).toBeNull();
+
+    const {downloadManager} = require('../../../services/downloads');
+    act(() =>
+      runInAction(() => {
+        record().isDownloaded = true;
+        downloadManager.downloadJobs.clear();
+      }),
+    );
+    await settle();
+    expect(view.queryByText(lowStorage)).toBeNull();
+    expect(view.canDownload()).toBe(true);
   });
 });
 
@@ -565,6 +675,17 @@ describe('memory warning', () => {
     memoryLine(needWith(p) - 1);
     const view = renderModelCard();
     await waitFor(() => expect(warning(view)).toBe(true));
+  });
+
+  it.each(each)('model card: the memory line counts %s', async (_n, p) => {
+    await storeDownloaded(p.id);
+    const view = renderModelCard();
+    await settle();
+    fireEvent.press(view.getByTestId('expand-details-button'));
+    await settle();
+    expect(
+      view.getByTestId('memory-requirement-text').props.children,
+    ).toContain(formatBytes(needWith(p), 1));
   });
 
   it('model card: follows Vision turned off while it is on screen', async () => {
