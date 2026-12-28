@@ -1,4 +1,5 @@
 import {
+  modelContextMax,
   positionTableCap,
   positionTableRows,
   shortestPositionTable,
@@ -66,5 +67,27 @@ describe('shortestPositionTable', () => {
     expect(shortestPositionTable([undefined, withRows(undefined)])).toBe(
       undefined,
     );
+  });
+});
+
+describe('modelContextMax', () => {
+  const model = (ggufMetadata?: Partial<GGUFMetadata>) =>
+    createModel({ggufMetadata: ggufMetadata as GGUFMetadata}) as Model;
+
+  it.each([
+    ['the trained context of a RoPE model', {context_length: 32768}, 32768],
+    [
+      'the table cap below the trained context',
+      {context_length: 1024, pos_embd_rows: 1000},
+      768,
+    ],
+    [
+      'the trained context below the table',
+      {context_length: 1024, pos_embd_rows: 2048},
+      1024,
+    ],
+    ['the ladder top without metadata', undefined, 131072],
+  ])('is %s', (_case, metadata, max) => {
+    expect(modelContextMax(model(metadata))).toBe(max);
   });
 });

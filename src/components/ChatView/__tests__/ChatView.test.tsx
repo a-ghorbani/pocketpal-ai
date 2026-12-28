@@ -1032,6 +1032,36 @@ describe('chat', () => {
         });
       });
 
+      it('hides the increase button for a model loaded at its position table cap', () => {
+        jest
+          .spyOn(memoryEstimator, 'getModelMemoryRequirement')
+          .mockReturnValue(1e9);
+        runInAction(() => {
+          modelStore.models = [
+            {
+              ...target,
+              ggufMetadata: {
+                ...target.ggufMetadata,
+                context_length: 32768,
+                pos_embd_rows: 1024,
+              },
+            },
+            draft,
+          ];
+          (modelStore as any).activeContextSettings = {n_ctx: 1024};
+          chatSessionStore.lastCompletionResult = {
+            used: 1024,
+            contextFull: true,
+            isRemote: false,
+          };
+        });
+
+        const {getByTestId, queryByTestId} = render(chat(), options);
+
+        expect(getByTestId('context-full-banner')).toBeTruthy();
+        expect(queryByTestId('context-full-increase')).toBeNull();
+      });
+
       it('hides the increase button when the check is unavailable', () => {
         const memSpy = jest
           .spyOn(memoryEstimator, 'getModelMemoryRequirement')

@@ -1,3 +1,4 @@
+import {CONTEXT_LADDER} from './bannerVariantResolver';
 import type {GGUFTensorDescriptor} from './ggufHeader';
 import type {Model} from './types';
 
@@ -31,3 +32,14 @@ export const shortestPositionTable = (
     .filter((value): value is number => value !== undefined);
   return rows.length > 0 ? Math.min(...rows) : undefined;
 };
+
+/**
+ * The largest n_ctx a load of this model keeps: its trained context, or the
+ * ladder top when unknown, and never past its position table.
+ */
+export const modelContextMax = (model: Model): number =>
+  Math.min(
+    model.ggufMetadata?.context_length ??
+      CONTEXT_LADDER[CONTEXT_LADDER.length - 1],
+    positionTableCap(model.ggufMetadata?.pos_embd_rows) ?? Infinity,
+  );

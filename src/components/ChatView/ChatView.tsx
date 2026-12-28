@@ -53,6 +53,7 @@ import {
   withAdded,
 } from '../../services/memory';
 import {CONTEXT_LADDER} from '../../utils/bannerVariantResolver';
+import {modelContextMax} from '../../utils/positionTable';
 
 import {
   NEW_CHAT_DRAFT_KEY,
@@ -341,13 +342,10 @@ export const ChatView = observer(
       }
       // Match the sheet's cap so the CTA never opens a sheet whose only stop
       // equals the current size.
-      const modelMaxCtx =
-        activeModel.ggufMetadata?.context_length ??
-        CONTEXT_LADDER[CONTEXT_LADDER.length - 1];
       return hasFittingUpgrade(
         CONTEXT_LADDER,
         currentNCtx,
-        modelMaxCtx,
+        modelContextMax(activeModel),
         nCtx => {
           const memory = check(
             withAdded(residentNow(), {
