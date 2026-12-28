@@ -683,7 +683,6 @@ export interface ModelFile {
     size: number;
     pointerSize: number;
   };
-  canFitInStorage?: boolean;
 }
 
 // Model data from HuggingFace search models

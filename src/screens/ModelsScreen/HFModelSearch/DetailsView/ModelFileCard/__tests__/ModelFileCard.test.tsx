@@ -31,7 +31,6 @@ describe('ModelFileCard', () => {
     rfilename: 'test-model.gguf',
     size: 1000 * 1000 * 500, // 1GB
     oid: 'test-oid',
-    canFitInStorage: true,
   };
   let downloadedHFModel;
 

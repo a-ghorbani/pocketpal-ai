@@ -71,7 +71,6 @@ export const LOOKIE_DEFAULT_MODEL: Model = {
     rfilename: 'SmolVLM-500M-Instruct-Q8_0.gguf',
     url: 'https://huggingface.co/ggml-org/SmolVLM-500M-Instruct-GGUF/resolve/main/SmolVLM-500M-Instruct-Q8_0.gguf',
     size: 436806912,
-    canFitInStorage: true,
   },
   supportsMultimodal: true,
   compatibleProjectionModels: [
