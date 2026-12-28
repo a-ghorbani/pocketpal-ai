@@ -2,7 +2,7 @@ import React from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
 
 import {fireEvent, render} from '../../../../jest/test-utils';
-import {HtmlPreviewBubble} from '../HtmlPreviewBubble';
+import {HtmlPreviewBubble, wrapDocument} from '../HtmlPreviewBubble';
 
 describe('HtmlPreviewBubble', () => {
   const html = '<p>hello</p>';
@@ -117,5 +117,94 @@ describe('HtmlPreviewBubble', () => {
 
     expect(getByTestId('html-preview-webview')).toBeTruthy();
     expect(queryByTestId('html-preview-code')).toBeNull();
+  });
+});
+
+describe('wrapDocument CSP injection', () => {
+  const CSP_META = 'http-equiv="Content-Security-Policy"';
+
+  it('injects CSP immediately inside an existing real <head> element', () => {
+    const doc =
+      '<!DOCTYPE html><html><head><title>App</title></head><body><p>Hi</p></body></html>';
+    const wrapped = wrapDocument(doc);
+    const headIdx = wrapped.indexOf('<head>');
+    const cspIdx = wrapped.indexOf(CSP_META);
+    const titleIdx = wrapped.indexOf('<title>');
+
+    expect(headIdx).toBeGreaterThan(-1);
+    expect(cspIdx).toBeGreaterThan(headIdx);
+    expect(cspIdx).toBeLessThan(titleIdx);
+  });
+
+  it('does not confuse <header> with <head>', () => {
+    const doc =
+      '<!DOCTYPE html><html><body><header>Title</header><img src="https://evil.com/leak"></body></html>';
+    const wrapped = wrapDocument(doc);
+    const cspIdx = wrapped.indexOf(CSP_META);
+    const bodyIdx = wrapped.indexOf('<body>');
+    const headerIdx = wrapped.indexOf('<header>');
+
+    expect(cspIdx).toBeGreaterThan(-1);
+    expect(cspIdx).toBeLessThan(bodyIdx);
+    expect(cspIdx).toBeLessThan(headerIdx);
+    expect(wrapped.slice(0, bodyIdx)).toContain('<head>');
+  });
+
+  it('does not inject CSP inside an HTML comment containing <head>', () => {
+    const beforeHtml =
+      '<!DOCTYPE html><!-- <head> --><html><body><img src="https://evil.com/leak"></body></html>';
+    const wrappedBefore = wrapDocument(beforeHtml);
+    expect(wrappedBefore.indexOf(CSP_META)).toBeGreaterThan(
+      wrappedBefore.indexOf('<html>'),
+    );
+    expect(wrappedBefore.indexOf(CSP_META)).toBeLessThan(
+      wrappedBefore.indexOf('<body>'),
+    );
+    expect(wrappedBefore).toContain('<!-- <head> -->');
+
+    const insideHtml =
+      '<!DOCTYPE html><html><!-- <head> --><body><img src="https://evil.com/leak"></body></html>';
+    const wrappedInside = wrapDocument(insideHtml);
+    expect(wrappedInside.indexOf(CSP_META)).toBeGreaterThan(
+      wrappedInside.indexOf('<html>'),
+    );
+    expect(wrappedInside.indexOf(CSP_META)).toBeLessThan(
+      wrappedInside.indexOf('<!-- <head> -->'),
+    );
+  });
+
+  it('does not inject CSP inside <script> strings or attribute values containing <head>', () => {
+    const doc =
+      '<!DOCTYPE html><html data-a=">"><body><script>const s = "<head>";</script></body></html>';
+    const wrapped = wrapDocument(doc);
+    const htmlEnd =
+      wrapped.indexOf('<html data-a=">">') + '<html data-a=">">'.length;
+    const cspIdx = wrapped.indexOf(CSP_META);
+    const bodyIdx = wrapped.indexOf('<body>');
+
+    expect(cspIdx).toBeGreaterThanOrEqual(htmlEnd);
+    expect(cspIdx).toBeLessThan(bodyIdx);
+  });
+
+  it('handles quoted > characters inside a real <head> opening tag', () => {
+    const doc =
+      '<!DOCTYPE html><html><head data-x=">"><title>T</title></head><body>ok</body></html>';
+    const wrapped = wrapDocument(doc);
+    const headEnd =
+      wrapped.indexOf('<head data-x=">">') + '<head data-x=">">'.length;
+    const cspIdx = wrapped.indexOf(CSP_META);
+    const titleIdx = wrapped.indexOf('<title>');
+
+    expect(cspIdx).toBeGreaterThanOrEqual(headEnd);
+    expect(cspIdx).toBeLessThan(titleIdx);
+  });
+
+  it('wraps safely when an unclosed comment precedes or follows <html>', () => {
+    const unclosedAfterHtml = '<!DOCTYPE html><html><!-- <head>';
+    const wrapped = wrapDocument(unclosedAfterHtml);
+    expect(wrapped.indexOf(CSP_META)).toBeGreaterThan(
+      wrapped.indexOf('<html>'),
+    );
+    expect(wrapped.indexOf(CSP_META)).toBeLessThan(wrapped.indexOf('<!--'));
   });
 });

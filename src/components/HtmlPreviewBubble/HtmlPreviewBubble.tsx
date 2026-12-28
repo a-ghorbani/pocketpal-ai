@@ -44,7 +44,7 @@ interface HtmlPreviewBubbleProps {
 // script-src are needed in the fullscreen path so model-generated games
 // can use eval-like patterns (Function, setTimeout(string)).
 const CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; img-src data:; font-src data:";
+  "default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; img-src data:; font-src data:";
 
 const HEAD_INJECTION = `<meta http-equiv="Content-Security-Policy" content="${CSP}" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -92,27 +92,108 @@ const FRAGMENT_STYLES = `<style>
  *      mangled by the HTML parser and drop the model's <style> block).
  *   2. Fragment — wrap in a minimal document with our default styles.
  */
-function wrapDocument(html: string): string {
-  const trimmed = html.trim();
-  const isFullDoc =
-    /^<!doctype\s/i.test(trimmed) || /^<html[\s>]/i.test(trimmed);
+const isAsciiWhitespace = (ch: string): boolean =>
+  ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f';
 
-  if (isFullDoc) {
-    if (/<head[^>]*>/i.test(trimmed)) {
-      return trimmed.replace(
-        /<head[^>]*>/i,
-        match => `${match}\n${HEAD_INJECTION}`,
-      );
+/**
+ * Advances past ASCII whitespace and closed HTML comments (`<!-- ... -->`).
+ * Stops before any unclosed `<!--` so injection never lands inside a comment.
+ */
+function skipPrologWhitespaceAndComments(input: string, start: number): number {
+  let i = start;
+  while (i < input.length) {
+    if (isAsciiWhitespace(input[i])) {
+      i++;
+      continue;
     }
-    if (/<html[^>]*>/i.test(trimmed)) {
-      // Full doc without explicit <head>: inject one right after <html ...>
-      return trimmed.replace(
-        /<html[^>]*>/i,
-        match => `${match}\n<head>${HEAD_INJECTION}</head>`,
-      );
+    if (input.startsWith('<!--', i)) {
+      const closeIdx = input.indexOf('-->', i + 4);
+      if (closeIdx === -1) {
+        return i;
+      }
+      i = closeIdx + 3;
+      continue;
     }
-    // Malformed full doc (e.g. <!doctype html><body>...) — no <html> or <head>
-    // to inject into. Fall through to fragment wrapping to ensure CSP.
+    break;
+  }
+  return i;
+}
+
+/**
+ * Matches a leading HTML5 `<!DOCTYPE ...>` declaration starting at `start`
+ * and returns the index immediately after its closing `>`, or -1.
+ */
+function matchDoctypeEnd(input: string, start: number): number {
+  if (input.slice(start, start + 9).toLowerCase() !== '<!doctype') {
+    return -1;
+  }
+  const after = input[start + 9];
+  if (after === undefined || (!isAsciiWhitespace(after) && after !== '>')) {
+    return -1;
+  }
+  const closeIdx = input.indexOf('>', start + 9);
+  return closeIdx === -1 ? -1 : closeIdx + 1;
+}
+
+/**
+ * Matches an opening tag `<tagName ...>` at `start` (requiring a strict tag
+ * name boundary so `<header>` never matches `head`), scanning past quoted
+ * attribute values to its closing `>`. Returns the index after `>`, or -1.
+ */
+function matchOpeningTagEnd(
+  input: string,
+  start: number,
+  tagName: string,
+): number {
+  const prefix = `<${tagName}`;
+  if (input.slice(start, start + prefix.length).toLowerCase() !== prefix) {
+    return -1;
+  }
+  const boundary = input[start + prefix.length];
+  if (
+    boundary === undefined ||
+    (!isAsciiWhitespace(boundary) && boundary !== '>' && boundary !== '/')
+  ) {
+    return -1;
+  }
+  let i = start + prefix.length;
+  let quote: string | null = null;
+  while (i < input.length) {
+    const ch = input[i];
+    if (quote !== null) {
+      if (ch === quote) {
+        quote = null;
+      }
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '>') {
+      return i + 1;
+    }
+    i++;
+  }
+  return -1;
+}
+
+export function wrapDocument(html: string): string {
+  const trimmed = html.trim();
+  let pos = skipPrologWhitespaceAndComments(trimmed, 0);
+  const doctypeEnd = matchDoctypeEnd(trimmed, pos);
+  if (doctypeEnd !== -1) {
+    pos = skipPrologWhitespaceAndComments(trimmed, doctypeEnd);
+  }
+
+  const htmlEnd = matchOpeningTagEnd(trimmed, pos, 'html');
+  if (htmlEnd !== -1) {
+    const afterHtml = skipPrologWhitespaceAndComments(trimmed, htmlEnd);
+    const headEnd = matchOpeningTagEnd(trimmed, afterHtml, 'head');
+    if (headEnd !== -1) {
+      return `${trimmed.slice(0, headEnd)}\n${HEAD_INJECTION}${trimmed.slice(headEnd)}`;
+    }
+    // Full document without an immediate real <head> (or with a comment/body/
+    // <header> right after <html>): insert our own <head> directly after <html>
+    // so the CSP meta tag is guaranteed to be parsed in <head> before any model
+    // markup or comment.
+    return `${trimmed.slice(0, htmlEnd)}\n<head>\n${HEAD_INJECTION}\n</head>${trimmed.slice(htmlEnd)}`;
   }
 
   return `<!DOCTYPE html>

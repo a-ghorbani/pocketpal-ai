@@ -12,6 +12,7 @@ import {
 import {useTheme} from '../../hooks';
 
 import {normalizeBreakTags} from './normalizeBreakTags';
+import {isSafeExternalUrl, stripRemoteMarkdownImages} from './sanitizeMarkdown';
 import {createMarkdownStyle, MarkdownVariant} from './styles';
 
 import {L10nContext} from '../../utils';
@@ -28,7 +29,9 @@ interface MarkdownViewProps {
 const MD4C_FLAGS: Md4cFlags = {latexMath: false, admonitions: false};
 
 const openLink = ({url}: LinkPressEvent) => {
-  Linking.openURL(url);
+  if (isSafeExternalUrl(url)) {
+    Linking.openURL(url);
+  }
 };
 
 const isEmptyContent = (content: string): boolean => {
@@ -47,7 +50,7 @@ export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
     const l10n = useContext(L10nContext);
 
     const markdown = useMemo(
-      () => normalizeBreakTags(markdownText),
+      () => stripRemoteMarkdownImages(normalizeBreakTags(markdownText)),
       [markdownText],
     );
     const markdownStyle = useMemo(
