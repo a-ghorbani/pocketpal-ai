@@ -342,6 +342,384 @@ index a555419..0c7d5bb 100644
      default:
        return nil;
    }
+diff --git a/node_modules/react-native-enriched-markdown/ios/segments/ENRMCodeBlockContainerView.m b/node_modules/react-native-enriched-markdown/ios/segments/ENRMCodeBlockContainerView.m
+index 0c022cf..aea8a96 100644
+--- a/node_modules/react-native-enriched-markdown/ios/segments/ENRMCodeBlockContainerView.m
++++ b/node_modules/react-native-enriched-markdown/ios/segments/ENRMCodeBlockContainerView.m
+@@ -9,9 +9,11 @@
+ 
+ // Block segment view for fenced code blocks (see SegmentRenderer.m):
+ // a fixed header bar (language name, copy button) above a horizontally
+-// scrolling, non-wrapping code pane. The container's drawRect: draws
+-// background, border, label, and divider; only the copy button and the
+-// scroll view are subviews. Syntax coloring comes from the
++// scrolling, non-wrapping code pane. On iOS nothing here holds a bitmap the
++// size of the block: Core Animation refuses one that is too large. The box is
++// layer properties and small subviews, and the code draws in tiles near the
++// screen. On macOS the container's drawRect: draws background, border, label,
++// and divider. Syntax coloring comes from the
+ // ENRMCodeBlockHighlighter seam and falls back to plain text. The box
+ // visuals must stay in sync with the commonmark flavor's CodeBlockBackground.
+ //
+@@ -143,10 +145,48 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+ #endif
+ @end
+ 
++#if !TARGET_OS_OSX
++static const CGFloat kENRMCodeTileSize = 256;
++// Code is drawn this far beyond what the scroll views show.
++static const CGFloat kENRMCodeVerticalMargin = 600;
++static const CGFloat kENRMCodeHorizontalMargin = 128;
++// Glyphs can reach past their line (a tight line height, an emoji), so a tile
++// also draws the lines this close to it.
++static const CGFloat kENRMCodeOverdraw = 64;
++static void *kENRMCodeScrollContext = &kENRMCodeScrollContext;
++
++@interface ENRMCodeBlockContentView ()
++- (void)drawCodeInRect:(CGRect)rect;
++@end
++
++@interface ENRMCodeBlockTileView : UIView
++@property (nonatomic, weak) ENRMCodeBlockContentView *contentView;
++@end
++
++@implementation ENRMCodeBlockTileView
++
++- (void)drawRect:(CGRect)rect
++{
++  CGPoint origin = self.frame.origin;
++  CGContextTranslateCTM(UIGraphicsGetCurrentContext(), -origin.x, -origin.y);
++  [self.contentView drawCodeInRect:CGRectOffset(rect, origin.x, origin.y)];
++}
++
++@end
++#endif
++
+ @implementation ENRMCodeBlockContentView {
+   NSTextStorage *_textStorage;
+   NSLayoutManager *_layoutManager;
+   NSTextContainer *_textContainer;
++#if !TARGET_OS_OSX
++  // Keyed by (column, row) on a fixed grid.
++  NSMutableDictionary<NSValue *, ENRMCodeBlockTileView *> *_tiles;
++  // The scroll views above, the pane's own first, and the layers whose moves
++  // change what they show. They hold this view, so they are let go off window.
++  NSArray<UIScrollView *> *_scrollViews;
++  NSArray<CALayer *> *_movingLayers;
++#endif
+ }
+ 
+ #if TARGET_OS_OSX
+@@ -164,6 +204,11 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+ - (void)setAttributedCode:(nullable NSAttributedString *)attributedCode
+ {
+   _attributedCode = attributedCode;
++#if !TARGET_OS_OSX
++  for (ENRMCodeBlockTileView *tile in _tiles.allValues) {
++    [tile setNeedsDisplay];
++  }
++#endif
+   if (attributedCode.length == 0) {
+     _textStorage = nil;
+     _layoutManager = nil;
+@@ -189,13 +234,155 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+   return ceil([_layoutManager usedRectForTextContainer:_textContainer].size.width);
+ }
+ 
++#if TARGET_OS_OSX
+ - (void)drawRect:(CGRect)rect
++{
++  [self drawCodeInRect:rect];
++}
++#else
++- (void)dealloc
++{
++  [self stopFollowingScrollViews];
++}
++
++- (void)didMoveToWindow
++{
++  [super didMoveToWindow];
++  [self stopFollowingScrollViews];
++  if (self.window == nil) {
++    [self updateTiles];
++    return;
++  }
++  [self followScrollViews];
++  [self setNeedsLayout];
++}
++
++- (void)layoutSubviews
++{
++  [super layoutSubviews];
++  [self updateTiles];
++}
++
++- (void)followScrollViews
++{
++  NSMutableArray<UIScrollView *> *scrollViews = [NSMutableArray array];
++  NSMutableArray<CALayer *> *movingLayers = [NSMutableArray array];
++  NSMutableArray<CALayer *> *sinceLastScrollView = [NSMutableArray array];
++  for (UIView *ancestor = self.superview; ancestor != nil; ancestor = ancestor.superview) {
++    if ([ancestor isKindOfClass:[UIScrollView class]]) {
++      [scrollViews addObject:(UIScrollView *)ancestor];
++      [movingLayers addObjectsFromArray:sinceLastScrollView];
++      [sinceLastScrollView removeAllObjects];
++    }
++    [sinceLastScrollView addObject:ancestor.layer];
++  }
++  _scrollViews = scrollViews;
++  _movingLayers = movingLayers;
++  for (UIScrollView *scrollView in _scrollViews) {
++    [scrollView.layer addObserver:self forKeyPath:@"bounds" options:0 context:kENRMCodeScrollContext];
++  }
++  for (CALayer *layer in _movingLayers) {
++    [layer addObserver:self forKeyPath:@"position" options:0 context:kENRMCodeScrollContext];
++    [layer addObserver:self forKeyPath:@"transform" options:0 context:kENRMCodeScrollContext];
++  }
++}
++
++- (void)stopFollowingScrollViews
++{
++  for (UIScrollView *scrollView in _scrollViews) {
++    [scrollView.layer removeObserver:self forKeyPath:@"bounds" context:kENRMCodeScrollContext];
++  }
++  for (CALayer *layer in _movingLayers) {
++    [layer removeObserver:self forKeyPath:@"position" context:kENRMCodeScrollContext];
++    [layer removeObserver:self forKeyPath:@"transform" context:kENRMCodeScrollContext];
++  }
++  _scrollViews = nil;
++  _movingLayers = nil;
++}
++
++// Laid out later in the same frame, once every view of a mount has its place.
++- (void)observeValueForKeyPath:(NSString *)keyPath
++                      ofObject:(id)object
++                        change:(NSDictionary<NSKeyValueChangeKey, id> *)change
++                       context:(void *)context
++{
++  if (context != kENRMCodeScrollContext) {
++    [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
++    return;
++  }
++  [self setNeedsLayout];
++}
++
++- (CGRect)rectToDraw
++{
++  if (self.window == nil) {
++    return CGRectNull;
++  }
++  CGRect rect = self.bounds;
++  for (UIScrollView *scrollView in _scrollViews) {
++    CGRect shown = [scrollView convertRect:scrollView.bounds toView:self];
++    // Sideways only the pane counts: while the screen turns, a row can be laid
++    // out far to the side of the list and still be shown in place.
++    if (scrollView != _scrollViews.firstObject) {
++      shown.origin.x = rect.origin.x;
++      shown.size.width = rect.size.width;
++    }
++    rect = CGRectIntersection(rect, CGRectInset(shown, -kENRMCodeHorizontalMargin, -kENRMCodeVerticalMargin));
++  }
++  return rect;
++}
++
++// Tiles draw on the main thread as the frame commits, so none shows blank.
++- (void)updateTiles
++{
++  CGSize size = self.bounds.size;
++  CGRect rect = [self rectToDraw];
++  NSMutableDictionary<NSValue *, ENRMCodeBlockTileView *> *tiles = [NSMutableDictionary dictionary];
++  if (!CGRectIsEmpty(rect)) {
++    for (CGFloat row = floor(CGRectGetMinY(rect) / kENRMCodeTileSize); row * kENRMCodeTileSize < CGRectGetMaxY(rect);
++         row++) {
++      for (CGFloat column = floor(CGRectGetMinX(rect) / kENRMCodeTileSize);
++           column * kENRMCodeTileSize < CGRectGetMaxX(rect); column++) {
++        NSValue *key = [NSValue valueWithCGPoint:CGPointMake(column, row)];
++        CGFloat x = column * kENRMCodeTileSize;
++        CGFloat y = row * kENRMCodeTileSize;
++        // The last column and row end with the block, and grow with it.
++        CGRect frame =
++            CGRectMake(x, y, MIN(kENRMCodeTileSize, size.width - x), MIN(kENRMCodeTileSize, size.height - y));
++        ENRMCodeBlockTileView *tile = _tiles[key];
++        if (tile == nil) {
++          tile = [[ENRMCodeBlockTileView alloc] initWithFrame:frame];
++          tile.contentView = self;
++          tile.backgroundColor = [UIColor clearColor];
++          tile.userInteractionEnabled = NO;
++          [self addSubview:tile];
++        } else if (!CGRectEqualToRect(tile.frame, frame)) {
++          tile.frame = frame;
++          [tile setNeedsDisplay];
++        }
++        tiles[key] = tile;
++      }
++    }
++  }
++  [_tiles enumerateKeysAndObjectsUsingBlock:^(NSValue *key, ENRMCodeBlockTileView *tile, BOOL *stop) {
++    if (tiles[key] == nil) {
++      [tile removeFromSuperview];
++    }
++  }];
++  _tiles = tiles;
++}
++#endif
++
++- (void)drawCodeInRect:(CGRect)rect
+ {
+   if (!_layoutManager) {
+     return;
+   }
+-  // Only paint the glyphs intersecting the dirty rect; tall blocks skip their
++  // Only paint the glyphs intersecting the rect; tall blocks skip their
+   // off-screen lines. The rect is in view space, the layout in container space.
++#if !TARGET_OS_OSX
++  rect = CGRectInset(rect, 0, -kENRMCodeOverdraw);
++#endif
+   CGRect boundingRect = CGRectOffset(rect, -self.textOrigin.x, -self.textOrigin.y);
+   NSRange glyphRange = [_layoutManager glyphRangeForBoundingRect:boundingRect inTextContainer:_textContainer];
+   [_layoutManager drawGlyphsForGlyphRange:glyphRange atPoint:self.textOrigin];
+@@ -224,6 +411,8 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+   UIFont *_headerFont;
+   UIButton *_copyButton;
+   UITapGestureRecognizer *_tapRecognizer;
++  UILabel *_labelView;
++  UIView *_dividerView;
+ #else
+   NSFont *_headerFont;
+   NSButton *_copyButton;
+@@ -243,8 +432,6 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+   [self rebuildAttributedCode];
+ #if !TARGET_OS_OSX
+   [self setNeedsLayout];
+-  [self setNeedsDisplay];
+-  [_codeContentView setNeedsDisplay];
+ #else
+   self.needsLayout = YES;
+   [self setNeedsDisplay:YES];
+@@ -266,7 +453,7 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+     [self setupScrollView];
+ 
+ #if !TARGET_OS_OSX
+-    self.contentMode = UIViewContentModeRedraw;
++    [self setupBox];
+     self.isAccessibilityElement = YES;
+ 
+     UIContextMenuInteraction *contextMenu = [[UIContextMenuInteraction alloc] initWithDelegate:self];
+@@ -315,7 +502,6 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+   _scrollView.accessibilityElementsHidden = YES;
+   _scrollView.indicatorStyle = darkBackground ? UIScrollViewIndicatorStyleWhite : UIScrollViewIndicatorStyleDefault;
+   _codeContentView.backgroundColor = [UIColor clearColor];
+-  _codeContentView.contentMode = UIViewContentModeRedraw;
+   [_scrollView addSubview:_codeContentView];
+   [_codeContentView addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:self]];
+ #else
+@@ -330,6 +516,43 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+   [self addSubview:_scrollView];
+ }
+ 
++#if !TARGET_OS_OSX
++- (void)setupBox
++{
++  CGFloat borderWidth = [_config codeBlockBorderWidth];
++  CGFloat radius = [_config codeBlockBorderRadius];
++  RCTUIColor *borderColor = [_config codeBlockBorderColor];
++  self.backgroundColor = [_config codeBlockBackgroundColor];
++  // The macOS drawRect: strokes centered on a path inset by half the border,
++  // so the outer corner is half a border larger.
++  self.layer.cornerRadius = radius > 0 ? radius + borderWidth / 2 : 0;
++  self.layer.cornerCurve = kCACornerCurveContinuous;
++  self.layer.borderColor = borderColor.CGColor;
++  self.layer.borderWidth = borderColor ? borderWidth : 0;
++
++  _dividerView = [[UIView alloc] init];
++  _dividerView.userInteractionEnabled = NO;
++  _dividerView.backgroundColor = [[_config codeBlockColor] colorWithAlphaComponent:kENRMHeaderDividerAlpha];
++  [self insertSubview:_dividerView belowSubview:_scrollView];
++
++  _labelView = [[UILabel alloc] init];
++  [self insertSubview:_labelView belowSubview:_scrollView];
++}
++
++- (void)layoutBox
++{
++  CGFloat borderWidth = [_config codeBlockBorderWidth];
++  CGFloat inset = [self contentInset];
++  CGFloat headerH = [self headerHeight];
++  _dividerView.frame =
++      CGRectMake(borderWidth, headerH + inset / 2, MAX(self.bounds.size.width - borderWidth * 2, 0), 1);
++  // Clear of the copy button; a longer name ends in an ellipsis.
++  CGFloat labelMaxWidth = MAX(self.bounds.size.width - inset * 2 - headerH, 0);
++  _labelView.frame = CGRectMake(inset, headerH - _headerLabelLineHeight,
++                                MIN(ceil(_languageLabelSize.width), labelMaxWidth), _headerLabelLineHeight);
++}
++#endif
++
+ - (void)layoutScrollArea
+ {
+   CGFloat borderW = ceil([_config codeBlockBorderWidth]);
+@@ -346,6 +569,8 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+ #if !TARGET_OS_OSX
+   _scrollView.contentSize = CGSizeMake(contentWidth, frame.size.height);
+   _scrollView.scrollEnabled = contentWidth > frame.size.width;
++  // The pane may have changed width alone, which lays out nothing in it.
++  [_codeContentView setNeedsLayout];
+ #endif
+ }
+ 
+@@ -374,6 +599,7 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+ - (void)layoutSubviews
+ {
+   [super layoutSubviews];
++  [self layoutBox];
+   [self layoutHeaderButton];
+   [self layoutScrollArea];
+ }
+@@ -436,8 +662,6 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+ 
+ #if !TARGET_OS_OSX
+   [self setNeedsLayout];
+-  [self setNeedsDisplay];
+-  [_codeContentView setNeedsDisplay];
+ #else
+   self.needsLayout = YES;
+   [self setNeedsDisplay:YES];
+@@ -450,6 +674,9 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+   if (_displayLanguage.length == 0) {
+     _languageLabel = nil;
+     _languageLabelSize = CGSizeZero;
++#if !TARGET_OS_OSX
++    _labelView.attributedText = nil;
++#endif
+     return;
+   }
+   NSMutableDictionary *labelAttributes = [NSMutableDictionary dictionary];
+@@ -460,6 +687,9 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+   }
+   _languageLabel = [[NSAttributedString alloc] initWithString:_displayLanguage attributes:labelAttributes];
+   _languageLabelSize = _languageLabel.size;
++#if !TARGET_OS_OSX
++  _labelView.attributedText = _languageLabel;
++#endif
+ }
+ 
+ - (NSAttributedString *)plainAttributedCode
+@@ -486,6 +716,7 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+   return codeHeight + inset * 2 + headerH;
+ }
+ 
++#if TARGET_OS_OSX
+ - (void)drawRect:(CGRect)rect
+ {
+   CGFloat borderWidth = [_config codeBlockBorderWidth];
+@@ -532,6 +763,7 @@ static BOOL ENRMColorIsDark(RCTUIColor *color)
+     [_languageLabel drawAtPoint:CGPointMake(inset, headerH - _languageLabelSize.height)];
+   }
+ }
++#endif
+ 
+ - (NSString *)fencedMarkdown
+ {
 diff --git a/node_modules/react-native-enriched-markdown/ios/utils/MarkdownExtractor.m b/node_modules/react-native-enriched-markdown/ios/utils/MarkdownExtractor.m
 index 3c4241c..b416877 100644
 --- a/node_modules/react-native-enriched-markdown/ios/utils/MarkdownExtractor.m
