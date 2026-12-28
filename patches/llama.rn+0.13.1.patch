@@ -1057,7 +1057,7 @@ index f4296a2..8ce9548 100644
      return llamaStopCompletion(this.id)
    }
 diff --git a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c
-index dc1a349..8dbaeb8 100644
+index dc1a349..67edf8c 100644
 --- a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c
 +++ b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c
 @@ -43,7 +43,7 @@
@@ -1074,7 +1074,7 @@ index dc1a349..8dbaeb8 100644
  
  #if GGML_USE_LLAMAFILE
 -    if (!params->use_ref && src1->type != vec_dot_type) {
-+    // Float weights only: ggml's own i8mm kernels are faster than llamafile's for Q8_0 and Q4_0.
++    // F32 and F16 weights only, on every CPU: quantized weights deliberately stay on ggml's own kernels.
 +    if (!params->use_ref && src1->type != vec_dot_type && vec_dot_type == GGML_TYPE_F32) {
          const void* wdata = (src1->type == vec_dot_type) ? src1->data : params->wdata;
          const size_t row_size = ggml_row_size(vec_dot_type, ne10);
