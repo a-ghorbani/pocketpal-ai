@@ -546,6 +546,10 @@ describe('position table through the metadata read', () => {
       architecture: 'gpt2',
     });
     expect(model.ggufMetadata?.pos_embd_rows).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('n_ctx stays uncapped'),
+      expect.any(Error),
+    );
     warn.mockRestore();
   });
 });

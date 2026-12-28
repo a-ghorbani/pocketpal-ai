@@ -59,7 +59,7 @@ beforeEach(() => {
       ...stored,
       n_ctx: 2048,
       n_batch: 2048,
-      n_ubatch: 512,
+      n_ubatch: 2048,
     };
   });
   log = jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -84,7 +84,11 @@ describe('n_ctx at a learned position table', () => {
   it('caps a GPT-2 load at its 1024-row table, and the batches follow', async () => {
     const params = await effective(gpt2());
 
-    expect(params).toMatchObject({n_ctx: 1024, n_batch: 1024, n_ubatch: 512});
+    expect(params).toMatchObject({
+      n_ctx: 1024,
+      n_batch: 1024,
+      n_ubatch: 1024,
+    });
     expect(capLines()).toEqual([
       '[ModelStore] n_ctx 2048 capped at 1024: position table 1024 rows',
     ]);
@@ -101,7 +105,7 @@ describe('n_ctx at a learned position table', () => {
 
     const params = await effective(gpt2());
 
-    expect(params).toMatchObject({n_ctx: 512, n_batch: 512});
+    expect(params).toMatchObject({n_ctx: 512, n_batch: 512, n_ubatch: 512});
     expect(capLines()).toEqual([]);
   });
 

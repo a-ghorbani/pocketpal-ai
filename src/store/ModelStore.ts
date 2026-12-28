@@ -259,7 +259,10 @@ const readTensorTailBytes = async (
     }
     return {tied_embd_bytes, lazy_bytes, pos_embd_rows};
   } catch (error) {
-    warn(error);
+    console.warn(
+      '[ModelStore] GGUF tensor scan failed; the estimate uses its bound and n_ctx stays uncapped:',
+      error,
+    );
     return {};
   }
 };
