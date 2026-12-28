@@ -825,9 +825,10 @@ describe('a file acted on before its details load', () => {
       .UNSAFE_getAllByType(IconButton)
       .find(b => b.props.testID === 'bookmark-button')!.props.icon;
 
-  it('stores no model without a size from the Vision sheet', async () => {
+  it('stores and starts nothing from the Vision sheet', async () => {
     await pressSheetDownload(renderFileCard(unsized()));
-    expect(unsizedRecords()).toEqual([]);
+    expect(modelStore.models).toEqual([]);
+    expect(started).toEqual([]);
   });
 
   it('stores no model without a size from the bookmark', async () => {
