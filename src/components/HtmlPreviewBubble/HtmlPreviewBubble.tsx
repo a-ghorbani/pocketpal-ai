@@ -83,7 +83,8 @@ const FRAGMENT_STYLES = `<style>
 
 // Runs in the outer document only: the page's own frame never gets scripts in
 // the chat. The text that is checked is the text that is framed. Anything that
-// throws, or is left after the second pass, leaves the frame empty.
+// throws, or is left after the second pass, leaves the frame empty. No `<link`
+// may stand in that text, parsed or not.
 const IN_ROW_CLEANER = `<script>{
 const parse = text => new DOMParser().parseFromString(text, 'text/html');
 const clean = root => {
@@ -94,10 +95,10 @@ const clean = root => {
     .forEach(e => { found++; e.remove(); });
   root.querySelectorAll('a,area').forEach(e => [...e.attributes].forEach(x => {
     const isHref = x.localName == 'href';
-    const isHtmlHref = isHref && typeof e.href == 'string';
-    if (/^(ping|target)$/.test(x.localName) || isHref && !(isHtmlHref && x.value == '#')) {
+    if (/^(ping|target)$/.test(x.localName) || isHref && x.value[0] != '#') {
       found++;
-      isHtmlHref ? x.value = '#' : e.removeAttributeNode(x);
+      // SVG links ignore the base target, so they lose the address.
+      isHref && typeof e.href == 'string' ? x.value = '#' : e.removeAttributeNode(x);
     }
   }));
   return found;
@@ -105,14 +106,16 @@ const clean = root => {
 const doctype = '<!DOCTYPE html>', frame = document.querySelector('iframe');
 const page = parse(doctype + frame.dataset.page);
 clean(page);
-const text = doctype + frame.dataset.head + page.documentElement.outerHTML;
+const text = (doctype + frame.dataset.head + page.documentElement.outerHTML)
+  .replace(/<link/gi, '&lt;link');
 const check = parse(text);
-check.querySelector('base').remove();
+const appBase = check.querySelector('base');
+appBase.remove();
 if (!clean(check)) frame.srcdoc = text;
 }</script>`;
 
 const escapeAttribute = (text: string) =>
-  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 const pageHead = (html: string) =>
   /^\s*(<html|<!doctype\s[^]*<(html|head))[\s>]/i.test(html)

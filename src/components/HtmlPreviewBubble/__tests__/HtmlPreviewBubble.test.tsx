@@ -1,5 +1,6 @@
 import React from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
+import {JSDOM} from 'jsdom';
 
 import {fireEvent, render} from '../../../../jest/test-utils';
 import {HtmlPreviewBubble} from '../HtmlPreviewBubble';
@@ -18,7 +19,10 @@ const renderViews = (html: string) => {
 };
 
 const unescape = (value: string) =>
-  value.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  value
+    .replace(/&lt;/g, '<')
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&');
 
 const splitDocument = (doc: string) => {
   const [, before, head = '', page, after] = doc.match(
@@ -193,20 +197,20 @@ describe('HtmlPreviewBubble', () => {
       const {doc} = show('<p>unique</p>');
       expect(doc).not.toMatch(/ srcdoc="/);
       expect(doc.split('unique')).toHaveLength(2);
-      expect(doc).toContain(' data-page="<p>unique</p>"');
+      expect(doc).toContain(' data-page="&lt;p>unique&lt;/p>"');
     });
 
     it('frames exactly the text it checked', () => {
       const model = '<p title="a">&amp;</p>';
       const {frame, texts, framed, error} = show(
         model,
-        tree([], '<html>cleaned</html>'),
+        tree([], '<html>cleaned<link></html>'),
         tree([appBase()]),
       );
       expect(error).toBeUndefined();
       expect(texts).toEqual([
         `<!DOCTYPE html>${model}`,
-        `<!DOCTYPE html>${frame.dataset.head}<html>cleaned</html>`,
+        `<!DOCTYPE html>${frame.dataset.head}<html>cleaned&lt;link></html>`,
       ]);
       expect(framed).toEqual([texts[1]]);
       expect(frame.dataset.head).toMatch(
@@ -214,53 +218,68 @@ describe('HtmlPreviewBubble', () => {
       );
     });
 
-    it('drops outside references and link addresses, also in templates', () => {
-      const attributes = () => [
-        {localName: 'href', value: 'https://example.com/'},
-        {localName: 'target', value: '_blank'},
-        {localName: 'ping', value: 'https://example.com/'},
-        {localName: 'class', value: 'x'},
-      ];
-      const link = element('a', {href: 'x', attributes: attributes()});
-      const area = element('area', {href: 'x', attributes: attributes()});
-      const svgLink = element('a', {href: {}, attributes: attributes()});
-      const svgHashLink = element('a', {
-        href: {},
-        attributes: [{localName: 'href', value: '#'}],
-      });
-      const inner = tree([element('link'), element('p')]);
-      const outer = tree([element('p'), element('template', {content: inner})]);
-      const page = tree([
-        ...['link', 'base', 'iframe', 'frame', 'object', 'embed'].map(tag =>
-          element(tag),
-        ),
-        element('[srcdoc]'),
-        element('[attributeName$=href]'),
-        element('template', {content: outer}),
-        link,
-        area,
-        svgLink,
-        svgHashLink,
-      ]);
-      const {framed} = show('<p>Hi</p>', page, tree([appBase()]));
+    describe('on a real DOM', () => {
+      const web = 'https://example.com';
+      const hint = `<link rel="preconnect" href="${web}">`;
 
-      expect(framed).toHaveLength(1);
-      expect(page.elements.map(e => e.tag)).toEqual([
-        'template',
-        'a',
-        'area',
-        'a',
-        'a',
-      ]);
-      expect(inner.elements.map(e => e.tag)).toEqual(['p']);
-      const htmlLink = [
-        {localName: 'href', value: '#'},
-        {localName: 'class', value: 'x'},
-      ];
-      expect(link.attributes).toEqual(htmlLink);
-      expect(area.attributes).toEqual(htmlLink);
-      expect(svgLink.attributes).toEqual([{localName: 'class', value: 'x'}]);
-      expect(svgHashLink.attributes).toEqual([]);
+      const framedText = (model: string) => {
+        const {window} = new JSDOM(renderViews(model).inRow.source.html, {
+          runScripts: 'dangerously',
+        });
+        return window.document.querySelector('iframe')!.getAttribute('srcdoc');
+      };
+      const framedBody = (model: string) =>
+        framedText(model)?.match(
+          /^[^]*<\/head><body>([^]*)<\/body><\/html>$/,
+        )?.[1];
+
+      it('shows a page with an ordinary link', () => {
+        expect(framedBody(`<p>See <a href="${web}">this</a>.</p>`)).toBe(
+          '<p>See <a href="#">this</a>.</p>',
+        );
+      });
+
+      it('drops outside references and link addresses, and keeps the rest', () => {
+        const outside = `target="_blank" ping="${web}" href="${web}"`;
+        const model = [
+          `<p>0</p><img alt="x"><a class="b" ${outside}>1</a><a href="#a">2</a>`,
+          `<map><area ${outside}><area href="#a"></map>`,
+          `<svg><a href="${web}">3</a><a xlink:href="${web}">4</a>`,
+          `<a xlink:href="#a">5<set attributeName="xlink:href" to="${web}"></set></a><frame></frame></svg>`,
+          `${hint}<base href="${web}"><iframe></iframe><object></object><embed>`,
+          '<p srcdoc="x">6</p>',
+          `<template><b>7</b><template>${hint}</template></template>`,
+        ];
+        expect(framedBody(model.join('\n'))).toBe(
+          [
+            '<p>0</p><img alt="x"><a class="b" href="#">1</a><a href="#a">2</a>',
+            '<map><area href="#"><area href="#a"></map>',
+            '<svg><a>3</a><a>4</a>',
+            '<a xlink:href="#a">5</a></svg>',
+            '',
+            '',
+            '<template><b>7</b><template></template></template>',
+          ].join('\n'),
+        );
+      });
+
+      it.each([
+        ['comments', `<p>x</p><!--${hint}${hint.toUpperCase()}-->`],
+        ['a style', `<p>x</p><style>/* ${hint} */</style>`],
+        ['an attribute', `<p title='${hint}'>x</p>`],
+      ])('leaves no link tag in the text for one in %s', (_, model) => {
+        const text = framedText(model);
+        expect(text).toContain('preconnect');
+        expect(text).not.toMatch(/<link/i);
+      });
+
+      it('stays empty when a link address is left at the check', () => {
+        expect(
+          framedText(
+            `<math><mtext><p><table><p><hr><mglyph><style><img><a target=_blank href="${web}">x</a></style></mglyph></table>`,
+          ),
+        ).toBeNull();
+      });
     });
 
     it.each([
@@ -294,6 +313,10 @@ describe('HtmlPreviewBubble', () => {
       ['parsing fails', () => [new Error('parse')]],
       ['the check cannot parse', () => [tree([]), new Error('parse')]],
       [
+        'the check breaks off',
+        () => [tree([]), tree([appBase(), element('template')])],
+      ],
+      [
         'the page cannot be written back',
         () => [
           {
@@ -309,6 +332,29 @@ describe('HtmlPreviewBubble', () => {
       expect(error).toBeDefined();
       expect(framed).toEqual([]);
     });
+  });
+
+  it.each([
+    ['inRow', 'data-head'],
+    ['inRow', 'data-page'],
+    ['fullscreen', 'srcdoc'],
+  ] as const)('holds no bare tag of the page (%s, %s)', (view, name) => {
+    const doc: string = renderViews('<p>x</p><link rel="icon">')[view].source
+      .html;
+    const value = doc.split(` ${name}="`)[1].split('"')[0];
+    expect(value).toContain('&lt;');
+    expect(value).not.toContain('<');
+  });
+
+  it('shows the new page in both views when the html changes', () => {
+    const {getByTestId, rerender} = render(<HtmlPreviewBubble html={html} />, {
+      withNavigation: true,
+    });
+    rerender(<HtmlPreviewBubble html="<p>changed</p>" />);
+    fireEvent.press(getByTestId('html-preview-bubble-collapsed'));
+    for (const id of ['html-preview-webview', 'html-preview-modal-webview']) {
+      expect(getByTestId(id).props.source.html).toContain('changed');
+    }
   });
 
   it.each(['inRow', 'fullscreen'] as const)(
