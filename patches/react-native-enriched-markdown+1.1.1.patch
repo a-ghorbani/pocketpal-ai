@@ -343,7 +343,7 @@ index a555419..0c7d5bb 100644
        return nil;
    }
 diff --git a/node_modules/react-native-enriched-markdown/ios/segments/ENRMCodeBlockContainerView.m b/node_modules/react-native-enriched-markdown/ios/segments/ENRMCodeBlockContainerView.m
-index 0c022cf..aea8a96 100644
+index 0c022cf..6b872af 100644
 --- a/node_modules/react-native-enriched-markdown/ios/segments/ENRMCodeBlockContainerView.m
 +++ b/node_modules/react-native-enriched-markdown/ios/segments/ENRMCodeBlockContainerView.m
 @@ -9,9 +9,11 @@
@@ -369,7 +369,7 @@ index 0c022cf..aea8a96 100644
 +static const CGFloat kENRMCodeTileSize = 256;
 +// Code is drawn this far beyond what the scroll views show.
 +static const CGFloat kENRMCodeVerticalMargin = 600;
-+static const CGFloat kENRMCodeHorizontalMargin = 128;
++static const CGFloat kENRMCodeHorizontalMargin = 512;
 +// Glyphs can reach past their line (a tight line height, an emoji), so a tile
 +// also draws the lines this close to it.
 +static const CGFloat kENRMCodeOverdraw = 64;
