@@ -36,6 +36,7 @@ import {
 import {checkGpuSupport} from '../utils/deviceCapabilities';
 import {resolveDeviceSelection} from '../utils/deviceSelection';
 import {LOAD_LAZY_MODE, lazyTensorNames} from '../utils/lazyTensors';
+import {positionTableRows} from '../utils/positionTable';
 import {
   deepMerge,
   getSHA256Hash,
@@ -207,12 +208,13 @@ const readTensorTailBytes = async (
   modelInfo: Record<string, unknown>,
   architecture: string,
   modelSize: number,
-): Promise<Partial<Pick<GGUFMetadata, 'tied_embd_bytes' | 'lazy_bytes'>>> => {
+): Promise<
+  Partial<
+    Pick<GGUFMetadata, 'tied_embd_bytes' | 'lazy_bytes' | 'pos_embd_rows'>
+  >
+> => {
   const readsTiedCopy = Platform.OS === 'android';
   const lazyNames = lazyTensorNames(architecture);
-  if (!readsTiedCopy && !lazyNames) {
-    return {};
-  }
   const warn = (error: unknown) =>
     console.warn(
       '[ModelStore] GGUF tensor scan failed; the estimate counts its bound:',
@@ -244,7 +246,14 @@ const readTensorTailBytes = async (
     if (lazyNames && lazy_bytes === undefined) {
       warn(new Error('unrecognised lazy tensor'));
     }
-    return {tied_embd_bytes, lazy_bytes};
+    const pos_embd_rows = tail.posEmbd && positionTableRows(tail.posEmbd);
+    if (tail.posEmbd && pos_embd_rows === undefined) {
+      console.warn(
+        '[ModelStore] position_embd.weight has unrecognised dims; n_ctx stays uncapped:',
+        tail.posEmbd.dims,
+      );
+    }
+    return {tied_embd_bytes, lazy_bytes, pos_embd_rows};
   } catch (error) {
     warn(error);
     return {};
@@ -2096,12 +2105,13 @@ class ModelStore {
       const has_trunk = metadata.nextn_predict_layers
         ? await this.readHasTrunk(model, filePath, modelInfo)
         : undefined;
-      const {tied_embd_bytes, lazy_bytes} = await readTensorTailBytes(
-        filePath,
-        modelInfo as Record<string, unknown>,
-        metadata.architecture,
-        model.size,
-      );
+      const {tied_embd_bytes, lazy_bytes, pos_embd_rows} =
+        await readTensorTailBytes(
+          filePath,
+          modelInfo as Record<string, unknown>,
+          metadata.architecture,
+          model.size,
+        );
 
       const paramCount = parseSizeLabel(
         (modelInfo as any)['general.size_label'],
@@ -2113,6 +2123,7 @@ class ModelStore {
           has_trunk,
           tied_embd_bytes,
           lazy_bytes,
+          pos_embd_rows,
         };
         if (!model.params && paramCount) {
           model.params = paramCount;

@@ -347,7 +347,7 @@ describe('tensor scan through the metadata read', () => {
     const model = await read();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 4,
+      metadataVersion: 6,
       n_vocab: 65536,
       tied_embd_bytes: 1024 * 65536 * (210 / 256),
     });
@@ -368,15 +368,16 @@ describe('tensor scan through the metadata read', () => {
     expect(tailLength).toBeLessThanOrEqual(tensorCount * 119 + 32);
   });
 
-  it('runs no scan on iOS and stores no tied copy', async () => {
+  it('scans on iOS too, and stores no tied copy there', async () => {
     setOS('ios');
     (RNFS.read as jest.Mock).mockImplementation(localReadFor(header));
 
     const model = await read();
 
-    expect(RNFS.read).not.toHaveBeenCalled();
-    expect(model.ggufMetadata).toMatchObject({metadataVersion: 4});
+    expect(RNFS.read).toHaveBeenCalledTimes(2);
+    expect(model.ggufMetadata).toMatchObject({metadataVersion: 6});
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
+    expect(model.ggufMetadata?.pos_embd_rows).toBeUndefined();
   });
 
   it('keeps the metadata, without the field, when the scan fails, and counts the Q8_0 bound', async () => {
@@ -399,7 +400,7 @@ describe('tensor scan through the metadata read', () => {
       },
     };
 
-    expect(model.ggufMetadata).toMatchObject({metadataVersion: 4});
+    expect(model.ggufMetadata).toMatchObject({metadataVersion: 6});
     expect(model.ggufMetadata).not.toHaveProperty('tied_embd_bytes', 0);
     expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
     expect(
@@ -431,7 +432,7 @@ describe('tensor scan through the metadata read', () => {
 
       const model = await read(layout);
 
-      expect(model.ggufMetadata).toMatchObject({metadataVersion: 4});
+      expect(model.ggufMetadata).toMatchObject({metadataVersion: 6});
       expect(model.ggufMetadata?.tied_embd_bytes).toBeUndefined();
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('tensor scan failed'),
@@ -440,6 +441,113 @@ describe('tensor scan through the metadata read', () => {
       warn.mockRestore();
     },
   );
+});
+
+describe('position table through the metadata read', () => {
+  const gpt2: GGUFMemoryFixture = 'QuantFactory_gpt2.Q4_0';
+  const read = async (
+    tail: GGUFTailFixture,
+    os: string,
+    metadata: GGUFMemoryFixture = gpt2,
+  ) => {
+    setOS(os);
+    const captured = ggufTail(tail);
+    (RNFS.read as jest.Mock).mockImplementation(captured.read);
+    (loadLlamaModelInfo as jest.Mock).mockResolvedValueOnce(
+      ggufMetadata(metadata),
+    );
+    const model = createModel({
+      id: tail,
+      filename: `${tail}.gguf`,
+      size: captured.fileSize,
+      isDownloaded: true,
+      ggufMetadata: undefined,
+    }) as Model;
+    await modelStore.fetchAndPersistGGUFMetadata(model);
+    return model;
+  };
+
+  beforeEach(() => {
+    (loadLlamaModelInfo as jest.Mock).mockReset();
+    (readLocalGGUFTensorTail as jest.Mock).mockImplementation(
+      jest.requireActual('../../utils/ggufHeader').readLocalGGUFTensorTail,
+    );
+  });
+
+  afterEach(() => {
+    (RNFS.read as jest.Mock).mockReset();
+    (readLocalGGUFTensorTail as jest.Mock).mockReset();
+    setOS(originalOS);
+  });
+
+  it.each([
+    ['android', 'QuantFactory_gpt2.Q4_0'],
+    ['android', 'RichardErkhov_gpt2.Q4_0'],
+    ['ios', 'QuantFactory_gpt2.Q4_0'],
+    ['ios', 'RichardErkhov_gpt2.Q4_0'],
+  ] as const)('stores the rows on %s for %s', async (os, tail) => {
+    const model = await read(tail, os);
+
+    expect(model.ggufMetadata).toMatchObject({
+      metadataVersion: 6,
+      architecture: 'gpt2',
+      context_length: 1024,
+      pos_embd_rows: 1024,
+    });
+  });
+
+  it('stores no rows for a RoPE model', async () => {
+    const model = await read(
+      'gemma-4-E2B-it-Q4_0',
+      'ios',
+      'gemma-4-E2B-it-Q4_0',
+    );
+
+    expect(model.ggufMetadata?.lazy_bytes).toBe(
+      ggufTail('gemma-4-E2B-it-Q4_0').lazyBytes,
+    );
+    expect(model.ggufMetadata?.pos_embd_rows).toBeUndefined();
+  });
+
+  it.each([
+    ['one dim', [1024]],
+    ['three dims', [768, 1024, 1]],
+    ['a zero dim', [768, 0]],
+    ['a dim past 2^53', [768, 2 ** 53 + 2]],
+  ])('stores no rows for a table with %s', async (_case, dims) => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    (readLocalGGUFTensorTail as jest.Mock).mockResolvedValueOnce({
+      posEmbd: {type: 0, dims},
+      hasOutput: true,
+      spans: {},
+    });
+
+    const model = await read('QuantFactory_gpt2.Q4_0', 'android');
+
+    expect(model.ggufMetadata).toMatchObject({architecture: 'gpt2'});
+    expect(model.ggufMetadata?.pos_embd_rows).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('position_embd.weight'),
+      dims,
+    );
+    warn.mockRestore();
+  });
+
+  it('keeps the metadata without rows when the scan throws', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    (readLocalGGUFTensorTail as jest.Mock).mockRejectedValueOnce(
+      new Error('gguf tensor count out of range'),
+    );
+
+    const model = await read('QuantFactory_gpt2.Q4_0', 'ios');
+
+    expect(model.ggufMetadata).toMatchObject({
+      metadataVersion: 6,
+      architecture: 'gpt2',
+    });
+    expect(model.ggufMetadata?.pos_embd_rows).toBeUndefined();
+    warn.mockRestore();
+  });
 });
 
 describe('lazy tensors through the metadata read', () => {
@@ -498,7 +606,7 @@ describe('lazy tensors through the metadata read', () => {
         const model = await read(tail);
 
         expect(model.ggufMetadata).toMatchObject({
-          metadataVersion: 4,
+          metadataVersion: 6,
           architecture: 'gemma4',
           lazy_bytes: ggufTail(tail).lazyBytes,
         });
@@ -514,7 +622,8 @@ describe('lazy tensors through the metadata read', () => {
 
       expect(model.ggufMetadata).toMatchObject({architecture: 'gemma3n'});
       expect(model.ggufMetadata?.lazy_bytes).toBeUndefined();
-      expect(RNFS.read).toHaveBeenCalledTimes(os === 'ios' ? 0 : 2);
+      expect(model.ggufMetadata?.pos_embd_rows).toBeUndefined();
+      expect(RNFS.read).toHaveBeenCalledTimes(2);
     });
 
     it('lowers the E2B estimate by the per-layer embedding, on the metadata path', async () => {
@@ -602,7 +711,7 @@ describe('lazy tensors through the metadata read', () => {
     const model = await read('gemma-4-E2B-it-Q4_0', overCap);
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 4,
+      metadataVersion: 6,
       architecture: 'gemma4',
     });
     expect(model.ggufMetadata?.lazy_bytes).toBeUndefined();
@@ -684,7 +793,7 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 4,
+      metadataVersion: 6,
       n_head_kv: 8,
       context_length: 128000,
     });
@@ -742,7 +851,7 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toMatchObject({
-      metadataVersion: 4,
+      metadataVersion: 6,
       nextn_predict_layers: 1,
       context_length: 262144,
     });

@@ -151,7 +151,20 @@ describe('draft-only GGUF after its header is read (real headers)', () => {
     expect(isDraftOnlyModel(record)).toBe(true);
   });
 
-  it('reads the trunk from the 24-byte prefix and the tail window only', async () => {
+  const prefixAndWindow = (header: HeaderFixture) => {
+    const path = (RNFS.read as jest.Mock).mock.calls[0][0];
+    return [
+      [path, 24, 0, 'base64'],
+      [
+        path,
+        header.tail.length,
+        header.modelInfo.data_offset - header.tail.length,
+        'base64',
+      ],
+    ];
+  };
+
+  it('reads the trunk and the tensor tail from the 24-byte prefix and the tail window only', async () => {
     const model = hfRecord(
       'ggml-org',
       'Qwen3.5-4B-GGUF',
@@ -160,19 +173,13 @@ describe('draft-only GGUF after its header is read (real headers)', () => {
 
     await readHeader(model, mtpQwen35_4B);
 
-    const path = (RNFS.read as jest.Mock).mock.calls[0][0];
     expect((RNFS.read as jest.Mock).mock.calls).toEqual([
-      [path, 24, 0, 'base64'],
-      [
-        path,
-        mtpQwen35_4B.tail.length,
-        mtpQwen35_4B.modelInfo.data_offset - mtpQwen35_4B.tail.length,
-        'base64',
-      ],
+      ...prefixAndWindow(mtpQwen35_4B),
+      ...prefixAndWindow(mtpQwen35_4B),
     ]);
   });
 
-  it('reads no tensor names for a header without MTP layers', async () => {
+  it('reads the tensor tail but no trunk for a header without MTP layers', async () => {
     const model = hfRecord(
       'ggml-org',
       'Qwen3.5-4B-GGUF',
@@ -181,7 +188,9 @@ describe('draft-only GGUF after its header is read (real headers)', () => {
 
     await readHeader(model, qwen35_4B);
 
-    expect(RNFS.read).not.toHaveBeenCalled();
+    expect((RNFS.read as jest.Mock).mock.calls).toEqual(
+      prefixAndWindow(qwen35_4B),
+    );
     expect(model.ggufMetadata?.has_trunk).toBeUndefined();
   });
 
