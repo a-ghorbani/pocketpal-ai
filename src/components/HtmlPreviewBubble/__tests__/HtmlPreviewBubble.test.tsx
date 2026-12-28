@@ -64,6 +64,7 @@ describe('HtmlPreviewBubble', () => {
     ],
     ['quotes and tags', '<p title="a">"></iframe><p>Hi</p>'],
     ['entities', '<p>&quot;&amp;quot;&lt;</p>'],
+    ['replacement patterns', "<p>$& $` $' $1</p>"],
   ])('keeps a page with %s inside the frame, after the CSP', (_, model) => {
     const views = renderViews(model);
     const reference = renderViews(html);
@@ -77,7 +78,13 @@ describe('HtmlPreviewBubble', () => {
       expect(before).toMatch(
         /^<!DOCTYPE html>\s*<html>\s*<head>\s*<meta charset="utf-8" \/>\s*<meta http-equiv="Content-Security-Policy" content="default-src 'none';/,
       );
-      expect(page.startsWith('<base target="_top" />')).toBe(true);
+      expect(before).toContain(
+        '<meta name="viewport" content="width=device-width, initial-scale=1" />',
+      );
+      expect(
+        page.startsWith('<base href="about:srcdoc" target="_top" />'),
+      ).toBe(true);
+      expect(page).toContain('<style data-preview-override>');
       expect(page.endsWith(model)).toBe(true);
     }
   });
@@ -86,6 +93,7 @@ describe('HtmlPreviewBubble', () => {
     ['<p>Hi</p>', true],
     ['<header>Hi</header>', true],
     ['<!doctype html><body><p>Hi</p></body>', true],
+    ['<!doctype html><header>Hi</header>', true],
     ['<!DOCTYPE html>\n<title>Hi</title><p>Hi</p>', true],
     ['\n<!DOCTYPE html>\n<html></html>', false],
     ['<!doctype html><head></head><p>Hi</p>', false],
@@ -139,73 +147,88 @@ describe('HtmlPreviewBubble', () => {
     },
   );
 
-  describe('section links in a page', () => {
-    const follow = (href: string, targets = {}, defaultPrevented = false) => {
+  /* eslint-disable no-script-url */
+  describe('links in a page', () => {
+    const tap = (
+      attributes: Record<string, string>,
+      {tag = 'a', defaultPrevented = false} = {},
+    ) => {
       const {page} = splitDocument(renderViews(html).fullscreen.source.html);
       const script = page.match(/<script>([^]*?)<\/script>/)![1];
-      const {ids = {}, names = {}} = targets as Record<string, any>;
-      const location = {hash: ''};
-      const scrollTo = jest.fn();
-      const preventDefault = jest.fn();
-      let click: (event: object) => void = () => {};
+      const listeners: Record<string, (event: object) => void> = {};
+      const later: string[] = [];
       // eslint-disable-next-line no-new-func
-      new Function(
-        'addEventListener',
-        'document',
-        'location',
-        'scrollTo',
-        script,
-      )(
-        (_: string, listener: typeof click) => (click = listener),
-        {
-          getElementById: (id: string) => ids[id] ?? null,
-          getElementsByName: (name: string) => names[name] ?? [],
+      new Function('addEventListener', 'setTimeout', script)(
+        (type: string, listener: (event: object) => void) => {
+          listeners[type] = listener;
         },
-        location,
-        scrollTo,
+        (code: string) => later.push(code),
       );
       const link = {
-        getAttribute: (name: string) => (name === 'href' ? href : null),
+        getAttribute: (name: string) => attributes[name] ?? null,
+        setAttribute: (name: string, value: string) => {
+          attributes[name] = value;
+        },
       };
-      click({
+      const preventDefault = jest.fn();
+      listeners.click?.({
         defaultPrevented,
         preventDefault,
-        target: {closest: () => (href.startsWith('#') ? link : null)},
+        target: {
+          closest: (selector: string) =>
+            selector.split(',').includes(tag) ? link : null,
+        },
       });
-      return {hash: location.hash, scrollTo, preventDefault};
+      return {
+        target: attributes.target,
+        cancelled: preventDefault.mock.calls.length > 0,
+        later,
+      };
     };
 
     it.each([
-      ['an id', '#a', 'ids', 'a'],
-      ['an encoded id', '#a%20b', 'ids', 'a b'],
-      ['an id with a bare percent sign', '#50%', 'ids', '50%'],
-      ['a name', '#n', 'names', 'n'],
-    ])('sets the hash and scrolls to %s', (_, href, kind, key) => {
-      const element = {scrollIntoView: jest.fn()};
-      const {hash} = follow(href, {
-        [kind]: {[key]: kind === 'names' ? [element] : element},
+      ['#a', {href: '#a'}, 'a'],
+      ['#', {href: '#'}, 'a'],
+      ['an SVG #a', {'xlink:href': '#a'}, 'a'],
+      ['an image map #a', {href: '#a'}, 'area'],
+    ])('stay in the page for %s', (_, attributes, tag) => {
+      expect(tap({...attributes}, {tag})).toEqual({
+        target: '_self',
+        cancelled: false,
+        later: [],
       });
-      expect(hash).toBe(href);
-      expect(element.scrollIntoView).toHaveBeenCalledTimes(1);
     });
 
-    it('sets the hash without scrolling when the page has no such section', () => {
-      const {hash, scrollTo} = follow('#/two');
-      expect(hash).toBe('#/two');
-      expect(scrollTo).not.toHaveBeenCalled();
+    it.each([
+      ['javascript:go()', 'go()'],
+      ['JavaScript:go()', 'go()'],
+      ['javascript:var%20x=7%4', 'var x=7%4'],
+    ])('run %s once, after the click', (href, code) => {
+      expect(tap({href})).toEqual({
+        target: undefined,
+        cancelled: true,
+        later: [code],
+      });
     });
 
-    it.each(['#', '#top'])('scrolls to the top for %s', href => {
-      expect(follow(href).scrollTo).toHaveBeenCalledWith(0, 0);
+    it.each([
+      ['a web link', {href: 'https://example.com/#a'}, false],
+      ['a link without an address', {}, false],
+      ['a # link the page handled', {href: '#a'}, true],
+      ['a script link the page cancelled', {href: 'javascript:go()'}, true],
+    ])('leave %s alone', (_, attributes, defaultPrevented) => {
+      expect(tap({...attributes}, {defaultPrevented})).toEqual({
+        target: undefined,
+        cancelled: false,
+        later: [],
+      });
     });
 
-    it('leaves other links and handled clicks alone', () => {
-      expect(
-        follow('https://example.com/').preventDefault,
-      ).not.toHaveBeenCalled();
-      expect(follow('#a', {}, true).hash).toBe('');
+    it('ignore a tap outside a link', () => {
+      expect(tap({href: '#a'}, {tag: 'p'}).target).toBeUndefined();
     });
   });
+  /* eslint-enable no-script-url */
 
   it('opens the fullscreen modal on press and closes it via the close button', () => {
     // In the jest RN mock, <Modal> renders its children only while visible.

@@ -40,22 +40,20 @@ interface HtmlPreviewBubbleProps {
 const CSP =
   "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; img-src data:; font-src data:";
 
-// The base target keeps a tapped link from replacing the preview, but it also
-// stops `#section` links, so the script follows those.
-const PAGE_HEAD = `<base target="_top" />
+// The base makes `#x` mean this page, and keeps any other tapped link from
+// replacing it. That also stops `#` and `javascript:` links, so the script
+// sends the first to the page itself and runs the second.
+const PAGE_HEAD = `<base href="about:srcdoc" target="_top" />
 <script>
 addEventListener('click', e => {
-  if (e.defaultPrevented) return;
-  const a = e.target.closest && e.target.closest('a[*|href^="#"]');
-  if (!a) return;
-  e.preventDefault();
-  const hash = a.getAttribute('href') || a.getAttribute('xlink:href');
-  let id = hash.slice(1);
-  try { id = decodeURIComponent(id); } catch {}
-  const t = document.getElementById(id) || document.getElementsByName(id)[0];
-  location.hash = hash;
-  if (t) t.scrollIntoView();
-  else if (/^(top)?$/i.test(id)) scrollTo(0, 0);
+  const a = e.target.closest && e.target.closest('a,area');
+  if (!a || e.defaultPrevented) return;
+  const url = a.getAttribute('href') || a.getAttribute('xlink:href') || '';
+  if (url[0] == '#') a.setAttribute('target', '_self');
+  if (/^javascript:/i.test(url)) {
+    e.preventDefault();
+    setTimeout(unescape(url.slice(11)));
+  }
 });
 </script>
 <style data-preview-override>
