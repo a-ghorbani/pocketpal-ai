@@ -43,6 +43,7 @@ import {
 import {
   getModelProjector,
   getModelSizeString,
+  isSizeKnown,
   L10nContext,
   checkModelFileIntegrity,
   getModelSkills,
@@ -102,6 +103,7 @@ export const ModelCard: React.FC<ModelCardProps> = observer(
     const {isOk: storageOk, message: storageNOkMessage} = useStorageCheck(
       model,
       {
+        enabled: isSizeKnown(model.size),
         enablePeriodicCheck: true,
         checkInterval: 10000,
       },

@@ -336,6 +336,9 @@ export const getModelDescription = (
   return `${l10nData.models.modelDescription.size}${sizeString}${l10nData.models.modelDescription.separator}${l10nData.models.modelDescription.parameters}${paramsString}`;
 };
 
+/** False for a file stored before its details were read: its size is then 0. */
+export const isSizeKnown = (size?: number): size is number => (size ?? 0) > 0;
+
 export async function hasEnoughSpace(model: Model): Promise<boolean> {
   try {
     const requiredSpaceBytes = getRequiredSpace(model);

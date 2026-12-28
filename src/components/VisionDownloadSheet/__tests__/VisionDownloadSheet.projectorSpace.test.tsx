@@ -336,7 +336,7 @@ describe('projector size source', () => {
 
 describe('model without a size', () => {
   it.each([true, false])(
-    'shows no size and is not offered for download, Vision %s',
+    'shows no size and is offered for download, Vision %s',
     async vision => {
       await store(projectors[0].id, vision);
       runInAction(() => {
@@ -347,7 +347,7 @@ describe('model without a size', () => {
       );
       const view = renderModelCard();
       await settle();
-      expect(view.canDownload()).toBe(false);
+      expect(view.canDownload()).toBe(true);
     },
   );
 
@@ -907,6 +907,22 @@ describe('a file acted on before its details load', () => {
         temperature: 0.123,
         projector: p.id,
       });
+    },
+  );
+
+  it.each(each)(
+    'a stored model without a size is refused when it does not fit with %s',
+    async (_n, p) => {
+      await storeUnsized(p.id);
+      free = T + p.size - 1;
+      await act(async () => {
+        await modelStore.checkSpaceAndDownload(id);
+      });
+      expect({
+        started,
+        size: record().size,
+        error: modelStore.downloadError?.code,
+      }).toEqual({started: [], size: T, error: 'storage'});
     },
   );
 

@@ -41,6 +41,8 @@ import {
   getSHA256Hash,
   hfAsModel,
   getMmprojFiles,
+  getModelProjector,
+  isSizeKnown,
   filterProjectionModels,
   inferRepoFromModelId,
   parseSizeLabel,
@@ -1816,6 +1818,37 @@ class ModelStore {
     }
   };
 
+  /**
+   * Reads the size a tapped model, or the projector its space check counts, was
+   * stored without. Fills the whole repo, as the projector can still change.
+   */
+  private fillFileDetails = async (model: Model, authToken: string | null) => {
+    const needsDetails = (m: Model) => !m.isDownloaded && !isSizeKnown(m.size);
+    const projectorId = getModelProjector(model)?.id;
+    const repoId = model.hfModel?.id;
+    if (
+      !repoId ||
+      !this.models.some(
+        m => (m === model || m.id === projectorId) && needsDetails(m),
+      )
+    ) {
+      return;
+    }
+
+    const details = await fetchModelFilesDetails(repoId, authToken);
+    runInAction(() => {
+      for (const record of this.models.filter(needsDetails)) {
+        const {hfModel, hfModelFile} = record;
+        const file = details.find(d => d.path === hfModelFile?.rfilename);
+        if (hfModel?.id === repoId && hfModelFile && file) {
+          const {size, oid, lfs} = file;
+          record.size = size;
+          record.hfModelFile = {...hfModelFile, size, oid, lfs};
+        }
+      }
+    });
+  };
+
   checkSpaceAndDownload = async (modelId: string) => {
     const model = this.models.find(m => m.id === modelId);
     // Skip if model is undefined, already downloaded, local or doesn't have a download URL
@@ -1836,6 +1869,7 @@ class ModelStore {
         throw new Error(`Invalid model download path: ${destinationPath}`);
       }
       const authToken = hfStore.shouldUseToken ? hfStore.hfToken : null;
+      await this.fillFileDetails(model, authToken);
       await downloadManager.startDownload(model, destinationPath, authToken);
 
       // For vision models, automatically download the projection model
