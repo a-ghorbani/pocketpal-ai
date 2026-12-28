@@ -4,7 +4,7 @@ jest.unmock('../../../hooks/useMemoryCheck');
 import React from 'react';
 import {Alert, Platform} from 'react-native';
 
-import {runInAction} from 'mobx';
+import {observable, runInAction} from 'mobx';
 import {IconButton, Switch} from 'react-native-paper';
 import DeviceInfo from 'react-native-device-info';
 import * as RNFS from '@dr.pogodin/react-native-fs';
@@ -894,10 +894,18 @@ describe('a file acted on before its details load', () => {
     },
   );
 
-  it.each(each)(
-    'a stored model without a size is refused when it does not fit with %s',
-    async (_n, p) => {
+  it.each(
+    each.flatMap(([name, p]) => [
+      [name, 'neither size', 0, p] as const,
+      [name, "not the projector's size", T, p] as const,
+    ]),
+  )(
+    'is refused when it does not fit with %s, stored with %s',
+    async (_n, _stored, size, p) => {
       await storeUnsized(p.id);
+      runInAction(() => {
+        record().size = size;
+      });
       free = T + p.size - 1;
       await act(async () => {
         await modelStore.checkSpaceAndDownload(id);
@@ -912,7 +920,7 @@ describe('a file acted on before its details load', () => {
 
   it('a model recreated from a Pal copy without a size downloads', async () => {
     await storeUnsized();
-    const copy = JSON.parse(JSON.stringify(record()));
+    const copy: Model = observable(JSON.parse(JSON.stringify(record())));
     runInAction(() => {
       modelStore.models = [];
     });
@@ -924,6 +932,8 @@ describe('a file acted on before its details load', () => {
       size: T,
       text: true,
     });
+    expect(record().hfModelFile?.oid).toBe(file(sized, TEXT).oid);
+    expect([copy.size, copy.hfModelFile?.oid]).toEqual([0, undefined]);
   });
 
   it('reads the missing size with the Hugging Face token', async () => {
@@ -1063,6 +1073,13 @@ describe('a file acted on before its details load', () => {
 
   describe.each([
     ['are loading', unsized],
+    [
+      'say a size of 0',
+      () => ({
+        ...unsized(),
+        siblings: unsized().siblings.map(s => ({...s, size: 0})),
+      }),
+    ],
     [
       'failed to load',
       async () => {
@@ -1297,18 +1314,31 @@ describe('a file acted on before its details load', () => {
     });
   });
 
-  it('a projector on disk keeps its size and checksum', async () => {
+  it('reading the details leaves files on disk, sized records and other repos alone', async () => {
     await storeUnsized();
-    const projector = modelStore.models.find(m => m.id === projectors[0].id)!;
-    const lfs = {oid: 'on-disk', size: 123, pointerSize: 1};
+    const other = file(unsized(), OTHER_TEXT);
+    const onDiskProjector = modelStore.models.find(
+      m => m.id === projectors[0].id,
+    )!;
     runInAction(() => {
-      projector.isDownloaded = true;
-      projector.hfModelFile = {...projector.hfModelFile!, lfs};
+      onDiskProjector.isDownloaded = true;
+      modelStore.models.push(
+        {...hfAsModel(unsized(), other), size: 123},
+        hfAsModel({...unsized(), id: 'someone/else'}, other),
+      );
     });
+    const kept = [onDiskProjector, ...modelStore.models.slice(-2)];
+    const details = () => kept.map(m => [m.size, m.hfModelFile?.oid]);
+    const before = details();
     await act(async () => {
       await modelStore.checkSpaceAndDownload(id);
     });
     expect(record().size).toBe(T);
-    expect([projector.size, projector.hfModelFile!.lfs]).toEqual([0, lfs]);
+    expect(before).toEqual([
+      [0, undefined],
+      [123, undefined],
+      [0, undefined],
+    ]);
+    expect(details()).toEqual(before);
   });
 });
