@@ -280,8 +280,9 @@ describe('chat', () => {
   //
   // The hint snackbar is a separate advisory surface from the banner; its
   // action must reach the same sheet even when the banner increase CTA would
-  // be hidden, so the sheet is never a dead-end from this entry point. The
-  // sheet's content (its testIDs) only mounts once the host opens it.
+  // be hidden, so the sheet is never a dead-end from this entry point. It is
+  // offered only while the model can load larger than it is now. The sheet's
+  // content (its testIDs) only mounts once the host opens it.
   // ---------------------------------------------------------------------------
   describe('pal-load hint "More room" action', () => {
     const heavyPal = {
@@ -357,6 +358,60 @@ describe('chat', () => {
       const newChat = getByTestId('increase-context-new-chat');
       fireEvent.press(newChat);
       expect(chatSessionStore.resetActiveSession).toHaveBeenCalledTimes(1);
+    });
+
+    const renderHint = (ggufMetadata: object | undefined, nCtx: number) => {
+      runInAction(() => {
+        modelStore.models = [
+          {
+            id: 'heavy-model',
+            name: 'heavy',
+            isDownloaded: true,
+            ggufMetadata,
+          } as any,
+        ];
+        (modelStore as any).activeContextSettings = {n_ctx: nCtx};
+      });
+      return render(
+        <ChatView
+          messages={[]}
+          onSendPress={jest.fn()}
+          user={user}
+          activePal={heavyPal}
+        />,
+        {withNavigation: true, withBottomSheetProvider: true},
+      );
+    };
+
+    it('drops the action when the model is loaded at its position table cap', () => {
+      const {getByTestId, queryByText} = renderHint(
+        {context_length: 32768, pos_embd_rows: 1024},
+        1024,
+      );
+
+      expect(getByTestId('pal-load-hint-snackbar')).toBeTruthy();
+      expect(queryByText(l10n.en.chat.palLoadHint)).toBeTruthy();
+      expect(queryByText(l10n.en.chat.contextMoreRoom)).toBeNull();
+    });
+
+    it('drops the action when the model is loaded at its trained context', () => {
+      const {getByTestId, queryByText} = renderHint(
+        {context_length: 2048},
+        2048,
+      );
+
+      expect(getByTestId('pal-load-hint-snackbar')).toBeTruthy();
+      expect(queryByText(l10n.en.chat.contextMoreRoom)).toBeNull();
+    });
+
+    it.each([
+      ['a trained context above the loaded size', {context_length: 32768}],
+      ['no metadata', undefined],
+    ])('keeps the action for a model with %s', (_case, ggufMetadata) => {
+      const {getByTestId, getAllByText} = renderHint(ggufMetadata, 2048);
+
+      expect(getByTestId('pal-load-hint-snackbar')).toBeTruthy();
+      expect(getAllByText(l10n.en.chat.contextMoreRoom).length).toBe(1);
     });
   });
 
