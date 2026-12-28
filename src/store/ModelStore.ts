@@ -15,6 +15,7 @@ import {
 } from '../utils/completionTypes';
 
 import {fetchModelFilesDetails} from '../api/hf';
+import {CONNECTION_TIMEOUT_MS} from '../api/http';
 import {profileFor} from '../api/servers';
 import {
   LocalCompletionEngine,
@@ -99,7 +100,12 @@ import {
 } from '../utils/types';
 import type {Samplers} from '../utils/samplerParams';
 
-import {ErrorState, createErrorState} from '../utils/errors';
+import {
+  ErrorState,
+  NetworkError,
+  RemoteHttpError,
+  createErrorState,
+} from '../utils/errors';
 import {chatSessionRepository} from '../repositories/ChatSessionRepository';
 import {
   checkNow,
@@ -1826,6 +1832,7 @@ class ModelStore {
    * stored without. Fills the whole repo, as the projector can still change.
    * @returns false when this tap must not start the download: another one is
    * waiting already, or the model was cancelled or removed meanwhile.
+   * @throws when the model's own size stays unknown.
    */
   private fillFileDetails = async (
     model: Model,
@@ -1836,9 +1843,7 @@ class ModelStore {
     }
     const needsDetails = (m: Model) => !m.isDownloaded && !isSizeKnown(m.size);
     const projectorId = getModelProjector(model)?.id;
-    const repoId = model.hfModel?.id;
     if (
-      !repoId ||
       !this.models.some(
         m => (m === model || m.id === projectorId) && needsDetails(m),
       )
@@ -1846,12 +1851,15 @@ class ModelStore {
       return true;
     }
 
+    const repoId = model.hfModel?.id;
     const request = Symbol();
     runInAction(() => this.pendingDetails.set(model.id, request));
     let details: ModelFileDetails[] = [];
     let failure: unknown;
     try {
-      details = await fetchModelFilesDetails(repoId, authToken);
+      details = repoId
+        ? await fetchModelFilesDetails(repoId, authToken, CONNECTION_TIMEOUT_MS)
+        : [];
     } catch (error) {
       failure = error;
     }
@@ -1861,9 +1869,6 @@ class ModelStore {
     runInAction(() => this.pendingDetails.delete(model.id));
     if (!this.models.includes(model)) {
       return false;
-    }
-    if (failure) {
-      throw failure;
     }
 
     runInAction(() => {
@@ -1877,7 +1882,25 @@ class ModelStore {
         }
       }
     });
+    if (!isSizeKnown(model.size)) {
+      throw this.unknownSizeError(failure);
+    }
     return true;
+  };
+
+  private unknownSizeError = (failure: unknown): Error => {
+    const {errors} = uiStore.l10n;
+    const status =
+      failure instanceof RemoteHttpError ? failure.status : undefined;
+    if (status === 401 || status === 403) {
+      return new Error(`status: ${status}`);
+    }
+    if (!failure || status === 404) {
+      return new NetworkError(errors.downloadSizeUnknown);
+    }
+    return new NetworkError(
+      status ? errors.hfServerError : errors.hfNetworkError,
+    );
   };
 
   checkSpaceAndDownload = async (modelId: string) => {

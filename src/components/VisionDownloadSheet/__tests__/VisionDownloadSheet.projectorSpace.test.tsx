@@ -964,17 +964,120 @@ describe('a file acted on before its details load', () => {
     );
   });
 
-  it('says the network failed, not that space is short, when the size cannot be read', async () => {
-    await storeUnsized();
-    (global as any).fetch = jest.fn(async () => {
+  describe('when the details cannot be read', () => {
+    const {errors} = l10n.en;
+    const status = (code: number) => async () => ({
+      ok: false,
+      status: code,
+      statusText: '',
+    });
+    const offline = async () => {
       throw new TypeError('Network request failed');
+    };
+    const attempt = async (answer: () => Promise<unknown>) => {
+      (global as any).fetch = jest.fn(answer);
+      await act(async () => {
+        await modelStore.checkSpaceAndDownload(id);
+      });
+    };
+    const shown = () => ({
+      code: modelStore.downloadError?.code,
+      message: failure(),
     });
-    await act(async () => {
-      await modelStore.checkSpaceAndDownload(id);
+
+    it.each([
+      ['offline', offline, 'network', errors.hfNetworkError],
+      ['401', status(401), 'authentication', errors.hfAuthenticationError],
+      ['403', status(403), 'authorization', errors.hfAuthorizationError],
+      ['404', status(404), 'network', errors.downloadSizeUnknown],
+      ['503', status(503), 'network', errors.hfServerError],
+      [
+        'file gone from the repo',
+        async () => ({ok: true, json: async () => []}),
+        'network',
+        errors.downloadSizeUnknown,
+      ],
+    ])(
+      '%s: says so, and the next tap works',
+      async (_n, answer, code, message) => {
+        await storeUnsized();
+        await attempt(answer);
+        expect(started).toEqual([]);
+        expect(shown()).toEqual({code, message});
+        expect(record().size).toBe(0);
+
+        await attempt(async () => ({ok: true, json: async () => tree}));
+        expect(started).toEqual([TEXT, projectors[0].filename]);
+      },
+    );
+
+    it('a model stored without its repo is not refused for space', async () => {
+      await storeUnsized();
+      runInAction(() => {
+        record().hfModel = undefined;
+      });
+      await attempt(offline);
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(shown()).toEqual({
+        code: 'network',
+        message: errors.downloadSizeUnknown,
+      });
     });
-    expect(started).toEqual([]);
-    expect(modelStore.downloadError).toBeTruthy();
-    expect(modelStore.downloadError!.code).not.toBe('storage');
+
+    it('gives up on a request that never answers', async () => {
+      await storeUnsized();
+      (global as any).fetch = jest.fn(
+        (_url: string, {signal}: RequestInit) =>
+          new Promise((_resolve, reject) =>
+            signal!.addEventListener('abort', () =>
+              reject(new Error('Aborted')),
+            ),
+          ),
+      );
+      jest.useFakeTimers();
+      try {
+        const run = modelStore.checkSpaceAndDownload(id);
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(29000);
+        });
+        expect(modelStore.isDownloading(id)).toBe(true);
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(2000);
+        });
+        await run;
+      } finally {
+        jest.useRealTimers();
+      }
+      expect(modelStore.isDownloading(id)).toBe(false);
+      expect(shown()).toEqual({
+        code: 'network',
+        message: errors.hfNetworkError,
+      });
+    });
+
+    describe.each(['android', 'ios'] as const)('on %s', os => {
+      it.each([
+        ['offline', offline, errors.hfNetworkError],
+        ['401', status(401), errors.hfAuthenticationError],
+        ['404', status(404), errors.downloadSizeUnknown],
+        ['503', status(503), errors.hfServerError],
+      ])(
+        '%s: a sized text model still starts, and its projector reports why it does not',
+        async (_n, answer, message) => {
+          Platform.OS = os;
+          await storeUnsized();
+          runInAction(() => {
+            record().size = T;
+          });
+          await attempt(answer);
+          expect(started).toEqual([TEXT]);
+          expect({
+            message: failure(),
+            for: modelStore.downloadError?.metadata?.modelId,
+          }).toEqual({message, for: projectors[0].id});
+        },
+      );
+    });
   });
 
   describe.each([

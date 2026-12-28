@@ -2,7 +2,9 @@ import axios from 'axios';
 
 import {urls} from '../config';
 
+import {RemoteHttpError} from '../utils/errors';
 import {hfUserAgent} from '../utils/hfUserAgent';
+import {fetchWithTimeout} from './http';
 import {
   GGUFSpecs,
   HuggingFaceModel,
@@ -93,11 +95,13 @@ export async function fetchModels({
  * Fetches the details of the model's files. Mainly the size is used.
  * @param modelId - The ID of the model.
  * @param authToken - Optional authentication token for accessing private models
+ * @param timeoutMs - Optional limit; without one a stalled request never ends on Android
  * @returns An array of ModelFileDetails.
  */
 export const fetchModelFilesDetails = async (
   modelId: string,
   authToken?: string | null,
+  timeoutMs?: number,
 ): Promise<ModelFileDetails[]> => {
   const url = `${urls.modelTree(modelId)}?recursive=true`;
 
@@ -107,10 +111,15 @@ export const fetchModelFilesDetails = async (
       headers.Authorization = `Bearer ${authToken}`;
     }
 
-    const response = await fetch(url, {headers});
+    const response = timeoutMs
+      ? await fetchWithTimeout(url, {headers}, {timeoutMs})
+      : await fetch(url, {headers});
 
     if (!response.ok) {
-      throw new Error(`Error fetching model files: ${response.statusText}`);
+      throw new RemoteHttpError(
+        `Error fetching model files: ${response.statusText}`,
+        response.status,
+      );
     }
 
     const data: ModelFileDetails[] = await response.json();
