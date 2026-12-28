@@ -3641,7 +3641,7 @@ describe('ModelStore', () => {
         expect(downloadedIds()).toEqual([projector]);
       });
 
-      describe('Android, repo with a Q8_0 projector', () => {
+      describe('Android, BF16 and F16 projectors in the repo', () => {
         const {repo: androidRepo, filename: llm} = cases[1];
         const idOf = (rfilename: string) => `${androidRepo}/${rfilename}`;
 
@@ -3722,25 +3722,29 @@ describe('ModelStore', () => {
           );
         });
 
-        it('another quant fetches the Q8_0 projector once and the first model keeps BF16', async () => {
-          const otherQuant = 'gemma-3-4b-it-Q4_K_M.gguf';
-          const hfModel = withQ8Projector();
-          seedOnDisk(hfModel, 'mmproj-BF16.gguf');
+        it.each([
+          ['Q8_0', withQ8Projector],
+          ['F16', () => searchModel(androidRepo)],
+        ])(
+          'another quant fetches the %s projector once and the first model keeps BF16',
+          async (picked, repoModel) => {
+            const otherQuant = 'gemma-3-4b-it-Q4_K_M.gguf';
+            const hfModel = repoModel();
+            seedOnDisk(hfModel, 'mmproj-BF16.gguf');
 
-          await modelStore.downloadHFModel(
-            hfModel,
-            fileOf(hfModel, otherQuant),
-            {enableVision: true},
-          );
-          await new Promise(resolve => setTimeout(resolve, 50));
+            await modelStore.downloadHFModel(
+              hfModel,
+              fileOf(hfModel, otherQuant),
+              {enableVision: true},
+            );
+            await new Promise(resolve => setTimeout(resolve, 50));
 
-          expect(downloadedIds()).toEqual([
-            idOf(otherQuant),
-            idOf('mmproj-Q8_0.gguf'),
-          ]);
-          expect(storedProjector(otherQuant)).toBe(idOf('mmproj-Q8_0.gguf'));
-          expect(storedProjector(llm)).toBe(idOf('mmproj-BF16.gguf'));
-        });
+            const pickedId = idOf(`mmproj-${picked}.gguf`);
+            expect(downloadedIds()).toEqual([idOf(otherQuant), pickedId]);
+            expect(storedProjector(otherQuant)).toBe(pickedId);
+            expect(storedProjector(llm)).toBe(idOf('mmproj-BF16.gguf'));
+          },
+        );
       });
 
       it('queues nothing for a text-only record still waiting for its header', async () => {
