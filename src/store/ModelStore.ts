@@ -36,7 +36,11 @@ import {
 import {checkGpuSupport} from '../utils/deviceCapabilities';
 import {resolveDeviceSelection} from '../utils/deviceSelection';
 import {LOAD_LAZY_MODE, lazyTensorNames} from '../utils/lazyTensors';
-import {positionTableRows} from '../utils/positionTable';
+import {
+  positionTableCap,
+  positionTableRows,
+  shortestPositionTable,
+} from '../utils/positionTable';
 import {
   deepMerge,
   getSHA256Hash,
@@ -651,9 +655,23 @@ class ModelStore {
   getEffectiveContextInitParams = async (
     filePath?: string,
     draftConfig?: DraftConfig,
+    model?: Model,
   ): Promise<Omit<ContextParams, 'model'>> => {
+    const requestedContext = this.contextInitParams.n_ctx;
+    const tableRows = shortestPositionTable([
+      model,
+      pairedDraftModel(draftConfig),
+    ]);
+    const effectiveContext = Math.min(
+      requestedContext,
+      positionTableCap(tableRows) ?? requestedContext,
+    );
+    if (effectiveContext < requestedContext) {
+      console.log(
+        `[ModelStore] n_ctx ${requestedContext} capped at ${effectiveContext}: position table ${tableRows} rows`,
+      );
+    }
     // Apply batch constraints
-    const effectiveContext = this.contextInitParams.n_ctx;
     const effectiveBatch = Math.min(
       this.contextInitParams.n_batch,
       effectiveContext,
@@ -2560,6 +2578,7 @@ class ModelStore {
     const effectiveSettings = await this.getEffectiveContextInitParams(
       filePath,
       draftConfig,
+      model,
     );
 
     try {

@@ -1,4 +1,5 @@
 import type {GGUFTensorDescriptor} from './ggufHeader';
+import type {Model} from './types';
 
 // llama.cpp pads n_ctx up to a multiple of this, so a cap must be one too.
 const N_CTX_PAD = 256;
@@ -19,4 +20,14 @@ export const positionTableCap = (
     return undefined;
   }
   return rows >= N_CTX_PAD ? rows - (rows % N_CTX_PAD) : rows;
+};
+
+/** The shortest position table among the models, if any has one. */
+export const shortestPositionTable = (
+  models: readonly (Model | undefined)[],
+): number | undefined => {
+  const rows = models
+    .map(model => model?.ggufMetadata?.pos_embd_rows)
+    .filter((value): value is number => value !== undefined);
+  return rows.length > 0 ? Math.min(...rows) : undefined;
 };
