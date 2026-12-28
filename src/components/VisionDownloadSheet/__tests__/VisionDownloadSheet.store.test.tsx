@@ -189,6 +189,33 @@ describe('VisionDownloadSheet over a model in the store', () => {
     expect(await sheet.download()).toEqual([stored]);
   });
 
+  it.each([true, false])(
+    'keeps a downloaded projector that left the repo (Vision on: %s)',
+    async vision => {
+      await bookmark();
+      const kept = {
+        ...projectors[0],
+        id: `${hfModel.id}/mmproj-removed.gguf`,
+        filename: 'mmproj-removed.gguf',
+      };
+      runInAction(() => {
+        modelStore.models.push(kept);
+        record().defaultProjectionModel = kept.id;
+      });
+      (RNFS.exists as jest.Mock).mockImplementation(async (path: string) =>
+        [modelFile.rfilename, kept.filename].some(f => path.endsWith(f)),
+      );
+      await modelStore.refreshDownloadStatuses();
+
+      const sheet = openSheet();
+      fireEvent(sheet.getByRole('switch'), 'valueChange', vision);
+      await sheet.download();
+
+      expect(downloadManager.startDownload).not.toHaveBeenCalled();
+      expect(record().defaultProjectionModel).toBe(kept.id);
+    },
+  );
+
   it('downloads the highlighted projector when the stored one left the repo', async () => {
     await bookmark();
     const removed = {...projectors[0], id: `${hfModel.id}/mmproj-removed.gguf`};

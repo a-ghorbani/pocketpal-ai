@@ -54,9 +54,12 @@ export const VisionDownloadSheet: React.FC<VisionDownloadSheetProps> = ({
   const storedProjectionModel = modelStore.models.find(
     m => m.id === convertedModel.id,
   )?.defaultProjectionModel;
-  const defaultProjectionModel = repositoryProjectionModels.some(
-    m => m.id === storedProjectionModel,
-  )
+  const keepsStored =
+    repositoryProjectionModels.some(m => m.id === storedProjectionModel) ||
+    modelStore.models.some(
+      m => m.id === storedProjectionModel && m.isDownloaded,
+    );
+  const defaultProjectionModel = keepsStored
     ? storedProjectionModel
     : convertedModel.defaultProjectionModel;
   const model = {...convertedModel, defaultProjectionModel};
