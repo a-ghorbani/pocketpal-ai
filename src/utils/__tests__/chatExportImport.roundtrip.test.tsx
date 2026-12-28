@@ -621,7 +621,7 @@ describe('chat export -> import round trip', () => {
           'html-preview-webview',
         ).props.source.html;
       const imported = documentOf(<TalentSurface step={steps[0]} />);
-      expect(imported).toContain('<iframe sandbox="" srcdoc="');
+      expect(imported).toContain('<iframe sandbox="" data-head="');
       expect(imported).toBe(documentOf(<HtmlPreviewBubble html={html} />));
     });
 

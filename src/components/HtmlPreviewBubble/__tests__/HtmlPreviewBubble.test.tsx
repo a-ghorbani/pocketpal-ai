@@ -17,15 +17,14 @@ const renderViews = (html: string) => {
   return views;
 };
 
+const unescape = (value: string) =>
+  value.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+
 const splitDocument = (doc: string) => {
-  const [, before, page, after] = doc.match(
-    /^([\s\S]*? srcdoc=")([^"]*)("[\s\S]*)$/,
+  const [, before, head = '', page, after] = doc.match(
+    /^([^]*? (?=srcdoc|data-head))(?:data-head="([^"]*)" )?(?:srcdoc|data-page)="([^"]*)("[^]*)$/,
   )!;
-  return {
-    before,
-    page: page.replace(/&quot;/g, '"').replace(/&amp;/g, '&'),
-    after,
-  };
+  return {before, page: unescape(head) + unescape(page), after};
 };
 
 describe('HtmlPreviewBubble', () => {
@@ -104,15 +103,15 @@ describe('HtmlPreviewBubble', () => {
   });
 
   it.each([
-    ['inRow', false, ''],
-    ['fullscreen', true, 'allow-scripts allow-forms allow-modals'],
+    ['inRow', ''],
+    ['fullscreen', 'allow-scripts allow-forms allow-modals'],
   ] as const)(
     'renders html previews in an isolated frame (%s)',
-    (view, scripts, flags) => {
+    (view, flags) => {
       const {javaScriptEnabled, source} = renderViews(html)[view];
       const {before} = splitDocument(source.html);
 
-      expect(javaScriptEnabled).toBe(scripts);
+      expect(javaScriptEnabled).toBe(true);
       expect(before).toContain(
         `content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; img-src data:; font-src data:" />`,
       );
@@ -120,9 +119,197 @@ describe('HtmlPreviewBubble', () => {
       expect(before).toContain(
         'iframe { display: block; border: 0; width: 100%; height: 100%; }',
       );
-      expect(before.endsWith(`<iframe sandbox="${flags}" srcdoc="`)).toBe(true);
+      expect(before.endsWith(`<iframe sandbox="${flags}" `)).toBe(true);
     },
   );
+
+  describe('page shown in the chat', () => {
+    const element = (tag: string, props: Record<string, any> = {}) => ({
+      tag,
+      attributes: [] as {localName: string; value: string}[],
+      removeAttributeNode(node: object) {
+        this.attributes = this.attributes.filter(x => x !== node);
+      },
+      ...props,
+    });
+    type Element = ReturnType<typeof element>;
+
+    const tree = (elements: Element[], outerHTML = '<html></html>') => {
+      const find = (selector: string) =>
+        elements
+          .filter(e => selector.split(',').includes(e.tag))
+          .map(e =>
+            Object.assign(e, {
+              remove: () => elements.splice(elements.indexOf(e), 1),
+            }),
+          );
+      return {
+        elements,
+        documentElement: {outerHTML},
+        querySelectorAll: find,
+        querySelector: (selector: string) => find(selector)[0] ?? null,
+      };
+    };
+
+    const appBase = () => element('base');
+
+    const show = (model: string, ...parsed: (object | Error)[]) => {
+      const doc: string = renderViews(model).inRow.source.html;
+      const [, head, page, script] = doc.match(
+        / data-head="([^"]*)" data-page="([^"]*)"><\/iframe>\s*<script>([^]*)<\/script>/,
+      )!;
+      const texts: string[] = [];
+      const framed: string[] = [];
+      const frame = {
+        dataset: {head: unescape(head), page: unescape(page)},
+        set srcdoc(text: string) {
+          framed.push(text);
+          expect(texts).toHaveLength(2);
+        },
+      };
+      class Parser {
+        parseFromString(text: string) {
+          const result = parsed[texts.push(text) - 1];
+          if (result instanceof Error) {
+            throw result;
+          }
+          return result;
+        }
+      }
+      let error: unknown;
+      try {
+        // eslint-disable-next-line no-new-func
+        new Function('DOMParser', 'document', script)(
+          parsed.length > 0 ? Parser : undefined,
+          {querySelector: () => frame},
+        );
+      } catch (e) {
+        error = e;
+      }
+      return {doc, frame, texts, framed, error};
+    };
+
+    it('is only attribute text until it has been checked', () => {
+      const {doc} = show('<p>unique</p>');
+      expect(doc).not.toMatch(/ srcdoc="/);
+      expect(doc.split('unique')).toHaveLength(2);
+      expect(doc).toContain(' data-page="<p>unique</p>"');
+    });
+
+    it('frames exactly the text it checked', () => {
+      const model = '<p title="a">&amp;</p>';
+      const {frame, texts, framed, error} = show(
+        model,
+        tree([], '<html>cleaned</html>'),
+        tree([appBase()]),
+      );
+      expect(error).toBeUndefined();
+      expect(texts).toEqual([
+        `<!DOCTYPE html>${model}`,
+        `<!DOCTYPE html>${frame.dataset.head}<html>cleaned</html>`,
+      ]);
+      expect(framed).toEqual([texts[1]]);
+      expect(frame.dataset.head).toMatch(
+        /^<base href="about:srcdoc" target="_top" \/>/,
+      );
+    });
+
+    it('drops outside references and link addresses, also in templates', () => {
+      const attributes = () => [
+        {localName: 'href', value: 'https://example.com/'},
+        {localName: 'target', value: '_blank'},
+        {localName: 'ping', value: 'https://example.com/'},
+        {localName: 'class', value: 'x'},
+      ];
+      const link = element('a', {href: 'x', attributes: attributes()});
+      const area = element('area', {href: 'x', attributes: attributes()});
+      const svgLink = element('a', {href: {}, attributes: attributes()});
+      const svgHashLink = element('a', {
+        href: {},
+        attributes: [{localName: 'href', value: '#'}],
+      });
+      const inner = tree([element('link'), element('p')]);
+      const outer = tree([element('p'), element('template', {content: inner})]);
+      const page = tree([
+        ...['link', 'base', 'iframe', 'frame', 'object', 'embed'].map(tag =>
+          element(tag),
+        ),
+        element('[srcdoc]'),
+        element('[attributeName$=href]'),
+        element('template', {content: outer}),
+        link,
+        area,
+        svgLink,
+        svgHashLink,
+      ]);
+      const {framed} = show('<p>Hi</p>', page, tree([appBase()]));
+
+      expect(framed).toHaveLength(1);
+      expect(page.elements.map(e => e.tag)).toEqual([
+        'template',
+        'a',
+        'area',
+        'a',
+        'a',
+      ]);
+      expect(inner.elements.map(e => e.tag)).toEqual(['p']);
+      const htmlLink = [
+        {localName: 'href', value: '#'},
+        {localName: 'class', value: 'x'},
+      ];
+      expect(link.attributes).toEqual(htmlLink);
+      expect(area.attributes).toEqual(htmlLink);
+      expect(svgLink.attributes).toEqual([{localName: 'class', value: 'x'}]);
+      expect(svgHashLink.attributes).toEqual([]);
+    });
+
+    it.each([
+      ['a link element', () => [element('link')]],
+      ['a second base', () => [element('base')]],
+      [
+        'a link address',
+        () => [
+          element('a', {
+            href: 'x',
+            attributes: [{localName: 'href', value: 'https://example.com/'}],
+          }),
+        ],
+      ],
+      [
+        'a link element in a template',
+        () => [element('template', {content: tree([element('link')])})],
+      ],
+    ])('stays empty when the check finds %s', (_, leftover) => {
+      const {texts, framed} = show(
+        '<p>Hi</p>',
+        tree([]),
+        tree([appBase(), ...leftover()]),
+      );
+      expect(texts).toHaveLength(2);
+      expect(framed).toEqual([]);
+    });
+
+    it.each([
+      ['there is no parser', () => []],
+      ['parsing fails', () => [new Error('parse')]],
+      ['the check cannot parse', () => [tree([]), new Error('parse')]],
+      [
+        'the page cannot be written back',
+        () => [
+          {
+            ...tree([]),
+            get documentElement(): object {
+              throw new Error('serialise');
+            },
+          },
+        ],
+      ],
+    ])('stays empty when %s', (_, parsed) => {
+      const {framed, error} = show('<p>Hi</p>', ...parsed());
+      expect(error).toBeDefined();
+      expect(framed).toEqual([]);
+    });
+  });
 
   it.each(['inRow', 'fullscreen'] as const)(
     'loads only the preview itself, and opens no other address (%s)',

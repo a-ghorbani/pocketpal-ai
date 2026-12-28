@@ -81,22 +81,50 @@ const FRAGMENT_STYLES = `<style>
   }
 </style>`;
 
-const IN_ROW_SANDBOX = '';
-// allow-forms only lets a page's submit handler run.
-const FULLSCREEN_SANDBOX = 'allow-scripts allow-forms allow-modals';
+// Runs in the outer document only: the page's own frame never gets scripts in
+// the chat. The text that is checked is the text that is framed. Anything that
+// throws, or is left after the second pass, leaves the frame empty.
+const IN_ROW_CLEANER = `<script>{
+const parse = text => new DOMParser().parseFromString(text, 'text/html');
+const clean = root => {
+  let found = 0;
+  root.querySelectorAll('template').forEach(t => { found += clean(t.content); });
+  root
+    .querySelectorAll('link,base,iframe,frame,object,embed,[srcdoc],[attributeName$=href]')
+    .forEach(e => { found++; e.remove(); });
+  root.querySelectorAll('a,area').forEach(e => [...e.attributes].forEach(x => {
+    const isHref = x.localName == 'href';
+    const isHtmlHref = isHref && typeof e.href == 'string';
+    if (/^(ping|target)$/.test(x.localName) || isHref && !(isHtmlHref && x.value == '#')) {
+      found++;
+      isHtmlHref ? x.value = '#' : e.removeAttributeNode(x);
+    }
+  }));
+  return found;
+};
+const doctype = '<!DOCTYPE html>', frame = document.querySelector('iframe');
+const page = parse(doctype + frame.dataset.page);
+clean(page);
+const text = doctype + frame.dataset.head + page.documentElement.outerHTML;
+const check = parse(text);
+check.querySelector('base').remove();
+if (!clean(check)) frame.srcdoc = text;
+}</script>`;
+
+const escapeAttribute = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+const pageHead = (html: string) =>
+  /^\s*(<html|<!doctype\s[^]*<(html|head))[\s>]/i.test(html)
+    ? PAGE_HEAD
+    : PAGE_HEAD + FRAGMENT_STYLES;
 
 /**
- * The app owns the outer document, CSP first. Model HTML goes, escaped, into a
- * sandboxed frame that inherits the CSP. Never insert into model markup by
- * searching it: the model controls where a match lands.
+ * The app owns the outer document, CSP first. Model HTML goes, escaped, into an
+ * attribute of a sandboxed frame that inherits the CSP. Never insert into model
+ * markup by searching it: the model controls where a match lands.
  */
-function wrapDocument(html: string, sandbox: string): string {
-  const isFullDoc = /^\s*(<html|<!doctype\s[^]*<(html|head))[\s>]/i.test(html);
-  const page = `${PAGE_HEAD}${isFullDoc ? '' : FRAGMENT_STYLES}${html}`
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;');
-
-  return `<!DOCTYPE html>
+const wrapDocument = (body: string) => `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
@@ -108,10 +136,20 @@ function wrapDocument(html: string, sandbox: string): string {
 </style>
 </head>
 <body>
-<iframe sandbox="${sandbox}" srcdoc="${page}"></iframe>
+${body}
 </body>
 </html>`;
-}
+
+const wrapInRow = (html: string) =>
+  wrapDocument(
+    `<iframe sandbox="" data-head="${escapeAttribute(pageHead(html))}" data-page="${escapeAttribute(html)}"></iframe>\n${IN_ROW_CLEANER}`,
+  );
+
+// allow-forms only lets a page's submit handler run.
+const wrapFullscreen = (html: string) =>
+  wrapDocument(
+    `<iframe sandbox="allow-scripts allow-forms allow-modals" srcdoc="${escapeAttribute(pageHead(html) + html)}"></iframe>`,
+  );
 
 const navigationProps = {
   // react-native-webview passes a URL outside this list to Linking.openURL, so
@@ -135,7 +173,7 @@ export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
 
   // Auto-dismiss the JS-enabled fullscreen modal when the user navigates
   // away from the chat screen so model-generated JS cannot keep running
-  // off-screen. The collapsed in-row preview is already JS-disabled.
+  // off-screen.
   useEffect(() => {
     if (!isFocused && fullscreen) {
       setFullscreen(false);
@@ -154,11 +192,8 @@ export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
     [theme],
   );
 
-  const inRowHtml = useMemo(() => wrapDocument(html, IN_ROW_SANDBOX), [html]);
-  const fullscreenHtml = useMemo(
-    () => wrapDocument(html, FULLSCREEN_SANDBOX),
-    [html],
-  );
+  const inRowHtml = useMemo(() => wrapInRow(html), [html]);
+  const fullscreenHtml = useMemo(() => wrapFullscreen(html), [html]);
   const displayTitle =
     title && title.length > 0 ? title : l10n.htmlPreview.defaultTitle;
 
@@ -248,9 +283,9 @@ export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
         ) : (
           <WebView
             source={{html: inRowHtml, baseUrl: 'about:blank'}}
-            // JS off so model scripts cannot pin the CPU while the chat
-            // scrolls; interactive content waits for fullscreen.
-            javaScriptEnabled={false}
+            // For IN_ROW_CLEANER only. The page's own scripts stay off, so they
+            // cannot pin the CPU while the chat scrolls.
+            javaScriptEnabled={true}
             {...navigationProps}
             scrollEnabled={true}
             style={styles.collapsedWebView}
