@@ -125,23 +125,48 @@ describe('llamafile sgemm in the installed llama.rn', () => {
     ).toEqual([['if GGML_USE_LLAMAFILE'], ['if GGML_USE_LLAMAFILE']]);
   });
 
-  it('ggml-cpu.c sends a converted src1 to sgemm for float weights only', () => {
+  it('ggml-cpu.c picks sgemm only for one large slice of F16 weights', () => {
+    const rules = [...ggmlCpu.matchAll(/\buse_sgemm\s*=([^;]*);/g)].map(
+      ([, rule]) => squash(rule).split(' && '),
+    );
+    expect(rules).toEqual([
+      [
+        '!params->use_ref',
+        'src0->type == GGML_TYPE_F16',
+        'ne12*ne13 == 1',
+        'ne00*ne01*ne11 >= 500000000',
+      ],
+    ]);
+  });
+
+  it('ggml-cpu.c applies that rule at both sgemm calls', () => {
     const blockConditions = ggmlCpu
       .split(/\bllamafile_sgemm\s*\(/)
       .slice(0, -1)
       .map(before => {
-        const ifs = [
-          ...before.matchAll(/\bif \((!params->use_ref\b[^{]*)\) \{/g),
-        ];
+        const ifs = [...before.matchAll(/\bif \(([^{;]*)\) \{/g)];
         return squash(ifs[ifs.length - 1]?.[1] ?? '').split(' && ');
       });
     expect(blockConditions).toEqual([
-      ['!params->use_ref', 'src1_cont'],
-      [
-        '!params->use_ref',
-        'src1->type != vec_dot_type',
-        'vec_dot_type == GGML_TYPE_F32',
-      ],
+      ['use_sgemm', 'src1_cont'],
+      ['use_sgemm', 'src1->type != vec_dot_type'],
+    ]);
+  });
+
+  it('nothing but ggml-cpu.c calls llamafile_sgemm', () => {
+    const roots = [path.join('vendor', 'llama.cpp', 'ggml', 'src'), 'cpp'];
+    const users = roots.flatMap(root =>
+      fs
+        .readdirSync(path.join(LLAMA_RN, root), {recursive: true})
+        .map(file => path.join(root, String(file)))
+        .filter(file => /\.(c|cc|cpp|h|hpp|inc|m|mm)$/.test(file))
+        .filter(file => /\bllamafile_sgemm\b/.test(stripCComments(read(file)))),
+    );
+    const cpu = path.join(roots[0], 'ggml-cpu');
+    expect(users.sort()).toEqual([
+      path.join(cpu, 'ggml-cpu.c'),
+      path.join(cpu, 'llamafile', 'sgemm.cpp'),
+      path.join(cpu, 'llamafile', 'sgemm.h'),
     ]);
   });
 });
