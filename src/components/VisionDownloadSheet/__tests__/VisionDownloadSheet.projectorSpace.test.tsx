@@ -1,0 +1,593 @@
+jest.unmock('../../../store');
+jest.unmock('../../../services/downloads');
+jest.unmock('../../../hooks/useMemoryCheck');
+import React from 'react';
+import {Alert, Platform} from 'react-native';
+
+import {runInAction} from 'mobx';
+import {Switch} from 'react-native-paper';
+import DeviceInfo from 'react-native-device-info';
+import * as RNFS from '@dr.pogodin/react-native-fs';
+import {act, fireEvent, waitFor} from '@testing-library/react-native';
+
+import {render} from '../../../../jest/test-utils';
+import hfGemma4DraftRepo from '../../../../jest/fixtures/hfGemma4DraftRepo.json';
+
+import {hfStore, modelStore} from '../../../store';
+import {l10n} from '../../../locales';
+import {checkNow} from '../../../services/memory';
+import NativeDownloadModule from '../../../specs/NativeDownloadModule';
+import {ModelCard} from '../../../screens/ModelsScreen/ModelCard';
+import {ModelFileCard} from '../../../screens/ModelsScreen/HFModelSearch/DetailsView/ModelFileCard';
+import {
+  formatBytes,
+  getModelSizeString,
+  hasEnoughSpace,
+  hfAsModel,
+} from '../../../utils';
+import {
+  createSiblingsFromFileDetails,
+  processHFSearchResults,
+} from '../../../utils/hf';
+import type {HuggingFaceModel} from '../../../utils/types';
+
+// Store actions are read-only unless the store is built with this off.
+jest.mock('mobx', () => {
+  const mobx = jest.requireActual('mobx');
+  mobx.configure({safeDescriptors: false});
+  return mobx;
+});
+jest.mock('../../../specs/NativeDownloadModule', () => ({
+  __esModule: true,
+  default: {
+    startDownload: jest.fn(),
+    cancelDownload: jest.fn(),
+    getActiveDownloads: jest.fn().mockResolvedValue([]),
+    addListener: jest.fn(),
+    removeListeners: jest.fn(),
+  },
+}));
+jest.mock('../../../utils/androidPermission', () => ({
+  ensureNotificationPermission: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock('../../../utils/deviceCapabilities', () => ({
+  ...jest.requireActual('../../../utils/deviceCapabilities'),
+  isHighEndDevice: jest.fn().mockResolvedValue(true),
+}));
+jest.mock('../../../services/deviceRules/rules', () => ({
+  fetchRules: jest.fn().mockResolvedValue(null),
+}));
+// The real bottom sheet modal unmounts its content when it closes; the global
+// mock keeps it mounted.
+jest.mock('../../Sheet', () => {
+  const {View} = require('react-native');
+  const Sheet = ({isVisible, children}: any) =>
+    isVisible ? <View>{children}</View> : null;
+  Sheet.ScrollView = View;
+  Sheet.Actions = View;
+  return {Sheet};
+});
+
+const {need, proposeChat} = jest.requireActual('../../../services/memory');
+
+const {model: repo, tree} = hfGemma4DraftRepo['ggml-org/gemma-4-E2B-it-GGUF'];
+const [searchResult] = processHFSearchResults([
+  repo as unknown as HuggingFaceModel,
+]);
+const sized: HuggingFaceModel = {
+  ...searchResult,
+  siblings: createSiblingsFromFileDetails(searchResult.id, tree),
+};
+const TEXT = 'gemma-4-E2B-it-Q4_0.gguf';
+const DRAFT = 'mtp-gemma-4-E2B-it-Q8_0.gguf';
+const id = `${sized.id}/${TEXT}`;
+const sizeOf = (name: string) => tree.find(f => f.path === name)!.size;
+const T = sizeOf(TEXT);
+const projectors = sized.siblings
+  .filter(s => s.rfilename.startsWith('mmproj'))
+  .map(s => hfAsModel(sized, s));
+// Every projector is tried in turn, so no test needs to know which one is the
+// automatic pick.
+const each = projectors.map(p => [p.filename!, p] as const);
+const smallest = Math.min(...projectors.map(p => p.size));
+
+const record = () => modelStore.models.find(m => m.id === id)!;
+const store = async (projectorId: string, vision = true) => {
+  await modelStore.addHFModel(sized, file(sized, TEXT));
+  runInAction(() => {
+    record().defaultProjectionModel = projectorId;
+    record().visionEnabled = vision;
+  });
+};
+const file = (hfModel: HuggingFaceModel, name: string) =>
+  hfModel.siblings.find(s => s.rfilename === name)!;
+const settle = (ms = 50) =>
+  act(async () => {
+    await new Promise(resolve => setTimeout(resolve, ms));
+  });
+
+let free = 0;
+let onDisk: string[] = [];
+let started: string[] = [];
+
+/** Opens the repo the way HF search does: unsized results, then the tree. */
+const openInSearch = async () => {
+  runInAction(() => {
+    hfStore.models = [{...searchResult}];
+  });
+  await hfStore.fetchModelFileDetails(searchResult.id);
+  return {...hfStore.getModelById(searchResult.id)!};
+};
+const renderFileCard = (hfModel: HuggingFaceModel, name = TEXT) => {
+  const view = render(
+    <ModelFileCard hfModel={hfModel} modelFile={file(hfModel, name)} />,
+  );
+  return {
+    ...view,
+    canDownload: () =>
+      !view.getByTestId('download-button').props.accessibilityState?.disabled,
+  };
+};
+const renderModelCard = () => {
+  const view = render(<ModelCard model={record()} />, {
+    withBottomSheetProvider: true,
+    withNavigation: true,
+  });
+  return {
+    ...view,
+    canDownload: () =>
+      !view.getByTestId('download-button').props.accessibilityState?.disabled,
+  };
+};
+
+const originalOS = Platform.OS;
+
+// downloadHFModel does not await checkSpaceAndDownload, so a refusal is also an
+// unhandled rejection, which jest reports as a failure of its own.
+const {checkSpaceAndDownload} = modelStore;
+jest
+  .spyOn(modelStore, 'checkSpaceAndDownload')
+  .mockImplementation(modelId =>
+    checkSpaceAndDownload(modelId).catch(() => {}),
+  );
+
+beforeEach(() => {
+  free = Number.MAX_SAFE_INTEGER;
+  onDisk = [];
+  started = [];
+  jest.spyOn(Alert, 'alert').mockImplementation();
+  (checkNow as jest.Mock).mockImplementation(
+    jest.requireActual('../../../services/memory').checkNow,
+  );
+  (DeviceInfo.getFreeDiskStorage as jest.Mock).mockImplementation(
+    async () => free,
+  );
+  (DeviceInfo.getTotalMemory as jest.Mock).mockImplementation(async () => 64e9);
+  (global as any).fetch = jest.fn(async () => ({
+    ok: true,
+    json: async () => tree,
+  }));
+  (RNFS.exists as jest.Mock).mockImplementation(async (path: string) =>
+    onDisk.some(name => path.endsWith(`/${name}`)),
+  );
+  (RNFS.read as jest.Mock).mockResolvedValue('R0dVRg==');
+  // Android returns once the download is scheduled; nothing is written yet.
+  (NativeDownloadModule.startDownload as jest.Mock).mockImplementation(
+    async (url: string) => {
+      started.push(url.split('/').pop()!);
+      return {downloadId: url};
+    },
+  );
+  // iOS resolves when the whole file is on disk.
+  (RNFS.downloadFile as jest.Mock).mockImplementation(({fromUrl}: any) => {
+    const name = fromUrl.split('/').pop()!;
+    started.push(name);
+    return {
+      jobId: started.length,
+      promise: (async () => {
+        free -= sizeOf(name);
+        return {statusCode: 200, bytesWritten: sizeOf(name)};
+      })(),
+    };
+  });
+  runInAction(() => {
+    modelStore.models = [];
+    modelStore.downloadError = null;
+    modelStore.largestSuccessfulLoad = undefined;
+    modelStore.availableMemoryCeiling = 64e9;
+    (modelStore as any).activeModelId = undefined;
+  });
+});
+
+afterEach(() => {
+  Platform.OS = originalOS;
+  const {downloadManager} = require('../../../services/downloads');
+  runInAction(() => downloadManager.downloadJobs.clear());
+});
+
+describe('shown size', () => {
+  it.each(each)('model card: text model plus stored %s', async (_n, p) => {
+    await store(p.id);
+    const view = renderModelCard();
+    await settle();
+    expect(view.queryByText(formatBytes(T + p.size))).toBeTruthy();
+  });
+
+  it('model card: the text model alone with Vision off', async () => {
+    await store(projectors[0].id, false);
+    const view = renderModelCard();
+    await settle();
+    expect(view.queryByText(formatBytes(T))).toBeTruthy();
+  });
+
+  it.each(each)('file card: text model plus stored %s', async (_n, p) => {
+    await store(p.id);
+    const view = renderFileCard(sized);
+    await settle();
+    expect(
+      view.queryByText(formatBytes(T + p.size, 2, false, true)),
+    ).toBeTruthy();
+  });
+});
+
+describe('a file without a projector', () => {
+  const textOnly = {
+    ...sized,
+    siblings: sized.siblings.filter(s => !s.rfilename.startsWith('mmproj')),
+  };
+  it.each([
+    ['draft-only file', sized, DRAFT],
+    ['text-only model', textOnly, TEXT],
+  ])('%s: sized and downloaded alone', async (_n, hfModel, name) => {
+    free = sizeOf(name);
+    const view = renderFileCard(hfModel, name);
+    await settle();
+    expect(
+      view.queryByText(formatBytes(sizeOf(name), 2, false, true)),
+    ).toBeTruthy();
+    expect(view.canDownload()).toBe(true);
+
+    fireEvent.press(view.getByTestId('download-button'));
+    await settle(400);
+    expect(started).toEqual([name]);
+    expect(modelStore.downloadError).toBeNull();
+  });
+});
+
+describe('projector size source', () => {
+  it('a downloaded projector that left the repo is sized and not counted as space', async () => {
+    await store(projectors[0].id);
+    const kept = {
+      ...projectors[0],
+      id: `${sized.id}/mmproj-removed.gguf`,
+      filename: 'mmproj-removed.gguf',
+      isDownloaded: true,
+    };
+    runInAction(() => {
+      modelStore.models.push(kept);
+      record().defaultProjectionModel = kept.id;
+    });
+    free = T;
+    expect({
+      size: getModelSizeString(record(), false),
+      fits: await hasEnoughSpace(record()),
+    }).toEqual({size: formatBytes(T + kept.size), fits: true});
+  });
+
+  it.each(each)("%s with an unsized record uses the repo's", async (_n, p) => {
+    await store(p.id);
+    runInAction(() => {
+      modelStore.models.find(m => m.id === p.id)!.size = 0;
+    });
+    free = T + p.size - 1;
+    expect({
+      size: getModelSizeString(record(), false),
+      fits: await hasEnoughSpace(record()),
+    }).toEqual({size: formatBytes(T + p.size), fits: false});
+  });
+});
+
+describe('model card storage check', () => {
+  it.each(each)('refuses when stored %s does not fit', async (_n, p) => {
+    await store(p.id);
+    free = T + p.size - 1;
+    const view = renderModelCard();
+    await settle();
+    expect(view.canDownload()).toBe(false);
+  });
+
+  it.each(each)('allows when stored %s just fits', async (_n, p) => {
+    await store(p.id);
+    free = T + p.size;
+    const view = renderModelCard();
+    await settle();
+    expect(view.canDownload()).toBe(true);
+  });
+
+  it('allows a text model that fits with Vision off', async () => {
+    await store(projectors[0].id, false);
+    free = T;
+    const view = renderModelCard();
+    await settle();
+    expect(view.canDownload()).toBe(true);
+  });
+
+  it.each(each)('does not count %s when it is on disk', async (_n, p) => {
+    await store(p.id);
+    onDisk = [p.filename!];
+    await modelStore.refreshDownloadStatuses();
+    free = T;
+    const view = renderModelCard();
+    await settle();
+    expect(view.canDownload()).toBe(true);
+  });
+
+  it('names the space the download needs, not the text model alone', async () => {
+    await store(projectors[0].id);
+    free = T;
+    const view = renderModelCard();
+    await settle();
+    expect(view.getByTestId('storage-error-text').props.children).toContain(
+      formatBytes(T + projectors[0].size),
+    );
+  });
+
+  it('follows Vision turned off while the card is on screen', async () => {
+    await store(projectors[0].id);
+    free = T;
+    const view = renderModelCard();
+    await settle();
+    expect(view.canDownload()).toBe(false);
+    await act(async () => {
+      await modelStore.setModelVisionEnabled(id, false);
+    });
+    await settle();
+    expect(view.canDownload()).toBe(true);
+  });
+
+  it('follows a choice stored while the card is on screen', async () => {
+    const [small, large] = [...projectors].sort((a, b) => a.size - b.size);
+    await store(small.id);
+    free = T + small.size;
+    const view = renderModelCard();
+    await settle();
+    const before = view.canDownload();
+    act(() => modelStore.setDefaultProjectionModel(id, large.id));
+    await settle();
+    expect([before, view.canDownload()]).toEqual([true, false]);
+  });
+});
+
+describe.each(['android', 'ios'] as const)('nearly full phone, %s', os => {
+  beforeEach(() => {
+    Platform.OS = os;
+  });
+
+  const downloadFromSheet = async (projectorName: string, vision = true) => {
+    const view = renderFileCard(sized);
+    fireEvent.press(view.getByText(/vision/i));
+    if (vision) {
+      const option = view
+        .getAllByTestId('select-projection-model-button')
+        .find(o => o.props.accessibilityLabel === projectorName)!;
+      if (!option.props.accessibilityState.checked) {
+        fireEvent.press(option);
+      }
+    } else {
+      fireEvent(view.UNSAFE_getByType(Switch), 'valueChange', false);
+    }
+    await act(async () => {
+      fireEvent.press(view.getByText('Download'));
+      await new Promise(resolve => setTimeout(resolve, 400));
+    });
+  };
+
+  it.each(each)(
+    'starts nothing and reports it when %s is chosen and does not fit',
+    async (_n, p) => {
+      free = T + p.size - 1;
+      await downloadFromSheet(p.name);
+      expect(record().defaultProjectionModel).toBe(p.id);
+      expect({
+        started,
+        error: modelStore.downloadError?.code,
+        for: modelStore.downloadError?.metadata?.modelId,
+      }).toEqual({started: [], error: 'storage', for: id});
+    },
+  );
+
+  it.each(each)('starts both when %s just fits', async (_n, p) => {
+    free = T + p.size;
+    await downloadFromSheet(p.name);
+    expect(started).toEqual([TEXT, p.filename]);
+    expect(modelStore.downloadError).toBeNull();
+  });
+
+  it('starts the text model alone with Vision off when only it fits', async () => {
+    free = T;
+    await downloadFromSheet('', false);
+    expect(started).toEqual([TEXT]);
+    expect(modelStore.downloadError).toBeNull();
+  });
+
+  it.each(each)(
+    'starts the text model when %s is on disk and only it fits',
+    async (_n, p) => {
+      await store(p.id);
+      onDisk = [p.filename!];
+      await modelStore.refreshDownloadStatuses();
+      free = T;
+      await downloadFromSheet(p.name);
+      expect(started).toEqual([TEXT]);
+      expect(modelStore.downloadError).toBeNull();
+    },
+  );
+});
+
+describe('file card storage check', () => {
+  it.each([
+    ['search, first open', openInSearch],
+    ['a Hub link', async () => sized],
+  ])('refuses when no projector fits: %s', async (_n, open) => {
+    free = T + smallest - 1;
+    const view = renderFileCard(await open());
+    await settle();
+    expect(view.canDownload()).toBe(false);
+  });
+
+  it.each(each)('follows %s stored before it opens', async (_n, p) => {
+    await store(p.id);
+    free = T + p.size;
+    const fits = renderFileCard(sized);
+    await settle();
+    expect(fits.canDownload()).toBe(true);
+    fits.unmount();
+
+    free = T + p.size - 1;
+    const full = renderFileCard(sized);
+    await settle();
+    expect(full.canDownload()).toBe(false);
+  });
+
+  it.each(each)(
+    'counts %s with Vision off, as this Download turns it on',
+    async (_n, p) => {
+      await store(p.id, false);
+      free = T + p.size - 1;
+      const view = renderFileCard(sized);
+      await settle();
+      expect(view.canDownload()).toBe(false);
+    },
+  );
+
+  it.each(each)('does not count %s when it is on disk', async (_n, p) => {
+    await store(p.id);
+    onDisk = [p.filename!];
+    await modelStore.refreshDownloadStatuses();
+    free = T;
+    const view = renderFileCard(sized);
+    await settle();
+    expect(view.canDownload()).toBe(true);
+  });
+
+  it('follows a choice stored while it is on screen', async () => {
+    const [small, large] = [...projectors].sort((a, b) => a.size - b.size);
+    await store(small.id);
+    free = T + small.size;
+    const view = renderFileCard(sized);
+    await settle();
+    const before = view.canDownload();
+    act(() => modelStore.setDefaultProjectionModel(id, large.id));
+    await settle();
+    expect([before, view.canDownload()]).toEqual([true, false]);
+  });
+});
+
+describe('file card storage warning', () => {
+  it('stays away while its own download uses up the space', async () => {
+    Platform.OS = 'android';
+    free = T + projectors[0].size;
+    await store(projectors[0].id);
+    const view = renderFileCard(sized);
+    await settle();
+    fireEvent.press(view.getByTestId('download-button'));
+    await settle(400);
+    expect(started).toContain(TEXT);
+
+    free = 0;
+    act(() =>
+      runInAction(() => {
+        modelStore.models.find(m => m.id === projectors[0].id)!.isDownloaded =
+          true;
+      }),
+    );
+    await settle();
+    expect(
+      view.queryByText(l10n.en.models.modelFile.warnings.storage.shortMessage),
+    ).toBeNull();
+  });
+});
+
+describe('memory warning', () => {
+  const needWith = (projector?: (typeof projectors)[number]): number =>
+    need({chat: proposeChat(hfAsModel(sized, file(sized, TEXT)), {projector})})
+      .needBytes;
+  const memoryLine = (bytes: number) =>
+    runInAction(() => {
+      modelStore.availableMemoryCeiling = bytes;
+    });
+  const warning = (view: {queryByText: (text: string) => unknown}) =>
+    Boolean(view.queryByText(l10n.en.memory.memoryTight));
+  const smallestProjector = projectors.find(p => p.size === smallest)!;
+
+  it('file card: counts a projector for a repo never added', async () => {
+    memoryLine(needWith(smallestProjector) - 1);
+    const view = renderFileCard(sized);
+    await settle();
+    expect(warning(view)).toBe(true);
+  });
+
+  it.each(each)('file card: counts stored %s', async (_n, p) => {
+    await store(p.id);
+    memoryLine(needWith(p) - 1);
+    const over = renderFileCard(sized);
+    await settle();
+    expect(warning(over)).toBe(true);
+    over.unmount();
+
+    memoryLine(needWith(p));
+    const under = renderFileCard(sized);
+    await settle();
+    expect(warning(under)).toBe(false);
+  });
+
+  it('file card: follows a choice stored while it is on screen', async () => {
+    const [small, large] = [...projectors].sort((a, b) => a.size - b.size);
+    await store(small.id);
+    memoryLine(needWith(small));
+    const view = renderFileCard(sized);
+    await settle();
+    const before = warning(view);
+    act(() => modelStore.setDefaultProjectionModel(id, large.id));
+    await settle();
+    expect([before, warning(view)]).toEqual([false, true]);
+  });
+
+  // The model card warns once the model is on disk.
+  const storeDownloaded = async (projectorId: string) => {
+    await store(projectorId);
+    onDisk = [TEXT];
+    await modelStore.refreshDownloadStatuses();
+  };
+
+  it.each(each)('model card: counts stored %s', async (_n, p) => {
+    await storeDownloaded(p.id);
+    memoryLine(needWith(p) - 1);
+    const view = renderModelCard();
+    await waitFor(() => expect(warning(view)).toBe(true));
+  });
+
+  it('model card: follows Vision turned off while it is on screen', async () => {
+    await storeDownloaded(smallestProjector.id);
+    memoryLine(needWith(smallestProjector) - 1);
+    const view = renderModelCard();
+    await waitFor(() => expect(warning(view)).toBe(true));
+    await act(async () => {
+      await modelStore.setModelVisionEnabled(id, false);
+    });
+    await settle();
+    expect(warning(view)).toBe(false);
+  });
+
+  it('model card: follows a choice stored while it is on screen', async () => {
+    const [small, large] = [...projectors].sort((a, b) => a.size - b.size);
+    await storeDownloaded(small.id);
+    memoryLine(needWith(small));
+    const view = renderModelCard();
+    await settle();
+    const before = warning(view);
+    act(() => modelStore.setDefaultProjectionModel(id, large.id));
+    await settle();
+    expect([before, warning(view)]).toEqual([false, true]);
+  });
+});

@@ -6,6 +6,7 @@ import {
   render as baseRender,
   fireEvent,
   act,
+  waitFor,
 } from '../../../../../../../jest/test-utils';
 import {
   hfModel1,
@@ -13,6 +14,8 @@ import {
   mockHFModel1,
   modelsList,
 } from '../../../../../../../jest/fixtures/models';
+
+import {deviceInfo} from '../../../../../../../jest/fixtures/device-info';
 
 import {ModelFileCard} from '../ModelFileCard';
 
@@ -152,10 +155,10 @@ describe('ModelFileCard', () => {
     });
   });
 
-  it('disables download button when storage is insufficient', () => {
+  it('disables download button when storage is insufficient', async () => {
     const insufficientStorageFile = {
       ...mockModelFile,
-      canFitInStorage: false,
+      size: deviceInfo.freeDiskStorage + 1,
     };
 
     const {getByTestId} = render(
@@ -165,9 +168,11 @@ describe('ModelFileCard', () => {
       />,
     );
 
-    expect(
-      getByTestId('download-button').props.accessibilityState.disabled,
-    ).toBe(true);
+    await waitFor(() =>
+      expect(
+        getByTestId('download-button').props.accessibilityState.disabled,
+      ).toBe(true),
+    );
   });
 
   it('shows delete confirmation for downloaded model', async () => {

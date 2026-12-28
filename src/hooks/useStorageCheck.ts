@@ -2,7 +2,7 @@ import {useEffect, useState, useContext} from 'react';
 
 import DeviceInfo from 'react-native-device-info';
 
-import {formatBytes, hasEnoughSpace} from '../utils';
+import {formatBytes, getRequiredSpace, hasEnoughSpace} from '../utils';
 import {L10nContext} from '../utils';
 import {t} from '../locales';
 
@@ -33,6 +33,7 @@ export const useStorageCheck = (
     isOk: true,
     message: '',
   });
+  const requiredSpace = getRequiredSpace(model);
   //const [freeDiskStorage, setFreeDiskStorage] = useState<number | null>(null);
 
   // Effect to check storage and set up periodic checking if enabled
@@ -62,7 +63,7 @@ export const useStorageCheck = (
 
           // Use localized template string with variables
           const message = t(l10n.storage.lowStorage, {
-            modelSize: formatBytes(model.size),
+            modelSize: formatBytes(requiredSpace),
             freeSpace: formatBytes(freeDisk),
           });
 
@@ -96,7 +97,7 @@ export const useStorageCheck = (
         clearInterval(intervalId);
       }
     };
-  }, [model, enablePeriodicCheck, checkInterval, l10n]);
+  }, [model, requiredSpace, enablePeriodicCheck, checkInterval, l10n]);
 
   return storageStatus;
 };

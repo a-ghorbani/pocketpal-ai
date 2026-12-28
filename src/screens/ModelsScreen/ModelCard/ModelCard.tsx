@@ -1,4 +1,4 @@
-import React, {useCallback, useState, useEffect, useMemo} from 'react';
+import React, {useCallback, useState, useEffect} from 'react';
 import {
   Alert,
   Linking,
@@ -41,6 +41,7 @@ import {
   RootDrawerParamList,
 } from '../../../utils/types';
 import {
+  getModelProjector,
   getModelSizeString,
   L10nContext,
   checkModelFileIntegrity,
@@ -95,26 +96,9 @@ export const ModelCard: React.FC<ModelCardProps> = observer(
     const [integrityError, setIntegrityError] = useState<string | null>(null);
     const [isExpanded, setIsExpanded] = useState(false);
 
-    // Mirrors ModelStore.checkMemoryAndConfirm's projection-model resolution.
-    const projectionModelForCheck = useMemo(
-      () => {
-        if (
-          model.supportsMultimodal &&
-          modelStore.getModelVisionPreference(model) &&
-          model.defaultProjectionModel
-        ) {
-          return modelStore.models.find(
-            m => m.id === model.defaultProjectionModel,
-          );
-        }
-        return undefined;
-      },
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- MobX observable tracked by observer()
-      [model, modelStore.models],
-    );
-
+    const projector = getModelProjector(model);
     const {memoryWarning, shortMemoryWarning, multimodalWarning} =
-      useMemoryCheck(model, projectionModelForCheck);
+      useMemoryCheck(model, projector);
     const {isOk: storageOk, message: storageNOkMessage} = useStorageCheck(
       model,
       {
@@ -903,7 +887,7 @@ export const ModelCard: React.FC<ModelCardProps> = observer(
                 {model.isDownloaded && !isRemoteModel && (
                   <MemoryRequirement
                     model={model}
-                    projectionModel={projectionModelForCheck}
+                    projectionModel={projector}
                   />
                 )}
 
