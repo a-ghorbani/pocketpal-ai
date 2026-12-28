@@ -12,7 +12,7 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {Sheet} from '../Sheet';
 import {ProjectionModelSelector} from '../ProjectionModelSelector';
 import {useTheme} from '../../hooks';
-import {L10nContext, hfAsModel, getMmprojFiles} from '../../utils';
+import {L10nContext, hfAsModel, getMmprojFiles, isSizeKnown} from '../../utils';
 import {Model, HuggingFaceModel, ModelFile} from '../../utils/types';
 
 import {modelStore} from '../../store';
@@ -166,7 +166,7 @@ export const VisionDownloadSheet: React.FC<VisionDownloadSheetProps> = ({
           mode="contained"
           onPress={handleDownload}
           loading={isDownloading}
-          disabled={isDownloading}>
+          disabled={isDownloading || !isSizeKnown(modelFile.size)}>
           {isDownloading ? (
             <ActivityIndicator size="small" color={theme.colors.onPrimary} />
           ) : (

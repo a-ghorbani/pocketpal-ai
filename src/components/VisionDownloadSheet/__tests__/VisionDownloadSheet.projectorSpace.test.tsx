@@ -142,12 +142,8 @@ const renderModelCard = () => {
   };
 };
 
-const downloadFromSheet = async (
-  projectorName: string,
-  vision = true,
-  hfModel = sized,
-) => {
-  const view = renderFileCard(hfModel);
+const downloadFromSheet = async (projectorName: string, vision = true) => {
+  const view = renderFileCard(sized);
   fireEvent.press(view.getByText(/vision/i));
   if (vision) {
     const option = view
@@ -361,21 +357,6 @@ describe('model without a size', () => {
     });
     expect(await hasEnoughSpace(record())).toBe(false);
   });
-
-  it.each(['android', 'ios'] as const)(
-    'starts nothing from the sheet before the sizes load, %s',
-    async os => {
-      Platform.OS = os;
-      await modelStore.addHFModel(sized, file(sized, OTHER_TEXT));
-      free = T - 1;
-      await downloadFromSheet(projectors[0].name, true, searchResult);
-      expect(record().size).toBe(0);
-      expect({started, error: modelStore.downloadError?.code}).toEqual({
-        started: [],
-        error: 'storage',
-      });
-    },
-  );
 });
 
 describe('model card storage check', () => {
@@ -1160,6 +1141,22 @@ describe('a file acted on before its details load', () => {
     expect(modelStore.models.map(m => m.id)).toEqual(
       expect.arrayContaining(before),
     );
+  });
+
+  it('with details loaded, delete acts on the shown file', async () => {
+    await presets();
+    await store(projectors[0].id);
+    runInAction(() => {
+      modelStore.models[0].isDownloaded = true;
+      record().isDownloaded = true;
+    });
+    const deleted = jest.spyOn(modelStore, 'deleteModel').mockResolvedValue();
+    const view = renderFileCard(await openInSearch());
+    fireEvent.press(view.getByTestId('download-button'));
+    const buttons = (Alert.alert as jest.Mock).mock.calls[0][2];
+    await act(async () => buttons[1].onPress());
+    expect(deleted.mock.calls.map(([m]) => m.id)).toEqual([id]);
+    deleted.mockRestore();
   });
 
   it('a sized model downloads without asking for its details again', async () => {

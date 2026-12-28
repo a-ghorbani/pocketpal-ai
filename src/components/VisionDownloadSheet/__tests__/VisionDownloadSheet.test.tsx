@@ -28,9 +28,10 @@ describe('VisionDownloadSheet', () => {
   const [hfModel] = processHFSearchResults([
     hfGemma3VisionRepos[repo].model as unknown as HuggingFaceModel,
   ]);
-  const modelFile = hfModel.siblings.find(
-    s => s.rfilename === 'gemma-3-4b-it-Q4_0.gguf',
-  )!;
+  const modelFile = {
+    ...hfModel.siblings.find(s => s.rfilename === 'gemma-3-4b-it-Q4_0.gguf')!,
+    size: 1000,
+  };
   const model = hfAsModel(hfModel, modelFile);
 
   const sheet = (isVisible: boolean) => (
