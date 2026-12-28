@@ -7,7 +7,7 @@ const read = (...parts: string[]) =>
 
 const stripHashComments = (text: string) => text.replace(/#.*$/gm, '');
 const stripCComments = (text: string) =>
-  text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  text.replace(/\\\r?\n/g, ' ').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 const androidMain = ['android', 'src', 'main'];
@@ -102,17 +102,27 @@ describe('llamafile sgemm in the installed llama.rn', () => {
     expect(marches?.filter(march => march.includes('fp16'))).toEqual([]);
   });
 
-  it('ggml-cpu.c keeps GGML_USE_LLAMAFILE on i8mm builds', () => {
-    const undefs = conditionsAround(
-      ggmlCpu,
-      /^\s*#\s*undef\s+GGML_USE_LLAMAFILE\b/,
-      PREPROCESSOR,
-    );
+  it('ggml-cpu.c turns GGML_USE_LLAMAFILE off on SVE builds only', () => {
     expect(
-      undefs.filter(({conditions}) =>
-        conditions.some(c => c.includes('__ARM_FEATURE_MATMUL_INT8')),
+      conditionsAround(
+        ggmlCpu,
+        /^\s*#\s*(?:undef|define)\s+GGML_USE_LLAMAFILE\b/,
+        PREPROCESSOR,
       ),
-    ).toEqual([]);
+    ).toEqual([
+      {
+        line: '#undef GGML_USE_LLAMAFILE',
+        conditions: ['if defined(__ARM_FEATURE_SVE)'],
+      },
+    ]);
+  });
+
+  it('ggml-cpu.c compiles both sgemm calls whenever GGML_USE_LLAMAFILE is set', () => {
+    expect(
+      conditionsAround(ggmlCpu, /\bllamafile_sgemm\s*\(/, PREPROCESSOR).map(
+        ({conditions}) => conditions,
+      ),
+    ).toEqual([['if GGML_USE_LLAMAFILE'], ['if GGML_USE_LLAMAFILE']]);
   });
 
   it('ggml-cpu.c sends a converted src1 to sgemm for float weights only', () => {
