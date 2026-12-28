@@ -228,7 +228,10 @@ beforeEach(() => {
 afterEach(() => {
   Platform.OS = originalOS;
   const {downloadManager} = require('../../../services/downloads');
-  runInAction(() => downloadManager.downloadJobs.clear());
+  runInAction(() => {
+    downloadManager.downloadJobs.clear();
+    modelStore.pendingDetails.clear();
+  });
 });
 
 describe('shown size', () => {
@@ -1063,5 +1066,149 @@ describe('a file acted on before its details load', () => {
     });
     expect(started).toEqual([TEXT, projectors[0].filename]);
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  describe('while a tapped model waits for its details', () => {
+    /** Holds each details request until the test answers or fails it. */
+    const holdDetails = () => {
+      const requests: {answer: () => void; fail: () => void}[] = [];
+      (global as any).fetch = jest.fn(
+        () =>
+          new Promise((resolve, reject) =>
+            requests.push({
+              answer: () => resolve({ok: true, json: async () => tree}),
+              fail: () => reject(new TypeError('Network request failed')),
+            }),
+          ),
+      );
+      return requests;
+    };
+    const tap = async () => {
+      const run = modelStore.checkSpaceAndDownload(id);
+      await settle();
+      return {run};
+    };
+    const both = [TEXT, projectors[0].filename];
+
+    it('more taps send no request and start nothing twice', async () => {
+      await storeUnsized();
+      const requests = holdDetails();
+      const taps = [await tap(), await tap(), await tap()];
+      expect(requests).toHaveLength(1);
+      requests[0].answer();
+      await Promise.all(taps.map(t => t.run));
+      expect(started).toEqual(both);
+    });
+
+    it('its card offers Cancel, and a cancelled request cannot affect the next tap', async () => {
+      await storeUnsized();
+      const requests = holdDetails();
+      const view = renderModelCard();
+      await settle();
+      fireEvent.press(view.getByTestId('download-button'));
+      await settle();
+      fireEvent.press(view.getByTestId('cancel-button'));
+      await settle();
+      fireEvent.press(view.getByTestId('download-button'));
+      await settle();
+
+      requests[0].fail();
+      await settle();
+      expect(view.queryByTestId('cancel-button')).toBeTruthy();
+      requests[1].answer();
+      await settle(200);
+      expect(started).toEqual(both);
+      expect(modelStore.downloadError).toBeNull();
+    });
+
+    it('removed, added again and tapped, it starts once', async () => {
+      await storeUnsized();
+      const requests = holdDetails();
+      const first = await tap();
+      modelStore.removeModelFromList(record());
+      await store(projectors[0].id);
+      const second = await tap();
+      requests.forEach(request => request.answer());
+      await Promise.all([first.run, second.run]);
+      expect(started).toEqual(both);
+      expect(modelStore.downloadError).toBeNull();
+    });
+
+    it.each([
+      ['cancelled', () => modelStore.cancelDownload(id)],
+      [
+        'dropped from the list',
+        () =>
+          runInAction(() => {
+            modelStore.models = [];
+          }),
+      ],
+    ])('%s, it starts nothing and shows no error', async (_n, stop) => {
+      await storeUnsized();
+      const requests = holdDetails();
+      const {run} = await tap();
+      await stop();
+      requests[0].answer();
+      await run;
+      expect(started).toEqual([]);
+      expect(modelStore.downloadError).toBeNull();
+      expect(modelStore.isDownloading(id)).toBe(false);
+    });
+
+    it('a projector chosen meanwhile is the one that must fit', async () => {
+      const [small, large] = [...projectors].sort((a, b) => a.size - b.size);
+      await storeUnsized(small.id);
+      const requests = holdDetails();
+      free = T + small.size;
+      const {run} = await tap();
+      act(() => modelStore.setDefaultProjectionModel(id, large.id));
+      requests[0].answer();
+      await run;
+      expect(started).toEqual([]);
+      expect(modelStore.downloadError?.code).toBe('storage');
+    });
+
+    it('with Vision turned off meanwhile only the text model must fit', async () => {
+      await storeUnsized();
+      const requests = holdDetails();
+      free = T;
+      const {run} = await tap();
+      await act(async () => {
+        await modelStore.setModelVisionEnabled(id, false);
+      });
+      requests[0].answer();
+      await run;
+      expect(started).toEqual([TEXT]);
+    });
+
+    it("a downloaded model's projector offer turns into progress", async () => {
+      await storeUnsized();
+      runInAction(() => {
+        record().size = T;
+        record().isDownloaded = true;
+      });
+      holdDetails();
+      const view = renderModelCard();
+      await settle();
+      fireEvent.press(view.getByTestId('projection-warning-badge'));
+      await settle();
+      expect(view.queryByTestId('projection-warning-badge')).toBeNull();
+      expect(view.queryByTestId('projector-download-progress')).toBeTruthy();
+    });
+  });
+
+  it('a projector on disk keeps its size and checksum', async () => {
+    await storeUnsized();
+    const projector = modelStore.models.find(m => m.id === projectors[0].id)!;
+    const lfs = {oid: 'on-disk', size: 123, pointerSize: 1};
+    runInAction(() => {
+      projector.isDownloaded = true;
+      projector.hfModelFile = {...projector.hfModelFile!, lfs};
+    });
+    await act(async () => {
+      await modelStore.checkSpaceAndDownload(id);
+    });
+    expect(record().size).toBe(T);
+    expect([projector.size, projector.hfModelFile!.lfs]).toEqual([0, lfs]);
   });
 });

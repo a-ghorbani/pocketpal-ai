@@ -95,6 +95,7 @@ import {
   ModelType,
   RemoteModelCaps,
   RemoteSessionBinding,
+  ModelFileDetails,
 } from '../utils/types';
 import type {Samplers} from '../utils/samplerParams';
 
@@ -337,6 +338,8 @@ class ModelStore {
   benchmarkActive: boolean = false;
 
   downloadError: ErrorState | null = null;
+  // The details request each tapped model waits for before its download.
+  pendingDetails = new Map<string, symbol>();
   modelLoadError: ErrorState | null = null;
 
   // Memory calibration variables (persisted)
@@ -1821,8 +1824,16 @@ class ModelStore {
   /**
    * Reads the size a tapped model, or the projector its space check counts, was
    * stored without. Fills the whole repo, as the projector can still change.
+   * @returns false when this tap must not start the download: another one is
+   * waiting already, or the model was cancelled or removed meanwhile.
    */
-  private fillFileDetails = async (model: Model, authToken: string | null) => {
+  private fillFileDetails = async (
+    model: Model,
+    authToken: string | null,
+  ): Promise<boolean> => {
+    if (this.pendingDetails.has(model.id)) {
+      return false;
+    }
     const needsDetails = (m: Model) => !m.isDownloaded && !isSizeKnown(m.size);
     const projectorId = getModelProjector(model)?.id;
     const repoId = model.hfModel?.id;
@@ -1832,10 +1843,29 @@ class ModelStore {
         m => (m === model || m.id === projectorId) && needsDetails(m),
       )
     ) {
-      return;
+      return true;
     }
 
-    const details = await fetchModelFilesDetails(repoId, authToken);
+    const request = Symbol();
+    runInAction(() => this.pendingDetails.set(model.id, request));
+    let details: ModelFileDetails[] = [];
+    let failure: unknown;
+    try {
+      details = await fetchModelFilesDetails(repoId, authToken);
+    } catch (error) {
+      failure = error;
+    }
+    if (this.pendingDetails.get(model.id) !== request) {
+      return false;
+    }
+    runInAction(() => this.pendingDetails.delete(model.id));
+    if (!this.models.includes(model)) {
+      return false;
+    }
+    if (failure) {
+      throw failure;
+    }
+
     runInAction(() => {
       for (const record of this.models.filter(needsDetails)) {
         const {hfModel, hfModelFile} = record;
@@ -1847,6 +1877,7 @@ class ModelStore {
         }
       }
     });
+    return true;
   };
 
   checkSpaceAndDownload = async (modelId: string) => {
@@ -1869,7 +1900,9 @@ class ModelStore {
         throw new Error(`Invalid model download path: ${destinationPath}`);
       }
       const authToken = hfStore.shouldUseToken ? hfStore.hfToken : null;
-      await this.fillFileDetails(model, authToken);
+      if (!(await this.fillFileDetails(model, authToken))) {
+        return;
+      }
       await downloadManager.startDownload(model, destinationPath, authToken);
 
       // For vision models, automatically download the projection model
@@ -1899,6 +1932,9 @@ class ModelStore {
   };
 
   cancelDownload = async (modelId: string) => {
+    if (this.pendingDetails.delete(modelId)) {
+      return;
+    }
     await downloadManager.cancelDownload(modelId);
     const model = this.models.find(m => m.id === modelId);
     if (model) {
@@ -1911,7 +1947,9 @@ class ModelStore {
   };
 
   get isDownloading() {
-    return (modelId: string) => downloadManager.isDownloading(modelId);
+    return (modelId: string) =>
+      this.pendingDetails.has(modelId) ||
+      downloadManager.isDownloading(modelId);
   }
 
   getDownloadProgress = (modelId: string) => {
@@ -1957,6 +1995,7 @@ class ModelStore {
       if (!_model.isDownloaded) {
         runInAction(() => {
           this.models.splice(modelIndex, 1);
+          this.pendingDetails.delete(model.id);
         });
         return true;
       }
@@ -3868,7 +3907,7 @@ class ModelStore {
     }
 
     // Check if projection model is currently downloading
-    if (downloadManager.isDownloading(projectionModel.id)) {
+    if (this.isDownloading(projectionModel.id)) {
       return {
         isAvailable: true, // Consider it available during download
         state: 'downloading',
