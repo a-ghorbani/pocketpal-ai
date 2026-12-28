@@ -104,7 +104,7 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
       projector,
     );
     const {isOk: canFitInStorage} = useStorageCheck(modelToDownload, {
-      enabled: isModelInfoReady && !isDownloaded,
+      enabled: isModelInfoReady && !isDownloaded && !isDownloading,
     });
 
     const warnings = [
