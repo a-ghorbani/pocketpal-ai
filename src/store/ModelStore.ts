@@ -1857,9 +1857,13 @@ class ModelStore {
     let details: ModelFileDetails[] = [];
     let failure: unknown;
     try {
-      details = repoId
+      const answer = repoId
         ? await fetchModelFilesDetails(repoId, authToken, CONNECTION_TIMEOUT_MS)
         : [];
+      if (!Array.isArray(answer)) {
+        throw new Error('The model file details are not a list');
+      }
+      details = answer;
     } catch (error) {
       failure = error;
     }
@@ -1955,9 +1959,7 @@ class ModelStore {
   };
 
   cancelDownload = async (modelId: string) => {
-    if (this.pendingDetails.delete(modelId)) {
-      return;
-    }
+    this.pendingDetails.delete(modelId);
     await downloadManager.cancelDownload(modelId);
     const model = this.models.find(m => m.id === modelId);
     if (model) {

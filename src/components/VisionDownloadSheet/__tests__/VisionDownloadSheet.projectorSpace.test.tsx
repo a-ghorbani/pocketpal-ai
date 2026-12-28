@@ -966,6 +966,10 @@ describe('a file acted on before its details load', () => {
     const offline = async () => {
       throw new TypeError('Network request failed');
     };
+    const notAList = async () => ({
+      ok: true,
+      json: async () => ({error: 'x'}),
+    });
     const attempt = async (answer: () => Promise<unknown>) => {
       (global as any).fetch = jest.fn(answer);
       await act(async () => {
@@ -983,6 +987,12 @@ describe('a file acted on before its details load', () => {
       ['403', status(403), 'authorization', errors.hfAuthorizationError],
       ['404', status(404), 'network', errors.downloadSizeUnknown],
       ['503', status(503), 'network', errors.hfServerError],
+      [
+        'an answer that is not a list',
+        notAList,
+        'network',
+        errors.hfNetworkError,
+      ],
       [
         'file gone from the repo',
         async () => ({ok: true, json: async () => []}),
@@ -1053,6 +1063,7 @@ describe('a file acted on before its details load', () => {
         ['401', status(401), errors.hfAuthenticationError],
         ['404', status(404), errors.downloadSizeUnknown],
         ['503', status(503), errors.hfServerError],
+        ['an answer that is not a list', notAList, errors.hfNetworkError],
       ])(
         '%s: a sized text model still starts, and its projector reports why it does not',
         async (_n, answer, message) => {
@@ -1272,6 +1283,50 @@ describe('a file acted on before its details load', () => {
       expect(modelStore.downloadError).toBeNull();
       expect(modelStore.isDownloading(id)).toBe(false);
     });
+
+    it('it starts when another waiting model of the repo is cancelled', async () => {
+      await storeUnsized();
+      await modelStore.addHFModel(unsized(), file(unsized(), OTHER_TEXT));
+      const otherId = `${sized.id}/${OTHER_TEXT}`;
+      const requests = holdDetails();
+      const {run} = await tap();
+      const otherRun = modelStore.checkSpaceAndDownload(otherId);
+      await settle();
+      expect(requests).toHaveLength(2);
+      await modelStore.cancelDownload(otherId);
+      requests.forEach(request => request.answer());
+      await Promise.all([run, otherRun]);
+      expect(started).toEqual(both);
+    });
+
+    it.each(['android', 'ios'] as const)(
+      'one Cancel also stops its download that already runs, %s',
+      async os => {
+        Platform.OS = os;
+        (RNFS.downloadFile as jest.Mock).mockReturnValue({
+          jobId: 1,
+          promise: new Promise(() => {}),
+        });
+        await storeUnsized();
+        runInAction(() => {
+          record().size = T;
+        });
+        const requests = holdDetails();
+        await tap();
+        requests[0].fail();
+        await settle();
+        const view = renderFileCard(sized);
+        await pressSheetDownload(view);
+        expect(modelStore.pendingDetails.has(id)).toBe(true);
+
+        fireEvent.press(view.getByTestId('cancel-button'));
+        await settle(200);
+        expect(view.queryByTestId('cancel-button')).toBeNull();
+        requests.slice(1).forEach(request => request.fail());
+        await settle();
+        expect(modelStore.isDownloading(id)).toBe(false);
+      },
+    );
 
     it('a projector chosen meanwhile is the one that must fit', async () => {
       const [small, large] = [...projectors].sort((a, b) => a.size - b.size);
