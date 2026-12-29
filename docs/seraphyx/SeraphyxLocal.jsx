@@ -1,5 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 
+const pageStyle = {maxWidth: 680, margin: 'auto', padding: 24};
+
 const personality =
   "You are Seraphyx, Kenneth's private AI assistant. Be warm, concise and helpful. Reply in English unless asked otherwise. Never claim unavailable hardware capabilities.";
 
@@ -100,7 +102,7 @@ export default function SeraphyxLocal() {
   }
 
   function speak(text) {
-    if (!window.speechSynthesis) {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
       setVoiceStatus('Speech unavailable');
       return;
     }
@@ -112,7 +114,7 @@ export default function SeraphyxLocal() {
       return;
     }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new window.SpeechSynthesisUtterance(text);
     utteranceRef.current = utterance;
     utterance.voice = voice;
     utterance.lang = voice.lang;
@@ -182,7 +184,7 @@ export default function SeraphyxLocal() {
   }
 
   return (
-    <main style={{maxWidth: 680, margin: 'auto', padding: 24}}>
+    <main style={pageStyle}>
       <h1>Seraphyx Offline</h1>
       <p>
         No cloud model fallback. Use only on a trusted frontend you control.
