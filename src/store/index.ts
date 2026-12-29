@@ -11,6 +11,7 @@ export * from './RouterStore';
 export * from './TTSStore';
 export * from './ASRStore';
 export * from './SearchProviderStore';
+export * from './NotesStore';
 export * from './PurchaseStore';
 export * from './VoiceModeStore';
 export * from './LocalApiServerStore';

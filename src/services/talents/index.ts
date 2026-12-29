@@ -3,10 +3,17 @@ import {CalculateEngine} from './CalculateEngine';
 import {DatetimeEngine} from './DatetimeEngine';
 import {WebSearchEngine} from './WebSearchEngine';
 import {ReadUrlEngine} from './ReadUrlEngine';
+import {
+  DeleteNoteEngine,
+  NotesAccess,
+  SaveNoteEngine,
+  SearchNotesEngine,
+} from './NoteEngines';
 import {talentRegistry} from './TalentRegistry';
 import type {SearchAccess} from './searchAccess';
 import type {ToolDefinition, SystemPromptContext} from './types';
 import {searchProviderStore} from '../../store/SearchProviderStore';
+import {notesStore} from '../../store/NotesStore';
 import {createSearchProvider, readWithDefaultReader} from '../search';
 
 export {TalentRegistry, talentRegistry} from './TalentRegistry';
@@ -17,6 +24,11 @@ export {CalculateEngine} from './CalculateEngine';
 export {DatetimeEngine} from './DatetimeEngine';
 export {WebSearchEngine} from './WebSearchEngine';
 export {ReadUrlEngine} from './ReadUrlEngine';
+export {
+  DeleteNoteEngine,
+  SaveNoteEngine,
+  SearchNotesEngine,
+} from './NoteEngines';
 export type {SearchAccess} from './searchAccess';
 // Deliberately narrow: the raw allowlist writers stay module-internal so all
 // writes happen inside services/talents (seed at run start, WebSearchEngine
@@ -45,6 +57,13 @@ function createSearchAccess(): SearchAccess {
   };
 }
 
+const notesAccess: NotesAccess = {
+  load: () => notesStore.load(),
+  getNotes: () => notesStore.notes,
+  add: text => notesStore.add(text),
+  remove: id => notesStore.remove(id),
+};
+
 let registered = false;
 
 /**
@@ -62,6 +81,9 @@ export function registerDefaultTalents(): void {
   const searchAccess = createSearchAccess();
   talentRegistry.register(new WebSearchEngine(searchAccess));
   talentRegistry.register(new ReadUrlEngine(searchAccess));
+  talentRegistry.register(new SaveNoteEngine(notesAccess));
+  talentRegistry.register(new SearchNotesEngine(notesAccess));
+  talentRegistry.register(new DeleteNoteEngine(notesAccess));
   registered = true;
 }
 
