@@ -2,6 +2,7 @@
 export const ROUTES = {
   // Main app routes
   CHAT: 'Chat',
+  SERAPHYX: 'Seraphyx',
   MODELS: 'Models',
   PALS: 'Pals (experimental)',
   BENCHMARK: 'Benchmark',
