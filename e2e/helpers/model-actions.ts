@@ -59,27 +59,43 @@ export async function waitForModelDownloaded(
   );
 }
 
-/**
- * Dismiss memory/performance warning alert if it appears.
- * The app shows this alert when loading models that may exceed device memory
- * or for multimodal models on low-end devices.
- * Taps "Continue" to proceed with loading anyway.
- */
-export async function dismissPerformanceWarningIfPresent(): Promise<void> {
+const isShown = async (selector: string): Promise<boolean> => {
   try {
-    await browser.pause(1500);
-    const continueButton = browser.$(Selectors.alert.continueButton);
-    const exists = await continueButton.isExisting();
-    if (exists) {
-      const isDisplayed = await continueButton.isDisplayed();
-      if (isDisplayed) {
-        console.log('Performance warning alert detected, tapping Continue...');
-        await continueButton.click();
+    const element = browser.$(selector);
+    return (await element.isExisting()) && (await element.isDisplayed());
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * After a load tap, answers what the app asks before loading: the memory
+ * sheet (after a short probe) with Continue anyway, the multimodal device
+ * Alert with Continue. Returns once the chat opens or a load error shows, or
+ * at the timeout.
+ */
+export async function dismissPerformanceWarningIfPresent(
+  timeout = 30000,
+): Promise<void> {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (
+      (await isShown(Selectors.chat.input)) ||
+      (await isShown(Selectors.common.errorSnackbar))
+    ) {
+      return;
+    }
+    for (const answer of [
+      Selectors.memorySheet.continueButton,
+      Selectors.alert.continueButton,
+    ]) {
+      if (await isShown(answer)) {
+        console.log(`Load prompt detected, tapping ${answer}`);
+        await browser.$(answer).click();
         await browser.pause(500);
       }
     }
-  } catch {
-    // No alert appeared - just continue
+    await browser.pause(500);
   }
 }
 

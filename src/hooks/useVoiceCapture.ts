@@ -212,7 +212,7 @@ export function useVoiceCapture(
         asrStore.setError('insufficient_memory');
         return;
       }
-      if (fit.status === 'tight') {
+      if (fit.status === 'check') {
         asrStore.resetCapture();
         const l10n = uiStore.l10n;
         Alert.alert(

@@ -99,11 +99,16 @@ import type {Samplers} from '../utils/samplerParams';
 import {ErrorState, createErrorState} from '../utils/errors';
 import {chatSessionRepository} from '../repositories/ChatSessionRepository';
 import {
+  askTight,
+  cancelOpen,
   checkNow,
+  confirm,
+  largestFittingContext,
   proposeChat,
   residentNow,
   withAdded,
 } from '../services/memory';
+import type {Confirmed, MemoryFitStatus, MemorySet} from '../services/memory';
 import {
   isHighEndDevice,
   getCpuInfo,
@@ -139,6 +144,10 @@ import {
   readLocalGGUFTensorTail,
 } from '../utils/ggufHeader';
 import {loadLlamaModelInfo} from 'llama.rn';
+
+type LoadStep =
+  | {kind: 'done'; context: LlamaContext | null}
+  | {kind: 'ask'; confirmed: Confirmed; set: MemorySet};
 
 /**
  * Factory function to create a Model object for a remote model from an OpenAI-compatible server.
@@ -320,6 +329,11 @@ class ModelStore {
   // Last requested model ID - enables "last one wins" during rapid switching
   private pendingModelId: string | null = null;
 
+  // A context released, with its model kept active, since the last load
+  // intent: the load that follows is the same operation, and its probe would
+  // measure memory the allocator may still hold.
+  private releasedSinceIntent = false;
+
   // Recovered local-model paths awaiting persistence. resolveLocalModelPath
   // collects (model -> re-anchored path) here instead of writing each one in
   // its own runInAction; a container change invalidates every local path at
@@ -337,11 +351,9 @@ class ModelStore {
   downloadError: ErrorState | null = null;
   modelLoadError: ErrorState | null = null;
 
-  // Memory calibration variables (persisted)
-  // Updated at app startup and after model release
+  // Dictation and voice entry on iOS read it; set at app startup and after
+  // each release.
   availableMemoryCeiling: number | undefined = undefined;
-  // Updated after successful model load using GGUF estimator
-  largestSuccessfulLoad: number | undefined = undefined;
   // Estimated memory of the loaded local context; undefined when none.
   loadedModelBytes: number | undefined = undefined;
   // Projection models orphaned by the vision heal, awaiting deletion; drained
@@ -351,11 +363,15 @@ class ModelStore {
   constructor() {
     makeAutoObservable<
       ModelStore,
-      'postCompletionProbeFor' | 'generationSlot' | 'isReleasingContext'
+      | 'postCompletionProbeFor'
+      | 'generationSlot'
+      | 'isReleasingContext'
+      | 'releasedSinceIntent'
     >(this, {
       postCompletionProbeFor: false,
       generationSlot: false,
       isReleasingContext: false,
+      releasedSinceIntent: false,
       isGenerationBusy: false,
       activeModel: computed,
       activeModelCaps: computed({equals: comparer.structural}),
@@ -379,7 +395,6 @@ class ModelStore {
         'wasAutoReleased',
         'lastAutoReleasedModelId',
         'availableMemoryCeiling',
-        'largestSuccessfulLoad',
         'pendingProjectionCleanupIds',
       ],
       storage: AsyncStorage,
@@ -1332,6 +1347,7 @@ class ModelStore {
 
   private clearAutoReleaseFlags = () => {
     console.log('Clearing auto-release flags');
+    this.releasedSinceIntent = false;
     runInAction(() => {
       this.wasAutoReleased = false;
       this.lastAutoReleasedModelId = undefined;
@@ -1355,7 +1371,7 @@ class ModelStore {
       );
       this.clearAutoReleaseFlags();
       if (model) {
-        this.pendingModelId = model.id;
+        this.setLoadIntent(model.id);
         await this.contextOperationMutex;
         if (this.pendingModelId !== model.id || this.wasAutoReleased) {
           return;
@@ -2269,64 +2285,33 @@ class ModelStore {
     );
   }
 
-  /**
-   * Check memory/capability requirements and show warning alert if needed.
-   * Returns true if user confirms or no warning needed, false if cancelled.
-   */
-  private checkMemoryAndConfirm = async (
+  /** No result when the check failed: a failed check never cancels a load. */
+  private checkLoadMemory = async (
     model: Model,
-    isMultimodalInit: boolean,
     projectionModel?: Model,
     draftModel?: Model,
-  ): Promise<boolean> => {
-    let hasMemoryIssue = false;
+  ): Promise<{status: MemoryFitStatus; set: MemorySet} | undefined> => {
     try {
       const target = await this.prepareMetadataForCheck(model);
-      const memory = await checkNow(
-        withAdded(residentNow(), {
-          chat: proposeChat(target, {
-            projector: projectionModel,
-            draft: draftModel ?? null,
-          }),
+      const set = withAdded(residentNow(), {
+        chat: proposeChat(target, {
+          projector: projectionModel,
+          draft: draftModel ?? null,
         }),
-        'load',
-      );
+      });
+      const memory = await checkNow(set, 'load');
       if (memory.kind === 'checked') {
-        hasMemoryIssue = memory.status !== 'fits';
-      } else {
-        console.error('Memory check failed:', memory.error);
+        return {status: memory.status, set};
       }
+      console.error('Memory check failed:', memory.error);
     } catch (error) {
       console.error('Memory check failed:', error);
     }
+    return undefined;
+  };
 
-    const isCapable = isMultimodalInit ? await isHighEndDevice() : true;
-    const hasCapabilityIssue = isMultimodalInit && !isCapable;
-
-    if (!hasMemoryIssue && !hasCapabilityIssue) {
-      return true; // No warning needed
-    }
-
-    console.warn(
-      `Device performance warning for model: ${model.name} - Memory: ${hasMemoryIssue}, Capability: ${hasCapabilityIssue}`,
-    );
-
-    let title: string;
-    let message: string;
-
-    if (hasMemoryIssue && hasCapabilityIssue) {
-      title = uiStore.l10n.memory.alerts.combinedWarningTitle;
-      message = uiStore.l10n.memory.alerts.combinedWarningMessage;
-    } else if (hasMemoryIssue) {
-      title = uiStore.l10n.memory.alerts.memoryWarningTitle;
-      message = uiStore.l10n.memory.alerts.memoryWarningMessage;
-    } else {
-      title = uiStore.l10n.memory.alerts.multimodalWarningTitle;
-      message = uiStore.l10n.memory.alerts.multimodalWarningMessage;
-    }
-
-    // Show alert and wait for user decision - this happens OUTSIDE the mutex
-    return new Promise<boolean>(resolve => {
+  private confirmAlert = (title: string, message: string): Promise<boolean> =>
+    new Promise<boolean>(resolve => {
       Alert.alert(title, message, [
         {
           text: uiStore.l10n.memory.alerts.cancel,
@@ -2339,6 +2324,71 @@ class ModelStore {
         },
       ]);
     });
+
+  private confirmMultimodal = () =>
+    this.confirmAlert(
+      uiStore.l10n.memory.alerts.multimodalWarningTitle,
+      uiStore.l10n.memory.alerts.multimodalWarningMessage,
+    );
+
+  private alertRefusal = (): Promise<void> =>
+    new Promise<void>(resolve => {
+      Alert.alert(
+        uiStore.l10n.memory.alerts.memoryWarningTitle,
+        uiStore.l10n.memory.alerts.refusalMessage,
+        [{text: uiStore.l10n.common.ok, onPress: () => resolve()}],
+        {onDismiss: () => resolve()},
+      );
+    });
+
+  private runInContextMutex = <T>(operation: () => Promise<T>): Promise<T> => {
+    const result = this.contextOperationMutex.then(operation);
+    this.contextOperationMutex = result.then(() => {}).catch(() => {});
+    return result;
+  };
+
+  /** A new load intent ends any memory prompt the previous one left open. */
+  private setLoadIntent = (modelId: string | null) => {
+    cancelOpen();
+    this.pendingModelId = modelId;
+    this.releasedSinceIntent = false;
+  };
+
+  private releaseForLoad = async () => {
+    await this._releaseContextInternal();
+    // Small delay for native cleanup before loading next model
+    await new Promise(resolve => setTimeout(resolve, 100));
+  };
+
+  /**
+   * Clears the active model, so leaving the app before the user answers
+   * reloads nothing. The allocator keeps a released model's pages for
+   * seconds on Android; a probe before the purge measures them as used.
+   */
+  private releaseForProbe = async () => {
+    await this._releaseContextInternal(true);
+    await NativeHardwareInfo.purgeNativeAllocator().catch(error =>
+      console.warn('[ModelStore] allocator purge failed:', error),
+    );
+  };
+
+  private isLoaded = (model: Model): boolean =>
+    this.activeModelId === model.id && this.context !== undefined;
+
+  private loadStillWanted = (model: Model): boolean => {
+    if (this.benchmarkActive) {
+      console.log(
+        `[ModelStore] Skipping queued load for "${model.name}" - benchmark mode is active`,
+      );
+      return false;
+    }
+    if (this.pendingModelId !== model.id) {
+      console.log(
+        `[ModelStore] Skipping outdated load for "${model.name}" - user now wants model "${this.pendingModelId}"`,
+      );
+      return false;
+    }
+    return true;
   };
 
   /**
@@ -2380,13 +2430,14 @@ class ModelStore {
    * Initialize a model context, optionally with multimodal support.
    *
    * Architecture:
-   * - Phase 1 (outside mutex): Resolve config, check memory, show alert if needed
-   * - Phase 2 (inside mutex): Release old context, load new context
+   * - Phase 1 (outside mutex): resolve config and check memory; a refusal or
+   *   a fitting set is decided before anything is released
+   * - Phase 2 (inside mutex): release the old context, then load, or probe
+   *   when the set is in the check band
+   * - Phase 3 (inside mutex): load after the user answered a short probe
    *
-   * The "last-one-wins" pattern uses pendingModelId set at the START, then checked
-   * both after the Alert (to skip if superseded) and inside the mutex (final check).
-   * Note: "last-one-wins" not always loading the last tapped model, but it's ok, as
-   * long as it is not leading the deadlock or mem leak.
+   * The "last-one-wins" pattern uses pendingModelId set at the START, then
+   * checked around every prompt and inside the mutex.
    *
    * @param model The main LLM model to initialize
    * @param mmProjPath Optional path to a projection model for multimodal support
@@ -2408,14 +2459,9 @@ class ModelStore {
       return null;
     }
 
-    // === Phase 1: Pre-flight checks OUTSIDE mutex ===
+    const releasedBefore = this.releasedSinceIntent;
+    this.setLoadIntent(model.id);
 
-    // Mark intent immediately - this is the "last-one-wins" tracking
-    // If another model is requested while we're showing an Alert, their
-    // pendingModelId will overwrite ours and we'll detect it later
-    this.pendingModelId = model.id;
-
-    // Set loading state immediately for UI feedback
     runInAction(() => {
       this.isContextLoading = true;
       this.loadingModel = model;
@@ -2433,26 +2479,32 @@ class ModelStore {
         }
       }
 
-      // Resolve multimodal configuration
       const {isMultimodalInit, resolvedMmProjPath, projectionModel} =
         await this.resolveMultimodalConfig(model, mmProjPath);
 
       const draftConfig = await this.resolveDraftConfig(model);
 
-      // Check memory and get user confirmation if needed (no mutex - UI interaction)
-      const shouldProceed = await this.checkMemoryAndConfirm(
+      if (this.isLoaded(model)) {
+        console.log(
+          `[ModelStore] Model "${model.name}" is already loaded, skipping`,
+        );
+        return this.context;
+      }
+
+      const memory = await this.checkLoadMemory(
         model,
-        isMultimodalInit,
         projectionModel,
         pairedDraftModel(draftConfig),
       );
-
-      if (!shouldProceed) {
+      if (memory?.status === 'wont_fit') {
+        await this.alertRefusal();
         throw new Error('Model loading cancelled by user');
       }
-
-      // After Alert (if shown), check if we're still the intended model
-      // Another model request might have come in while user was deciding
+      const probeSet = memory?.status === 'check' ? memory.set : undefined;
+      const multimodalIssue = isMultimodalInit && !(await isHighEndDevice());
+      if (multimodalIssue && !probeSet && !(await this.confirmMultimodal())) {
+        throw new Error('Model loading cancelled by user');
+      }
       if (this.pendingModelId !== model.id) {
         console.log(
           `[ModelStore] Skipping "${model.name}" - user switched to "${this.pendingModelId}" during confirmation`,
@@ -2460,58 +2512,92 @@ class ModelStore {
         return null;
       }
 
-      // === Phase 2: Execute context operations WITH mutex ===
-
-      const operationPromise = this.contextOperationMutex.then(async () => {
-        // A benchmark may have started while this load sat in the mutex
-        // queue (cold-launch deep-link race). Bail before doing native work
-        // — enterBenchmarkMode will release any context we leave behind.
-        if (this.benchmarkActive) {
-          console.log(
-            `[ModelStore] Skipping queued load for "${model.name}" - benchmark mode is active`,
-          );
-          return null;
-        }
-
-        // Final check if this request is still current (last-one-wins)
-        // This catches race conditions where another request queued while we waited
-        if (this.pendingModelId !== model.id) {
-          console.log(
-            `[ModelStore] Skipping outdated load for "${model.name}" - user now wants model "${this.pendingModelId}"`,
-          );
-          return null;
-        }
-
-        // Skip if already loaded
-        if (this.activeModelId === model.id && this.context) {
-          console.log(
-            `[ModelStore] Model "${model.name}" is already loaded, skipping`,
-          );
-          return this.context;
-        }
-
-        // Release existing context
-        await this._releaseContextInternal();
-
-        // Small delay for native cleanup before loading next model
-        await new Promise(resolve => setTimeout(resolve, 100));
-
-        // Proceed with actual initialization
-        return this.proceedWithInitialization(
+      const initialize = () =>
+        this.proceedWithInitialization(
           model,
           resolvedMmProjPath,
           isMultimodalInit,
           projectionModel,
           draftConfig,
         );
+
+      const probed = await this.runInContextMutex(
+        async (): Promise<LoadStep> => {
+          if (!this.loadStillWanted(model)) {
+            return {kind: 'done', context: null};
+          }
+          if (this.isLoaded(model)) {
+            return {kind: 'done', context: this.context ?? null};
+          }
+          const released = releasedBefore || this.context !== undefined;
+          if (!probeSet) {
+            await this.releaseForLoad();
+            return {kind: 'done', context: await initialize()};
+          }
+          await this.releaseForProbe();
+          const confirmed = await confirm(probeSet, {afterRelease: released});
+          if (confirmed.status === 'fits' && !multimodalIssue) {
+            return {kind: 'done', context: await initialize()};
+          }
+          return {kind: 'ask', confirmed, set: probeSet};
+        },
+      );
+      if (probed.kind === 'done') {
+        return probed.context;
+      }
+
+      const {confirmed, set} = probed;
+      if (confirmed.status === 'cancelled') {
+        throw new Error('Model loading cancelled by user');
+      }
+      let shorterContext: number | null = null;
+      if (confirmed.status === 'tight') {
+        if (this.pendingModelId !== model.id) {
+          return null;
+        }
+        const {reachedBytes, neededBytes} = confirmed;
+        const fittingContext =
+          reachedBytes === null || neededBytes === null
+            ? null
+            : largestFittingContext(set, reachedBytes);
+        const choice = await askTight({
+          reachedBytes,
+          neededBytes,
+          fittingContext,
+        });
+        if (this.pendingModelId !== model.id) {
+          return null;
+        }
+        if (choice === 'cancel') {
+          throw new Error('Model loading cancelled by user');
+        }
+        shorterContext = choice === 'use' ? fittingContext : null;
+      }
+      if (this.pendingModelId !== model.id) {
+        return null;
+      }
+      if (multimodalIssue && !(await this.confirmMultimodal())) {
+        throw new Error('Model loading cancelled by user');
+      }
+      if (this.pendingModelId !== model.id) {
+        return null;
+      }
+
+      return await this.runInContextMutex(async () => {
+        if (!this.loadStillWanted(model)) {
+          return null;
+        }
+        if (this.isLoaded(model)) {
+          return this.context;
+        }
+        if (shorterContext !== null) {
+          this.setNContext(shorterContext);
+        }
+        if (this.context !== undefined) {
+          await this.releaseForLoad();
+        }
+        return initialize();
       });
-
-      // Keep mutex chain intact by swallowing errors
-      this.contextOperationMutex = operationPromise
-        .then(() => {})
-        .catch(() => {});
-
-      return await operationPromise;
     } finally {
       runInAction(() => {
         this.isContextLoading = false;
@@ -2633,29 +2719,6 @@ class ModelStore {
         });
       } catch (error) {
         console.warn('[ModelStore] Failed to estimate loaded model:', error);
-      }
-
-      // Update largestSuccessfulLoad using GGUF estimator
-      try {
-        const estimated = getModelMemoryRequirement(
-          model,
-          projectionModel,
-          {...contextInitParams, state_cache_budget_mb: 0},
-          pairedDraftModel(draftConfig),
-        );
-        runInAction(() => {
-          if (
-            this.largestSuccessfulLoad === undefined ||
-            estimated > this.largestSuccessfulLoad
-          ) {
-            this.largestSuccessfulLoad = estimated;
-          }
-        });
-      } catch (error) {
-        console.warn(
-          '[ModelStore] Failed to update largestSuccessfulLoad:',
-          error,
-        );
       }
 
       return ctx;
@@ -2799,6 +2862,9 @@ class ModelStore {
   /** Acquires mutex before releasing context. */
   releaseContext = async (clearActiveModel: boolean = false) => {
     const operationPromise = this.contextOperationMutex.then(async () => {
+      if (this.context !== undefined && !clearActiveModel) {
+        this.releasedSinceIntent = true;
+      }
       return this._releaseContextInternal(clearActiveModel);
     });
 
@@ -2811,7 +2877,7 @@ class ModelStore {
   };
 
   manualReleaseContext = async () => {
-    this.pendingModelId = null;
+    this.setLoadIntent(null);
     await this.releaseContext(true); // Clear active model for manual release
   };
 
@@ -2924,10 +2990,11 @@ class ModelStore {
       throw new Error('Model is missing remote configuration');
     }
 
-    this.pendingModelId = model.id;
+    this.setLoadIntent(model.id);
 
     // Release any existing context (local or remote)
     await this.releaseContext();
+    this.releasedSinceIntent = false;
 
     const apiKey = await serverStore.getApiKey(model.serverId);
     const server = serverStore.servers.find(s => s.id === model.serverId);

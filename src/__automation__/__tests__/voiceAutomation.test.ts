@@ -155,9 +155,9 @@ describe('runVoiceCommand', () => {
   });
 
   it.each([
-    ['android', 'memory::tight', 'tight'],
+    ['android', 'memory::tight', 'check'],
     ['android', 'memory::wont-fit', 'wont_fit'],
-    ['ios', 'memory::tight', 'tight'],
+    ['ios', 'memory::tight', 'check'],
     ['ios', 'memory::wont-fit', 'wont_fit'],
   ] as const)(
     'on %s, %s sizes the chat model for that band',
@@ -186,7 +186,7 @@ describe('runVoiceCommand', () => {
       await runVoiceCommand(cmd);
 
       const fit = await voiceEntryFit('system');
-      expect(fit.status).toBe(cmd === 'memory::tight' ? 'tight' : 'wont_fit');
+      expect(fit.status).toBe(cmd === 'memory::tight' ? 'check' : 'wont_fit');
       expect(fit.breakdown.rows.map(r => r.kind)).toEqual(['chat', 'stt']);
     },
   );
@@ -202,20 +202,6 @@ describe('runVoiceCommand', () => {
       expect((modelStore.loadedModelBytes ?? 0) + stt).toBeGreaterThan(8e9);
     },
   );
-
-  it('on iOS with total RAM unreadable, memory::wont-fit leaves the chat size alone', async () => {
-    Platform.OS = 'ios';
-    (DeviceInfo.getTotalMemory as jest.Mock).mockRejectedValueOnce(
-      new Error('unavailable'),
-    );
-    runInAction(() => {
-      modelStore.loadedModelBytes = 1e9;
-    });
-
-    await runVoiceCommand('memory::wont-fit');
-
-    expect(modelStore.loadedModelBytes).toBe(1e9);
-  });
 
   describe('forced bands against their previous writes', () => {
     const UNTOUCHED = 123;
@@ -236,12 +222,9 @@ describe('runVoiceCommand', () => {
       });
     });
 
-    const totals: TotalRead[] = [
-      ...[-1, 0, 2e9, 2.9e9, 4e9, 8e9, 12e9].map(
-        bytes => ({state: 'read', bytes}) as const,
-      ),
-      {state: 'failed', error: new Error('read failed')},
-    ];
+    const totals: TotalRead[] = [-1, 0, 2e9, 2.9e9, 4e9, 8e9, 12e9].map(
+      bytes => ({state: 'read', bytes}) as const,
+    );
     const engines = [
       undefined,
       'system',
@@ -315,14 +298,14 @@ describe('runVoiceCommand', () => {
           }
         }
       }
-      expect(cells).toBe(5760);
+      expect(cells).toBe(5040);
       expect(mismatches).toEqual([]);
     });
 
     it.each([
-      ['ios', 'memory::tight', 'tight'],
+      ['ios', 'memory::tight', 'check'],
       ['ios', 'memory::wont-fit', 'wont_fit'],
-      ['android', 'memory::tight', 'tight'],
+      ['android', 'memory::tight', 'check'],
       ['android', 'memory::wont-fit', 'wont_fit'],
     ] as const)(
       'on %s with Kokoro left loaded and a Kitten voice, %s lands %s for voice entry',

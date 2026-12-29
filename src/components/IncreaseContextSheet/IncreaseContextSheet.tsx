@@ -6,21 +6,20 @@ import {observer} from 'mobx-react';
 import {Button, Text} from 'react-native-paper';
 
 import {Sheet} from '..';
-import {useTheme} from '../../hooks';
+import {useTheme, useTotalMemory} from '../../hooks';
 import {modelStore} from '../../store';
 import {L10nContext, formatBytes} from '../../utils';
 import {t} from '../../locales';
 import {Model} from '../../utils/types';
-import {CONTEXT_LADDER} from '../../utils/bannerVariantResolver';
+import {CONTEXT_LADDER, contextLabel} from '../../utils/bannerVariantResolver';
 import {
   check,
   memoryDeps,
   proposeChat,
-  readTotalMemory,
   residentNow,
   withAdded,
 } from '../../services/memory';
-import type {MemoryFitStatus, TotalRead} from '../../services/memory';
+import type {MemoryFitStatus} from '../../services/memory';
 import {createStyles} from './styles';
 
 interface IncreaseContextSheetProps {
@@ -30,15 +29,11 @@ interface IncreaseContextSheetProps {
   currentNCtx: number;
   onClose: () => void;
   onReloadStart: () => void;
-  onReloadResult: (success: boolean, target: number) => void;
+  onReloadResult: (success: boolean, target: number, loaded?: number) => void;
+  onReloadOvertaken: () => void;
   // Start a fresh chat — used by the no-fit state where no larger context fits.
   onNewChat: () => void;
 }
-
-const kLabel = (tokens: number): string => {
-  const k = tokens / 1024;
-  return `${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}K`;
-};
 
 // ≈0.75 words per token, rounded to nearest hundred for readability.
 const approxWords = (tokens: number): number =>
@@ -64,6 +59,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
       onClose,
       onReloadStart,
       onReloadResult,
+      onReloadOvertaken,
       onNewChat,
     }) => {
       const theme = useTheme();
@@ -71,19 +67,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
       const styles = createStyles(theme);
       const [isReloading, setIsReloading] = useState(false);
 
-      const [totalMemory, setTotalMemory] = useState<TotalRead>({
-        state: 'pending',
-      });
-      useEffect(() => {
-        if (!isVisible) {
-          return;
-        }
-        let cancelled = false;
-        readTotalMemory().then(total => !cancelled && setTotalMemory(total));
-        return () => {
-          cancelled = true;
-        };
-      }, [isVisible]);
+      const totalMemory = useTotalMemory();
 
       // Cap the ladder at the model's trained context length (GGUF header),
       // falling back to the ladder top when the header is absent.
@@ -169,29 +153,29 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
       // Semantic fit-zone tints. Warm hues read as a memory warning; the brand
       // tokens skew neutral and don't carry that meaning.
       const fitsTint = '#5C8E73';
-      const tightTint = '#E08A5F';
+      const mayNotFitTint = '#E08A5F';
       const wontTint = theme.colors.error;
       const chipTint =
         chosenFit === 'fits'
           ? fitsTint
-          : chosenFit === 'tight'
-            ? tightTint
+          : chosenFit === 'check'
+            ? mayNotFitTint
             : wontTint;
       const chipLabel =
         chosenFit === 'fits'
           ? l10n.chat.increaseContextFitsChip
-          : chosenFit === 'tight'
-            ? l10n.chat.increaseContextTightChip
+          : chosenFit === 'check'
+            ? l10n.chat.increaseContextMayNotFitChip
             : l10n.chat.increaseContextWontFitChip;
 
       let statusText: string;
-      if (chosenFit === 'tight' && deviceLimitIdx >= 0) {
+      if (chosenFit === 'check' && deviceLimitIdx >= 0) {
         statusText = t(l10n.chat.increaseContextTightStatus, {
-          tokens: kLabel(ladder[deviceLimitIdx]),
+          tokens: contextLabel(ladder[deviceLimitIdx]),
         });
       } else if (chosenFit === 'wont_fit') {
         statusText = t(l10n.chat.increaseContextWontFitStatus, {
-          tokens: kLabel(chosen),
+          tokens: contextLabel(chosen),
         });
       } else {
         statusText = memConstrained
@@ -202,7 +186,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
       const confirmDisabled = chosenFit === 'wont_fit' || isReloading;
       const confirmLabel = isReloading
         ? l10n.chat.increaseContextReloadingShort
-        : t(l10n.chat.increaseContextConfirmSize, {size: kLabel(chosen)});
+        : t(l10n.chat.increaseContextConfirmSize, {size: contextLabel(chosen)});
 
       const handleConfirm = async () => {
         if (confirmDisabled) {
@@ -215,17 +199,26 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
         try {
           modelStore.setNContext(chosen);
           await modelStore.releaseContext();
-          await modelStore.initContext(model);
-          onReloadResult(true, chosen);
+          if ((await modelStore.initContext(model)) === null) {
+            onReloadOvertaken();
+            return;
+          }
+          onReloadResult(
+            true,
+            chosen,
+            modelStore.activeContextSettings?.n_ctx ?? chosen,
+          );
         } catch {
           // releaseContext already unloaded the model. Restore the prior n_ctx
           // and re-init so the model is actually loaded again, not just the
-          // setting restored.
+          // setting restored; a load the background cancelled stays unloaded.
           modelStore.setNContext(previousNCtx);
-          try {
-            await modelStore.initContext(model);
-          } catch {
-            // Re-init also failed; the banner's New-chat CTA stays reachable.
+          if (modelStore.appState === 'active') {
+            try {
+              await modelStore.initContext(model);
+            } catch {
+              // Re-init also failed; the banner's New-chat CTA stays reachable.
+            }
           }
           onReloadResult(false, chosen);
         } finally {
@@ -257,7 +250,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
                 <View style={styles.pickHead}>
                   <View>
                     <Text variant="displaySmall" style={styles.pickVal}>
-                      {kLabel(chosen)}
+                      {contextLabel(chosen)}
                       <Text variant="bodyMedium" style={styles.pickUnit}>
                         {`  ${l10n.chat.increaseContextTokensUnit}`}
                       </Text>
@@ -297,7 +290,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
                     }
                     accessibilityValue={{
                       text: t(l10n.chat.increaseContextSliderA11yValue, {
-                        tokens: kLabel(chosen),
+                        tokens: contextLabel(chosen),
                       }),
                     }}
                     minimumTrackTintColor={chipTint}
@@ -306,11 +299,11 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
                   />
                   <View style={styles.sliderEnds}>
                     <Text variant="labelSmall" style={styles.sliderEndsText}>
-                      {kLabel(ladder[0])}
+                      {contextLabel(ladder[0])}
                     </Text>
                     <Text variant="labelSmall" style={styles.sliderEndsText}>
                       {t(l10n.chat.increaseContextModelMax, {
-                        tokens: kLabel(modelMaxCtx),
+                        tokens: contextLabel(modelMaxCtx),
                       })}
                     </Text>
                   </View>
@@ -319,8 +312,8 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
                 <View
                   style={[
                     styles.statusLine,
-                    chosenFit === 'tight' && {
-                      backgroundColor: tightTint + '14',
+                    chosenFit === 'check' && {
+                      backgroundColor: mayNotFitTint + '14',
                     },
                     chosenFit === 'wont_fit' && {
                       backgroundColor: wontTint + '14',
@@ -348,7 +341,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
                 </Pressable>
                 {advancedOpen ? (
                   <Text variant="bodySmall" style={styles.advancedBody}>
-                    {t(l10n.chat.increaseContextAdvancedBody, {
+                    {t(l10n.chat.increaseContextSizes, {
                       from: currentNCtx.toLocaleString(),
                       to: chosen.toLocaleString(),
                       max: modelMaxCtx.toLocaleString(),

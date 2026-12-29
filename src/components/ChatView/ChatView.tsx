@@ -35,6 +35,7 @@ import {
   useMessageActions,
   usePrevious,
   usePalLoadHint,
+  useTotalMemory,
 } from '../../hooks';
 
 import ImageView from './ImageView';
@@ -328,6 +329,7 @@ export const ChatView = observer(
     );
     const currentNCtx = modelStore.activeContextSettings?.n_ctx;
     const memoryInputs = memoryDeps(activeModel);
+    const totalMemory = useTotalMemory();
 
     // The increase CTA is shown only when at least one larger context tier
     // fits the device — same OOM-safe intent the sheet enforces per stop.
@@ -357,13 +359,20 @@ export const ChatView = observer(
               }),
             }),
             'context',
-            {state: 'pending'},
+            totalMemory,
           );
           return memory.kind === 'checked' ? memory.status : 'wont_fit';
         },
       );
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeModel?.id, projectionModel?.id, currentNCtx, ...memoryInputs]);
+    }, [
+      activeModel?.id,
+      projectionModel?.id,
+      currentNCtx,
+      totalMemory,
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- MobX observables read in render, tracked by observer()
+      ...memoryInputs,
+    ]);
     // Reload-feedback snackbar: indefinite while reloading, timed on result.
     const [reloadSnackbar, setReloadSnackbar] = React.useState<{
       message: string;
@@ -444,8 +453,10 @@ export const ChatView = observer(
             m => m.id === activePal.defaultModel?.id,
           );
 
-          if (palDefaultModel) {
-            // Initialize the model context
+          const loading =
+            modelStore.isContextLoading &&
+            modelStore.loadingModel?.id === palDefaultModel?.id;
+          if (palDefaultModel && !loading) {
             modelStore.selectModel(palDefaultModel);
           }
         }
@@ -1350,11 +1361,14 @@ export const ChatView = observer(
                   indefinite: true,
                 });
               }}
-              onReloadResult={(success, target) =>
+              onReloadOvertaken={() => setReloadSnackbar(null)}
+              onReloadResult={(success, target, loaded = target) =>
                 setReloadSnackbar({
-                  message: success
-                    ? t(l10n.chat.increaseContextSuccess, {target})
-                    : l10n.chat.increaseContextFailure,
+                  message: !success
+                    ? l10n.chat.increaseContextFailure
+                    : loaded === target
+                      ? t(l10n.chat.increaseContextSuccess, {target})
+                      : t(l10n.chat.increaseContextSet, {n: loaded}),
                   indefinite: false,
                 })
               }

@@ -39,6 +39,7 @@ import {
   TTSSetupSheet,
   DownloadOverlay,
   HubRunSheetHost,
+  MemorySheetHost,
   PlusA11yScope,
   PlusHost,
 } from './src/components';
@@ -259,6 +260,7 @@ const App = observer(() => {
                     <TTSSetupSheet />
                     <DownloadOverlay />
                     <HubRunSheetHost />
+                    <MemorySheetHost />
                   </BottomSheetModalProvider>
                 </PlusA11yScope>
                 <PlusHost />

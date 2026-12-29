@@ -103,6 +103,9 @@ jest.mock('../src/specs/NativeHardwareInfo', () => ({
     ),
     getChipset: jest.fn(() => Promise.resolve('Mock Chipset')),
     getAvailableMemory: jest.fn(() => Promise.resolve(3 * 1000 * 1000 * 1000)), // 3GB
+    probeMemory: jest.fn((targetBytes: number, _availableFloorShare: number) =>
+      Promise.resolve({reachedBytes: targetBytes, stop: 'target'}),
+    ),
     writeMemorySnapshot: jest.fn((label: string) =>
       Promise.resolve({label, status: 'written'}),
     ),
@@ -180,8 +183,8 @@ jest.mock('../src/services/memory', () => {
       kind: 'checked',
       status: 'fits',
       needBytes: 0,
-      fitBytes: 0,
-      totalBytes: 0,
+      capacityBytes: null,
+      totalBytes: null,
       rows: [],
     }),
     get check() {
@@ -189,6 +192,24 @@ jest.mock('../src/services/memory', () => {
     },
     get memoryDeps() {
       return actual().memoryDeps;
+    },
+    get confirm() {
+      return actual().confirm;
+    },
+    get largestFittingContext() {
+      return actual().largestFittingContext;
+    },
+    get askTight() {
+      return actual().askTight;
+    },
+    get answer() {
+      return actual().answer;
+    },
+    get cancelOpen() {
+      return actual().cancelOpen;
+    },
+    get tightPrompt() {
+      return actual().tightPrompt;
     },
     get need() {
       return actual().need;
@@ -198,6 +219,9 @@ jest.mock('../src/services/memory', () => {
     },
     get readTotalMemory() {
       return actual().readTotalMemory;
+    },
+    get readTotalMemorySync() {
+      return actual().readTotalMemorySync;
     },
     get pairedDraft() {
       return actual().pairedDraft;

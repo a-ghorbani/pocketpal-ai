@@ -8,14 +8,15 @@ import {runInAction} from 'mobx';
 import {Platform} from 'react-native';
 
 import {modelStore} from '..';
+import {memoryStore, osBuildId} from '../MemoryStore';
 import {
   getModelMemoryRequirement,
   MemoryEstimateSettings,
   parseGGUFMetadata,
   PRE_PROBE_FIT_MARGIN,
 } from '../../utils/memoryEstimator';
-import {budgetFor} from '../../services/memory/budget';
-import {classify} from '../../services/memory/policy';
+import {capacity} from '../../services/memory/budget';
+import {zone} from '../../services/memory/policy';
 import {GGUFTensorTail, readLocalGGUFTensorTail} from '../../utils/ggufHeader';
 import {createDefaultContextInitParams} from '../../utils/contextInitParamsVersions';
 import {isMTPCapable} from '../../utils/mtp';
@@ -791,42 +792,36 @@ describe('metadata stored by an earlier version', () => {
 });
 
 describe('load check for a looped model on a Galaxy S23', () => {
-  // Calibration read from the app's storage on a Galaxy S23 (7,242,452 kB RAM).
-  const total = {state: 'read', bytes: 7242452 * 1024} as const;
-  const calibration = {
-    largestSuccessfulLoad: 3879648024,
-    availableMemoryCeiling: 3782918144,
-  };
-  const original = {
-    largestSuccessfulLoad: modelStore.largestSuccessfulLoad,
-    availableMemoryCeiling: modelStore.availableMemoryCeiling,
-  };
+  // A Galaxy S23 (7,242,452 kB RAM) whose probe reached 4.00 GB.
+  const totalBytes = 7242452 * 1024;
 
   beforeEach(() => {
     setOS('android');
-    runInAction(() => Object.assign(modelStore, calibration));
+    runInAction(() => {
+      memoryStore.probeLog = {buildId: osBuildId(), stops: [4.0e9]};
+    });
   });
 
   afterEach(() => {
     setOS(originalOS);
-    runInAction(() => Object.assign(modelStore, original));
+    runInAction(() => {
+      memoryStore.probeLog = undefined;
+    });
   });
 
   it.each([
     [2048, 'fits'],
-    [4096, 'tight'],
+    [4096, 'check'],
   ])('classes the n_ctx %i load as %s', async (n_ctx, status) => {
     const model = await downloadedModel('Nanbeige4.3-3B-Q4_K_M');
-    const budget = budgetFor('load', total);
-    if (budget.kind !== 'line') {
-      throw new Error('no load budget');
-    }
+    const need = getModelMemoryRequirement(
+      model,
+      undefined,
+      settings(n_ctx, 'off'),
+    );
 
     expect(
-      classify(
-        getModelMemoryRequirement(model, undefined, settings(n_ctx, 'off')),
-        budget,
-      ),
+      zone(need, need, {capacityBytes: capacity(totalBytes), totalBytes}),
     ).toBe(status);
   });
 });

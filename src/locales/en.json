@@ -287,19 +287,23 @@
   "memory": {
     "shortWarning": "Memory Warning",
     "multimodalWarning": "This device may not have sufficient resources for multimodal models.",
-    "memoryTight": "Memory tight",
+    "mayNotFit": "May not fit",
     "lowMemory": "Low memory",
-    "memoryDetailMessage": "This model needs ~{{needed}} but only ~{{available}} is estimated as usable. Estimates improve as you use the app.",
+    "memoryUsableMessage": "This model needs ~{{needed}} but only ~{{available}} is estimated as usable.",
     "estimatedMemory": "Estimated memory: ~{{size}}",
     "alerts": {
       "memoryWarningTitle": "Memory Warning",
       "memoryWarningMessage": "This model may exceed available memory, which could cause instability. Continue loading?",
+      "refusalMessage": "This model needs more memory than this phone has. Choose a smaller model or a shorter context.",
       "multimodalWarningTitle": "Device Performance Warning",
       "multimodalWarningMessage": "This device may not have sufficient resources for multimodal models. Loading may cause instability. Continue anyway?",
-      "combinedWarningTitle": "Performance Warning",
-      "combinedWarningMessage": "This model may exceed available memory and this device may not have sufficient resources for multimodal models. Loading may cause instability. Continue anyway?",
       "cancel": "Cancel",
       "continue": "Continue"
+    },
+    "tightSheet": {
+      "title": "Memory is tight",
+      "figures": "This phone gave {{reached}} of the {{needed}} it needs right now. Continuing may close the app.",
+      "useContext": "Use {{size}} context"
     }
   },
   "storage": {
@@ -1360,7 +1364,7 @@
     "increaseContextTokensUnit": "tokens",
     "increaseContextWordsRam": "~{{words}} words · ≈{{ram}} RAM",
     "increaseContextFitsChip": "Fits",
-    "increaseContextTightChip": "Tight",
+    "increaseContextMayNotFitChip": "May not fit",
     "increaseContextWontFitChip": "Won't fit",
     "increaseContextFitsStatus": "Comfortable for this device.",
     "increaseContextFitsUnconstrainedStatus": "Plenty of RAM — limited only by the model.",
@@ -1369,7 +1373,7 @@
     "increaseContextModelMax": "{{tokens}} · model max",
     "increaseContextHedge": "Reloading takes a few seconds. Nothing in your chat is lost.",
     "increaseContextAdvanced": "Advanced",
-    "increaseContextAdvancedBody": "Context size for this chat: {{from}} → {{to}} tokens (model max {{max}}). The device limit is an estimate and rises as larger contexts load successfully.",
+    "increaseContextSizes": "Context size for this chat: {{from}} → {{to}} tokens (model max {{max}}).",
     "increaseContextSliderA11yLabel": "Context size",
     "increaseContextSliderA11yValue": "{{tokens}} tokens",
     "increaseContextConfirmSize": "Set to {{size}}",
@@ -1378,6 +1382,7 @@
     "increaseContextCancel": "Not now",
     "increaseContextReloading": "Reloading model with a larger context…",
     "increaseContextSuccess": "Context increased to {{target}} tokens.",
+    "increaseContextSet": "Context set to {{n}} tokens.",
     "increaseContextFailure": "Could not increase the context size. Your previous setting was restored.",
     "palLoadHint": "This pal tends to need more room than the current context size allows.",
     "generatingPreview": "Generating preview… ({{tokens}} tokens)",

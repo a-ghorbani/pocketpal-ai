@@ -22,6 +22,7 @@ import {ModelsPage} from '../../pages/ModelsPage';
 import {ModelDetailsSheet} from '../../pages/ModelDetailsSheet';
 import {Selectors, byTestId} from '../../helpers/selectors';
 import {readReplyText} from '../../helpers/element-text';
+import {dismissPerformanceWarningIfPresent} from '../../helpers/model-actions';
 import {saveFailureScreenshot} from '../../helpers/screenshots';
 import {QUICK_TEST_MODEL, TIMEOUTS} from '../../fixtures/models';
 
@@ -48,25 +49,6 @@ async function fireDeepLink(url: string): Promise<void> {
     opts.bundleId = IOS_BUNDLE_ID;
   }
   await driver.execute('mobile: deepLink', opts);
-}
-
-/**
- * Dismiss the memory/performance warning alert if it appears after tapping
- * load. Mirrors the quick-smoke helper.
- */
-async function dismissPerformanceWarningIfPresent(): Promise<void> {
-  try {
-    await browser.pause(1500);
-    const continueButton = browser.$(Selectors.alert.continueButton);
-    if (await continueButton.isExisting()) {
-      if (await continueButton.isDisplayed()) {
-        await continueButton.click();
-        await browser.pause(500);
-      }
-    }
-  } catch {
-    // No alert appeared - continue.
-  }
 }
 
 describe('Hub Run Deep Link', () => {

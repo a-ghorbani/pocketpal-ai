@@ -102,7 +102,7 @@ describe('toVoiceMemoryFit', () => {
       chatBytes: 3.23e9,
       engine: 'kitten',
     });
-    expect(fit.status).toBe('tight');
+    expect(fit.status).toBe('check');
   });
 
   it('is tight for an 8 GB chat model with Small and a voice on a 16 GB phone', () => {
@@ -111,7 +111,7 @@ describe('toVoiceMemoryFit', () => {
       chatBytes: 8e9,
       sttTier: 'small',
     });
-    expect(fit.status).toBe('tight');
+    expect(fit.status).toBe('check');
     expect(fit.breakdown.totalBytes).toBe(15.8e9);
   });
 
@@ -126,7 +126,7 @@ describe('toVoiceMemoryFit', () => {
         chatBytes,
         engine: 'phonon',
       });
-      expect(fit.status).toBe('tight');
+      expect(fit.status).toBe('check');
       expect(formatBytes(fit.breakdown.neededBytes, 1)).toBe(needed);
       expect(formatBytes(fit.breakdown.totalBytes, 1)).toBe('12.2 GB');
     },
@@ -162,7 +162,7 @@ describe('toVoiceMemoryFit', () => {
       memory: android(7.4e9),
       chatBytes: budget - sttBytes - ttsBytes / 2,
     });
-    expect(fit.status).toBe('tight');
+    expect(fit.status).toBe('check');
   });
 
   it('on iOS counts the chat model, whisper and the voice against pre-load free memory', () => {
@@ -184,15 +184,15 @@ describe('toVoiceMemoryFit', () => {
       memory: ios(4e9),
       chatBytes: 4e9 * ASR_IOS_CEILING_SHARE - sttBytes - ttsBytes / 2,
     });
-    expect(fit.status).toBe('tight');
+    expect(fit.status).toBe('check');
   });
 
   it("on iOS won't fit only above total RAM", () => {
     const at = (chatBytes: number) =>
       voiceFit({memory: ios(4e9, 6e9), chatBytes});
-    expect(at(4e9 * ASR_IOS_CEILING_SHARE - sttBytes + 1).status).toBe('tight');
+    expect(at(4e9 * ASR_IOS_CEILING_SHARE - sttBytes + 1).status).toBe('check');
     const tight = at(6e9 - sttBytes - ttsBytes);
-    expect(tight.status).toBe('tight');
+    expect(tight.status).toBe('check');
     expect(tight.breakdown.totalBytes).toBe(6e9);
     const wontFit = at(6e9 - sttBytes - ttsBytes + 1);
     expect(wontFit.status).toBe('wont_fit');
@@ -201,7 +201,7 @@ describe('toVoiceMemoryFit', () => {
 
   it.each([
     ['1.7B', 1.9e9, 'fits'],
-    ['4B Q4', 3.2e9, 'tight'],
+    ['4B Q4', 3.2e9, 'check'],
   ] as const)(
     'on iOS with 4.2 GB free before any load, chat model %s with Base → %s',
     (_name, chatBytes, status) => {
@@ -211,7 +211,7 @@ describe('toVoiceMemoryFit', () => {
 
   it('on iOS passes an unreadable total RAM through when tight', () => {
     const fit = voiceFit({memory: ios(4e9, Infinity), chatBytes: 4e9});
-    expect(fit.status).toBe('tight');
+    expect(fit.status).toBe('check');
     expect(fit.breakdown.totalBytes).toBe(Infinity);
   });
 
@@ -333,7 +333,7 @@ describe('toVoiceMemoryFit', () => {
     });
 
     it('is tight up to total RAM, where the FP32 figure would not fit', () => {
-      expect(fitWith(roomForChat()).status).toBe('tight');
+      expect(fitWith(roomForChat()).status).toBe('check');
       expect(TTS_ENGINE_RUNTIME_BYTES.supertonic).toBe(500_000_000);
       expect(fitWith(roomForChat(), 'supertonic').status).toBe('wont_fit');
     });

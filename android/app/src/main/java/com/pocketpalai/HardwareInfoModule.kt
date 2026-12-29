@@ -17,6 +17,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import java.net.Inet4Address
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,6 +31,32 @@ class HardwareInfoModule(reactContext: ReactApplicationContext) :
   // already mapped by the time this is called. No System.loadLibrary
   // needed.
   private external fun nativePurgeAll(): Boolean
+  private external fun nativeProbeMemory(targetBytes: Long, availableFloorShare: Double): LongArray
+  private external fun nativeSetInBackground(background: Boolean)
+
+  private val probeWorker = Executors.newSingleThreadExecutor()
+  private val probing = AtomicBoolean(false)
+  private val lifecycleListener = object : LifecycleEventListener {
+    override fun onHostResume() {
+      runCatching { nativeSetInBackground(false) }
+    }
+
+    override fun onHostPause() {
+      runCatching { nativeSetInBackground(true) }
+    }
+
+    override fun onHostDestroy() {}
+  }
+
+  init {
+    reactContext.addLifecycleEventListener(lifecycleListener)
+  }
+
+  override fun invalidate() {
+    reactApplicationContext.removeLifecycleEventListener(lifecycleListener)
+    probeWorker.shutdown()
+    super.invalidate()
+  }
 
   override fun getName(): String = NativeHardwareInfoSpec.NAME
 
@@ -240,6 +268,33 @@ class HardwareInfoModule(reactContext: ReactApplicationContext) :
     }
   }
 
+  override fun probeMemory(targetBytes: Double, availableFloorShare: Double, promise: Promise) {
+    if (
+      !targetBytes.isFinite() || targetBytes <= 0 ||
+      !(availableFloorShare > 0 && availableFloorShare < 1) ||
+      !probing.compareAndSet(false, true)
+    ) {
+      promise.resolve(probeResult(0, "unavailable"))
+      return
+    }
+    probeWorker.execute {
+      val result = try {
+        val (reached, stop) = nativeProbeMemory(targetBytes.toLong(), availableFloorShare)
+        probeResult(reached, PROBE_STOPS.getOrElse(stop.toInt()) { "unavailable" })
+      } catch (e: Throwable) {
+        probeResult(0, "unavailable")
+      }
+      probing.set(false)
+      promise.resolve(result)
+    }
+  }
+
+  private fun probeResult(reachedBytes: Long, stop: String): WritableMap =
+    Arguments.createMap().apply {
+      putDouble("reachedBytes", reachedBytes.toDouble())
+      putString("stop", stop)
+    }
+
   // Best-effort: a failing JNI/symbol-resolution path still resolves
   // with purged=false rather than rejecting, so callers don't have to
   // handle platform-availability cases themselves.
@@ -362,5 +417,9 @@ class HardwareInfoModule(reactContext: ReactApplicationContext) :
       promise.reject("ERROR", e.message)
     }
   }
-}
 
+  companion object {
+    // Indexed by the native ProbeStop codes in jni/src/hardware_info.cpp.
+    private val PROBE_STOPS = listOf("target", "pressure", "map_failed", "unavailable", "cancelled")
+  }
+}

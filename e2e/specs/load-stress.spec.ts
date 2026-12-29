@@ -18,6 +18,7 @@ import {ModelsPage} from '../pages/ModelsPage';
 import {HFSearchSheet} from '../pages/HFSearchSheet';
 import {ModelDetailsSheet} from '../pages/ModelDetailsSheet';
 import {Selectors, nativeTextElement} from '../helpers/selectors';
+import {dismissPerformanceWarningIfPresent} from '../helpers/model-actions';
 import {
   TIMEOUTS,
   getModelsToTest,
@@ -68,28 +69,6 @@ function isVisionModel(model: ModelTestConfig): boolean {
   return visionPatterns.some(pattern =>
     model.id.toLowerCase().includes(pattern),
   );
-}
-
-/**
- * Dismiss memory/performance warning alert if it appears.
- */
-async function dismissPerformanceWarningIfPresent(): Promise<void> {
-  try {
-    await browser.pause(1500);
-    const continueButton = browser.$(Selectors.alert.continueButton);
-    const exists = await continueButton.isExisting();
-
-    if (exists) {
-      const isDisplayed = await continueButton.isDisplayed();
-      if (isDisplayed) {
-        console.log('Performance warning alert detected, tapping Continue...');
-        await continueButton.click();
-        await browser.pause(500);
-      }
-    }
-  } catch {
-    // No alert appeared - continue
-  }
 }
 
 /**

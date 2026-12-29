@@ -118,7 +118,7 @@ describe('ASRStore', () => {
 
   describe('memory check before recording', () => {
     const platform = Platform.OS;
-    const {availableMemoryCeiling, largestSuccessfulLoad} = modelStore;
+    const {availableMemoryCeiling} = modelStore;
     const kokoroBytes = TTS_ENGINE_RUNTIME_BYTES.kokoro;
 
     const loadEngine = (id: EngineId) =>
@@ -140,7 +140,6 @@ describe('ASRStore', () => {
     afterEach(() => {
       Platform.OS = platform;
       modelStore.availableMemoryCeiling = availableMemoryCeiling;
-      modelStore.largestSuccessfulLoad = largestSuccessfulLoad;
       TTS_ENGINE_RUNTIME_BYTES.kokoro = kokoroBytes;
       ttsRuntime._resetForTests();
     });
@@ -150,8 +149,8 @@ describe('ASRStore', () => {
     it.each([
       [undefined, 'fits'],
       [2.5e9, 'fits'],
-      [3.5e9, 'tight'],
-      [8e9 - ASR_TIERS.base.runtimeBytes, 'tight'],
+      [3.5e9, 'check'],
+      [8e9 - ASR_TIERS.base.runtimeBytes, 'check'],
       [8e9 - ASR_TIERS.base.runtimeBytes + 1, 'wont_fit'],
     ] as const)(
       'Android, 8 GB, chat model %s bytes → %s',
@@ -174,16 +173,16 @@ describe('ASRStore', () => {
       });
       forceSelected('large-turbo');
       await expect(store.captureMemoryFit()).resolves.toEqual({
-        status: 'tight',
+        status: 'check',
         neededBytes: 3e9 + ASR_TIERS['large-turbo'].runtimeBytes,
       });
     });
 
     it.each([
       ['1.7B', 1.9e9, 'small', 'fits'],
-      ['4B Q4', 3.2e9, 'base', 'tight'],
-      ['4B Q4', 3.2e9, 'small', 'tight'],
-      ['4B Q8', 4.3e9, 'base', 'tight'],
+      ['4B Q4', 3.2e9, 'base', 'check'],
+      ['4B Q4', 3.2e9, 'small', 'check'],
+      ['4B Q8', 4.3e9, 'base', 'check'],
       ['8B', 5.9e9, 'base', 'wont_fit'],
     ] as const)(
       'iOS, 4.2 GB free before any load, 6 GB RAM, chat model %s + %s → %s',
@@ -191,8 +190,6 @@ describe('ASRStore', () => {
         Platform.OS = 'ios';
         (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(6e9);
         modelStore.availableMemoryCeiling = 4.2e9;
-        // A past oversized load must not raise the budget.
-        modelStore.largestSuccessfulLoad = 5.3e9;
         modelStore.loadedModelBytes = chatBytes;
         forceSelected(tier);
         await expect(status()).resolves.toBe(expected);
@@ -207,7 +204,7 @@ describe('ASRStore', () => {
       modelStore.loadedModelBytes = 3.2e9 - ASR_TIERS.base.runtimeBytes;
       await expect(status()).resolves.toBe('fits');
       modelStore.loadedModelBytes += 1;
-      await expect(status()).resolves.toBe('tight');
+      await expect(status()).resolves.toBe('check');
     });
 
     it('iOS budgets the selected whisper model', async () => {
@@ -218,13 +215,12 @@ describe('ASRStore', () => {
       forceSelected('small');
       await expect(status()).resolves.toBe('fits');
       forceSelected('large-turbo');
-      await expect(status()).resolves.toBe('tight');
+      await expect(status()).resolves.toBe('check');
     });
 
     it('iOS does not warn before any ceiling is known', async () => {
       Platform.OS = 'ios';
       modelStore.availableMemoryCeiling = undefined;
-      modelStore.largestSuccessfulLoad = undefined;
       modelStore.loadedModelBytes = 4.3e9;
       await expect(status()).resolves.toBe('fits');
     });
@@ -240,16 +236,16 @@ describe('ASRStore', () => {
       modelStore.loadedModelBytes = 4e9;
       await expect(status()).resolves.toBe('fits');
       modelStore.loadedModelBytes = 5e9 + 1;
-      await expect(status()).resolves.toBe('tight');
+      await expect(status()).resolves.toBe('check');
     });
 
     it('checking a tight need does not accept it', async () => {
       Platform.OS = 'android';
       (DeviceInfo.getTotalMemory as jest.Mock).mockResolvedValue(8e9);
       modelStore.loadedModelBytes = 5e9;
-      await expect(status()).resolves.toBe('tight');
+      await expect(status()).resolves.toBe('check');
       expect(store.acceptedCaptureBytes).toBeNull();
-      await expect(status()).resolves.toBe('tight');
+      await expect(status()).resolves.toBe('check');
     });
 
     it('an accepted need never lets a need above total RAM through', async () => {
@@ -278,7 +274,7 @@ describe('ASRStore', () => {
 
         await loadEngine('kokoro');
         await expect(store.captureMemoryFit()).resolves.toEqual({
-          status: 'tight',
+          status: 'check',
           neededBytes: line + 1,
         });
 
@@ -299,7 +295,7 @@ describe('ASRStore', () => {
       await loadEngine('kokoro');
 
       await expect(store.captureMemoryFit()).resolves.toEqual({
-        status: 'tight',
+        status: 'check',
         neededBytes: neededBytes + TTS_ENGINE_RUNTIME_BYTES.kokoro,
       });
     });
@@ -344,28 +340,16 @@ describe('ASRStore', () => {
       await expect(status()).resolves.toBe('fits');
     });
 
-    it('on Android, a failed total memory read fits with the summed need', async () => {
+    it('a failed total memory read decides on the last one read', async () => {
       Platform.OS = 'android';
-      (DeviceInfo.getTotalMemory as jest.Mock).mockRejectedValue(
-        new Error('unavailable'),
-      );
+      (DeviceInfo.getTotalMemory as jest.Mock)
+        .mockResolvedValueOnce(8e9)
+        .mockRejectedValue(new Error('unavailable'));
       forceSelected('base');
+      modelStore.loadedModelBytes = 1e9;
+      await expect(status()).resolves.toBe('fits');
       modelStore.loadedModelBytes = 20e9;
-      await expect(store.captureMemoryFit()).resolves.toEqual({
-        status: 'fits',
-        neededBytes: 20e9 + ASR_TIERS.base.runtimeBytes,
-      });
-    });
-
-    it('on iOS, a failed total memory read never refuses', async () => {
-      Platform.OS = 'ios';
-      (DeviceInfo.getTotalMemory as jest.Mock).mockRejectedValue(
-        new Error('unavailable'),
-      );
-      modelStore.availableMemoryCeiling = 4e9;
-      forceSelected('base');
-      modelStore.loadedModelBytes = 1e15;
-      await expect(status()).resolves.toBe('tight');
+      await expect(status()).resolves.toBe('wont_fit');
     });
 
     it.each([
@@ -380,7 +364,6 @@ describe('ASRStore', () => {
       const spy =
         file === 'budget'
           ? jest.spyOn(memoryBudget, 'budgetFor').mockReturnValue({
-              kind: 'line',
               fitBytes: verdict === 'fits' ? Infinity : -Infinity,
               totalBytes: 0,
             })

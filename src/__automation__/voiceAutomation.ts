@@ -117,7 +117,6 @@ async function dumpTrace(): Promise<void> {
 async function forceMemoryBand(wontFit: boolean): Promise<void> {
   const budget = budgetFor('speech', await readTotalMemory());
   if (
-    budget.kind !== 'line' ||
     budget.fitBytes === null ||
     (wontFit && !Number.isFinite(budget.totalBytes))
   ) {

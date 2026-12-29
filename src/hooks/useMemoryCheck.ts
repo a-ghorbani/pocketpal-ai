@@ -58,16 +58,18 @@ export const useMemoryCheck = (
 
         if (memory.status !== 'fits') {
           setShortMemoryWarning(
-            memory.status === 'tight'
-              ? l10n.memory.memoryTight
+            memory.status === 'check'
+              ? l10n.memory.mayNotFit
               : l10n.memory.lowMemory,
           );
-          setMemoryWarning(
-            t(l10n.memory.memoryDetailMessage, {
-              needed: formatBytes(memory.needBytes, 1),
-              available: formatBytes(memory.fitBytes ?? 0, 1),
-            }),
-          );
+          if (memory.capacityBytes !== null) {
+            setMemoryWarning(
+              t(l10n.memory.memoryUsableMessage, {
+                needed: formatBytes(memory.needBytes, 1),
+                available: formatBytes(memory.capacityBytes, 1),
+              }),
+            );
+          }
         }
 
         // Additional check for multimodal capability

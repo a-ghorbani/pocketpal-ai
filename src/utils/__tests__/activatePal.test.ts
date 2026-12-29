@@ -67,6 +67,35 @@ describe('activatePalWithModel', () => {
     expect(order).toEqual(['activate', 'select', 'navigate']);
   });
 
+  it('joins the load of the default model already in flight and opens chat when it ends', async () => {
+    const downloaded = createModel({id: 'dl', isDownloaded: true});
+    runInAction(() => {
+      modelStore.models = [downloaded];
+      modelStore.isContextLoading = true;
+      modelStore.loadingModel = downloaded;
+    });
+
+    try {
+      const activating = activatePalWithModel(pal(downloaded), navigation);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(navigation.navigate).not.toHaveBeenCalled();
+
+      runInAction(() => {
+        modelStore.isContextLoading = false;
+        modelStore.loadingModel = undefined;
+      });
+      await activating;
+
+      expect(modelStore.selectModel).not.toHaveBeenCalled();
+      expect(order).toEqual(['activate', 'navigate']);
+    } finally {
+      runInAction(() => {
+        modelStore.isContextLoading = false;
+        modelStore.loadingModel = undefined;
+      });
+    }
+  });
+
   it('asks before switching away from a different active model', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     const downloaded = createModel({id: 'dl', isDownloaded: true});

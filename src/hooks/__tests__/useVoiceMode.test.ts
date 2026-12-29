@@ -207,7 +207,6 @@ describe('useVoiceMode', () => {
       model.appState = 'active';
       model.loadedModelBytes = 1e9;
       model.availableMemoryCeiling = 5e9;
-      model.largestSuccessfulLoad = 4e9;
       asrStore.selectedTier = 'base';
       asrStore.downloadStates.base = 'ready';
       asrStore.downloadStates.small = 'not_installed';
@@ -435,7 +434,7 @@ describe('useVoiceMode', () => {
       await enter();
 
       const sheet = hook.result.current.sheet;
-      expect(sheet).toMatchObject({kind: 'memory', fit: {status: 'tight'}});
+      expect(sheet).toMatchObject({kind: 'memory', fit: {status: 'check'}});
       expect(
         sheet?.kind === 'memory' && sheet.fit.breakdown.rows.map(r => r.kind),
       ).toEqual(['chat', 'stt']);
@@ -531,7 +530,6 @@ describe('useVoiceMode', () => {
       const spy =
         file === 'budget'
           ? jest.spyOn(memoryBudget, 'budgetFor').mockReturnValue({
-              kind: 'line',
               fitBytes: verdict === 'fits' ? Infinity : -Infinity,
               totalBytes: 0,
             })
@@ -742,7 +740,7 @@ describe('useVoiceMode', () => {
         });
 
         const sheet = hook.result.current.sheet;
-        expect(sheet).toMatchObject({kind: 'memory', fit: {status: 'tight'}});
+        expect(sheet).toMatchObject({kind: 'memory', fit: {status: 'check'}});
         expect(
           sheet?.kind === 'memory' && sheet.fit.breakdown.rows,
         ).toContainEqual({kind: 'chat', bytes: tightBytes});
@@ -890,7 +888,7 @@ describe('useVoiceMode', () => {
 
         expect(hook.result.current.sheet).toMatchObject({
           kind: 'memory',
-          fit: {status: 'tight'},
+          fit: {status: 'check'},
         });
       });
 
@@ -947,7 +945,7 @@ describe('useVoiceMode', () => {
 
         expect(hook.result.current.sheet).toMatchObject({
           kind: 'memory',
-          fit: {status: 'tight'},
+          fit: {status: 'check'},
         });
       });
 
@@ -1158,7 +1156,7 @@ describe('useVoiceMode', () => {
       await enter();
       expect(hook.result.current.sheet).toMatchObject({
         kind: 'memory',
-        fit: {status: 'tight'},
+        fit: {status: 'check'},
       });
       expect(engine.prepare).not.toHaveBeenCalled();
 
@@ -1192,7 +1190,7 @@ describe('useVoiceMode', () => {
 
       expect(hook.result.current.sheet).toMatchObject({
         kind: 'memory',
-        fit: {status: 'tight'},
+        fit: {status: 'check'},
       });
       await act(async () => {
         await hook.result.current.continueAnyway();
@@ -1238,7 +1236,7 @@ describe('useVoiceMode', () => {
         await enter();
         expect(hook.result.current.sheet).toMatchObject({
           kind: 'memory',
-          fit: {status: 'tight', sttTier: 'small'},
+          fit: {status: 'check', sttTier: 'small'},
         });
         const sheet = hook.result.current.sheet;
         expect(
@@ -1331,7 +1329,7 @@ describe('useVoiceMode', () => {
         const rendered = renderVoiceMode();
         await rendered.enter();
         expect(rendered.hook.result.current.sheet).toMatchObject({
-          fit: {status: 'tight'},
+          fit: {status: 'check'},
         });
         return rendered;
       };
@@ -1381,7 +1379,7 @@ describe('useVoiceMode', () => {
 
       await enter();
       expect(hook.result.current.sheet).toMatchObject({
-        fit: {status: 'tight'},
+        fit: {status: 'check'},
       });
       await act(async () => {
         await hook.result.current.continueAnyway();

@@ -24,7 +24,7 @@ export const toVoiceMemoryFit = (
   memory: Extract<MemoryCheck, {kind: 'checked'}>,
   sttTier: AsrTier,
 ): VoiceMemoryFit =>
-  memory.fitBytes === null
+  memory.capacityBytes === null
     ? {
         status: 'fits',
         sttTier,
@@ -36,6 +36,6 @@ export const toVoiceMemoryFit = (
         breakdown: {
           rows: memory.rows,
           neededBytes: memory.needBytes,
-          totalBytes: memory.totalBytes,
+          totalBytes: memory.totalBytes ?? Infinity,
         },
       };
