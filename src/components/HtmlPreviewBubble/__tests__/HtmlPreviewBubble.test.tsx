@@ -219,7 +219,7 @@ describe('HtmlPreviewBubble', () => {
     });
 
     describe('on a real DOM', () => {
-      const web = 'https://example.com';
+      const web = 'https://example.com/#a';
       const hint = `<link rel="preconnect" href="${web}">`;
 
       const framedText = (model: string) => {
