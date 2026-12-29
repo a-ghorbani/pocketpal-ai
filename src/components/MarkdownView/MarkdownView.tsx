@@ -12,6 +12,7 @@ import {
 import {useTheme} from '../../hooks';
 
 import {normalizeBreakTags} from './normalizeBreakTags';
+import {normalizeMath} from './normalizeMath';
 import {createMarkdownStyle, MarkdownVariant} from './styles';
 
 import {L10nContext} from '../../utils';
@@ -25,7 +26,7 @@ interface MarkdownViewProps {
   variant?: MarkdownVariant;
 }
 
-const MD4C_FLAGS: Md4cFlags = {latexMath: false, admonitions: false};
+const MD4C_FLAGS: Md4cFlags = {latexMath: true, admonitions: false};
 
 const openLink = ({url}: LinkPressEvent) => {
   Linking.openURL(url);
@@ -47,7 +48,7 @@ export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
     const l10n = useContext(L10nContext);
 
     const markdown = useMemo(
-      () => normalizeBreakTags(markdownText),
+      () => normalizeMath(normalizeBreakTags(markdownText)),
       [markdownText],
     );
     const markdownStyle = useMemo(
