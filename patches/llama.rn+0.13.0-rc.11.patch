@@ -1295,3 +1295,22 @@ index e0b4164..ab1469d 100644
  
      backend_ctx->kernel_compile_opts = ggml_opencl_make_compile_opts(backend_ctx.get());
      CL_CHECK(clGetDeviceInfo(device, CL_DEVICE_MAX_COMPUTE_UNITS,
+diff --git a/node_modules/llama.rn/vendor/llama.cpp/tools/mtmd/models/siglip.cpp b/node_modules/llama.rn/vendor/llama.cpp/tools/mtmd/models/siglip.cpp
+index 84387f8..a5374de 100644
+--- a/node_modules/llama.rn/vendor/llama.cpp/tools/mtmd/models/siglip.cpp
++++ b/node_modules/llama.rn/vendor/llama.cpp/tools/mtmd/models/siglip.cpp
+@@ -34,8 +34,13 @@ ggml_cgraph * mtmd_graph_siglip::build() {
+         cur = ggml_mul(ctx0, cur, model.mm_soft_emb_norm_w);
+ 
+         // apply projection
++        // a quantized weight cannot be copied transposed (its blocks run along dim 0); the CPU dequantizes only to F32, so go through F32 to F16
++        ggml_tensor * proj_w = model.mm_input_proj_w;
++        if (ggml_is_quantized(proj_w->type)) {
++            proj_w = ggml_cast(ctx0, ggml_cast(ctx0, proj_w, GGML_TYPE_F32), GGML_TYPE_F16);
++        }
+         cur = ggml_mul_mat(ctx0,
+-            ggml_cont(ctx0, ggml_transpose(ctx0, model.mm_input_proj_w)),
++            ggml_cont(ctx0, ggml_transpose(ctx0, proj_w)),
+             cur);
+ 
+     } else if (proj_type == PROJECTOR_TYPE_IDEFICS3) {
