@@ -1,5 +1,6 @@
 import {StyleSheet} from 'react-native';
 import {Theme} from '../../utils/types';
+import {SNACKBAR_MAX_WIDTH} from '../../utils/adaptiveLayout';
 
 export const createStyles = ({theme}: {theme: Theme}) =>
   StyleSheet.create({
@@ -24,6 +25,10 @@ export const createStyles = ({theme}: {theme: Theme}) =>
     },
     header: {
       height: 4,
+    },
+    snackbar: {
+      alignSelf: 'center',
+      maxWidth: SNACKBAR_MAX_WIDTH,
     },
     menu: {
       width: 170,
@@ -66,6 +71,11 @@ export const createStyles = ({theme}: {theme: Theme}) =>
             boxShadow: `0px -2px 8px ${theme.colors.shadow}1A`,
           }
         : {}),
+    },
+    inputBackgroundOverCrease: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
     },
     chatContainer: {
       flex: 1,

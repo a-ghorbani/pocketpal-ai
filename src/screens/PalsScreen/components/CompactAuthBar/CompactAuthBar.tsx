@@ -5,7 +5,7 @@ import {observer} from 'mobx-react-lite';
 
 import {LockIcon, XIcon} from '../../../../assets/icons';
 
-import {useTheme} from '../../../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../../../hooks';
 import {L10nContext} from '../../../../utils';
 import {createStyles} from './styles';
 
@@ -21,6 +21,7 @@ export const CompactAuthBar: React.FC<CompactAuthBarProps> = observer(
   ({isAuthenticated, onSignInPress, onDismiss}) => {
     const theme = useTheme();
     const styles = createStyles(theme);
+    const {rail} = useAdaptiveLayout();
     const l10n = useContext(L10nContext);
 
     // Only show for unauthenticated users
@@ -29,7 +30,9 @@ export const CompactAuthBar: React.FC<CompactAuthBarProps> = observer(
     }
 
     return (
-      <View style={styles.container} testID="compact-auth-bar">
+      <View
+        style={[styles.container, rail && styles.card]}
+        testID="compact-auth-bar">
         <View style={styles.unauthenticatedContent}>
           <View style={styles.infoSection}>
             <LockIcon

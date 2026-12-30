@@ -2,28 +2,29 @@ import {StyleSheet} from 'react-native';
 
 import type {Theme} from '../../../utils/types';
 
-export const createStyles = (theme: Theme) =>
+export const createStyles = (theme: Theme, isShort: boolean) =>
   StyleSheet.create({
     header: {
       alignItems: 'center',
-      gap: theme.spacing.sm,
+      gap: isShort ? theme.spacing.s : theme.spacing.sm,
       paddingHorizontal: theme.spacing.m,
     },
     palBody: {
       ...theme.typography.bodyS,
       color: theme.colors.onSurfaceVariant,
       textAlign: 'center',
-      width: 335,
+      maxWidth: 335,
     },
     subtitle: {
       ...theme.typography.bodyS,
       color: theme.colors.onSurfaceVariant,
       textAlign: 'center',
-      marginTop: theme.spacing.ml,
+      marginTop: isShort ? 0 : theme.spacing.ml,
       marginBottom: theme.spacing.s,
     },
     options: {
-      width: 335,
+      width: '100%',
+      maxWidth: 335,
       alignSelf: 'center',
     },
   });

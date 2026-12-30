@@ -1,7 +1,16 @@
 import {StyleSheet} from 'react-native';
 import {Theme} from '../../utils/types';
+import {CONTENT_MAX_WIDTH} from '../../utils/adaptiveLayout';
 
-export const createStyles = ({theme}: {theme: Theme}) =>
+export const createStyles = ({
+  theme,
+  width,
+  bottomInset,
+}: {
+  theme: Theme;
+  width: number;
+  bottomInset: number;
+}) =>
   StyleSheet.create({
     container: {
       position: 'absolute',
@@ -16,10 +25,16 @@ export const createStyles = ({theme}: {theme: Theme}) =>
     camera: {
       flex: 1,
     },
-    controlsContainer: {
+    // Stacked up from the bottom, so the rows can't meet in a short window
+    controls: {
       position: 'absolute',
-      bottom: '5%', // Lower position, below the interval controls
-      alignSelf: 'center', // Center horizontally
+      left: 0,
+      right: 0,
+      bottom: bottomInset + 8,
+      alignItems: 'center',
+      gap: 12,
+    },
+    controlsContainer: {
       flexDirection: 'row',
       justifyContent: 'center',
       alignItems: 'center',
@@ -71,10 +86,8 @@ export const createStyles = ({theme}: {theme: Theme}) =>
       paddingHorizontal: 20,
     },
     intervalControlsContainer: {
-      position: 'absolute',
-      bottom: '11%', // Position above the camera controls
-      alignSelf: 'center', // Center horizontally
       width: '50%', // Take up 50% of screen width
+      maxWidth: 240,
       flexDirection: 'row',
       justifyContent: 'center',
       alignItems: 'center',
@@ -123,8 +136,8 @@ export const createStyles = ({theme}: {theme: Theme}) =>
     responseOverlayContainer: {
       position: 'absolute',
       bottom: 180,
-      left: 16,
-      right: 16,
+      left: Math.max(16, (width - CONTENT_MAX_WIDTH) / 2),
+      right: Math.max(16, (width - CONTENT_MAX_WIDTH) / 2),
       maxHeight: '40%',
     },
     responseText: {

@@ -1,5 +1,5 @@
 import React, {useRef, useContext, useEffect} from 'react';
-import {Alert, Dimensions, View, Pressable, Keyboard} from 'react-native';
+import {Alert, View, Pressable, Keyboard} from 'react-native';
 import {observer} from 'mobx-react';
 import {Text} from 'react-native-paper';
 import BottomSheet, {
@@ -8,7 +8,8 @@ import BottomSheet, {
   BottomSheetScrollView,
 } from '@gorhom/bottom-sheet';
 
-import {useTheme} from '../../hooks';
+import {useAdaptiveLayout, usePrevious, useTheme} from '../../hooks';
+import {SHEET_MAX_WIDTH} from '../../utils/adaptiveLayout';
 import {createStyles} from './styles';
 import {modelStore, palStore, chatSessionStore} from '../../store';
 import {CustomBackdrop} from '../Sheet/CustomBackdrop';
@@ -80,6 +81,8 @@ export const ChatPalModelPickerSheet = observer(
     const theme = useTheme();
     const l10n = useContext(L10nContext);
     const styles = createStyles({theme});
+    const {paneWidth} = useAdaptiveLayout();
+    const pageWidth = Math.min(paneWidth, SHEET_MAX_WIDTH);
     const bottomSheetRef = useRef<BottomSheet>(null);
     const flatListRef = useRef<BottomSheetFlatListMethods>(null);
 
@@ -111,8 +114,9 @@ export const ChatPalModelPickerSheet = observer(
     useEffect(() => {
       const keyboardDidShowListener = Keyboard.addListener(
         'keyboardDidShow',
-        () => {
-          if (isVisible) {
+        event => {
+          // iOS also reports a hidden keyboard when the window is resized.
+          if (isVisible && event.endCoordinates.height > 0) {
             onClose();
           }
         },
@@ -122,6 +126,17 @@ export const ChatPalModelPickerSheet = observer(
         keyboardDidShowListener.remove();
       };
     }, [isVisible, onClose]);
+
+    // A page that changes width leaves the pager between two of them.
+    const previousPageWidth = usePrevious(pageWidth);
+    useEffect(() => {
+      if (previousPageWidth && previousPageWidth !== pageWidth) {
+        flatListRef.current?.scrollToIndex({
+          index: TABS.findIndex(tab => tab.id === activeTab),
+          animated: false,
+        });
+      }
+    }, [TABS, activeTab, pageWidth, previousPageWidth]);
 
     const handleTabPress = (tab: Tab, index: number) => {
       setActiveTab(tab);
@@ -329,7 +344,7 @@ export const ChatPalModelPickerSheet = observer(
 
     const renderContent = React.useCallback(
       ({item}: {item: (typeof TABS)[0]}) => (
-        <View style={{width: Dimensions.get('window').width}}>
+        <View style={{width: pageWidth}}>
           <BottomSheetScrollView
             contentContainerStyle={{paddingBottom: chatInputHeight + 66}}>
             {item.id === 'models'
@@ -338,7 +353,13 @@ export const ChatPalModelPickerSheet = observer(
           </BottomSheetScrollView>
         </View>
       ),
-      [chatInputHeight, renderDisablePalItem, renderModelItem, renderPalItem],
+      [
+        chatInputHeight,
+        pageWidth,
+        renderDisablePalItem,
+        renderModelItem,
+        renderPalItem,
+      ],
     );
 
     const onViewableItemsChanged = React.useCallback(
@@ -381,7 +402,8 @@ export const ChatPalModelPickerSheet = observer(
         // Without this, BottomSheet sets accessible={true} which collapses all
         // children from the accessibility tree. Same fix as Sheet.tsx.
         // See: https://github.com/gorhom/react-native-bottom-sheet/issues/1141
-        accessible={false}>
+        accessible={false}
+        style={{marginHorizontal: (paneWidth - pageWidth) / 2}}>
         <View style={styles.tabs}>
           {TABS.map((tab, index) => renderTab(tab.id, tab.label, index))}
         </View>
@@ -392,6 +414,11 @@ export const ChatPalModelPickerSheet = observer(
           bounces={false}
           showsVerticalScrollIndicator={false}
           keyExtractor={item => item.id}
+          getItemLayout={(_, index) => ({
+            length: pageWidth,
+            offset: pageWidth * index,
+            index,
+          })}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}

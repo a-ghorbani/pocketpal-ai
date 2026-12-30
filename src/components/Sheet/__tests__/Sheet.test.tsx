@@ -1,5 +1,5 @@
 import React from 'react';
-import {Dimensions, Keyboard} from 'react-native';
+import {Dimensions, Keyboard, StyleSheet, Text} from 'react-native';
 import {BottomSheetModal, useBottomSheetInternal} from '@gorhom/bottom-sheet';
 import {
   useSafeAreaFrame,
@@ -7,9 +7,16 @@ import {
 } from 'react-native-safe-area-context';
 
 import {act, render} from '../../../../jest/test-utils';
+import {AdaptiveLayoutProvider} from '../../../hooks';
+import {useDisplayRegions} from '../../../hooks/useDisplayRegions';
+import type {DisplayRegions} from '../../../specs/NativeDisplayRegions';
 
 import {Sheet} from '../Sheet';
 import {SheetBackground} from '../SheetBackground';
+
+jest.mock('../../../hooks/useDisplayRegions', () => ({
+  useDisplayRegions: jest.fn(() => ({status: null, fold: null})),
+}));
 
 const fullScreenFrame = {x: 0, y: 0, width: 390, height: 844};
 const PERCENT_SNAP_POINTS = ['50%'];
@@ -184,5 +191,85 @@ describe('Sheet', () => {
     const modal = UNSAFE_getByType(BottomSheetModal);
     expect(modal.props.onChange).toBe(onChange);
     expect(modal.props.onAnimate).toBe(onAnimate);
+  });
+});
+
+describe('Sheet on a foldable phone', () => {
+  const status = {x: 382, y: 0, width: 84, height: 174};
+  const useFoldable = (
+    frame: {width: number; height: number},
+    regions: DisplayRegions,
+  ) => {
+    (useSafeAreaFrame as jest.Mock).mockReturnValue({x: 0, y: 0, ...frame});
+    (useSafeAreaInsets as jest.Mock).mockReturnValue({
+      top: 0,
+      right: 84,
+      bottom: 34,
+      left: 0,
+    });
+    (useDisplayRegions as jest.Mock).mockReturnValue(regions);
+  };
+  const renderSheet = (props: React.ComponentProps<typeof Sheet>) =>
+    render(
+      <AdaptiveLayoutProvider>
+        <Sheet {...props}>
+          <Text testID="child">child</Text>
+        </Sheet>
+      </AdaptiveLayoutProvider>,
+    );
+  const contentStyle = (child: any) =>
+    StyleSheet.flatten(child.parent.parent.props.style);
+
+  afterEach(() => {
+    (useSafeAreaInsets as jest.Mock).mockReturnValue({
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+    });
+    (useSafeAreaFrame as jest.Mock).mockReturnValue(fullScreenFrame);
+    (useDisplayRegions as jest.Mock).mockReturnValue({
+      status: null,
+      fold: null,
+    });
+  });
+
+  it('keeps the content of a tall sheet clear of the status items', () => {
+    useFoldable({width: 466, height: 678}, {status, fold: null});
+
+    const {getByTestId} = renderSheet({displayFullHeight: true});
+
+    expect(contentStyle(getByTestId('child'))).toMatchObject({
+      paddingRight: 76,
+    });
+  });
+
+  it('uses the full width for a sheet that stays below them', () => {
+    useFoldable({width: 466, height: 678}, {status, fold: null});
+
+    const {getByTestId, UNSAFE_getByType} = renderSheet({
+      snapPoints: PERCENT_SNAP_POINTS,
+    });
+
+    expect(contentStyle(getByTestId('child')).paddingRight).toBeUndefined();
+    expect(UNSAFE_getByType(BottomSheetModal).props.maxDynamicContentSize).toBe(
+      504,
+    );
+  });
+
+  it('stays on one side of the crease', () => {
+    useFoldable(
+      {width: 951, height: 669},
+      {
+        status: {x: 867, y: 0, width: 84, height: 124},
+        fold: {x: 455.5, y: 0, width: 40, height: 669},
+      },
+    );
+
+    const {UNSAFE_getByType} = renderSheet({snapPoints: PERCENT_SNAP_POINTS});
+
+    expect(
+      StyleSheet.flatten(UNSAFE_getByType(BottomSheetModal).props.style),
+    ).toMatchObject({marginLeft: 8, marginRight: 483.5});
   });
 });

@@ -1,12 +1,19 @@
 import React, {useContext, useEffect, useState} from 'react';
-import {TouchableOpacity, View, Alert, SectionList} from 'react-native';
+import {
+  Animated,
+  TouchableOpacity,
+  View,
+  Alert,
+  I18nManager,
+  SectionList,
+} from 'react-native';
 import {observer} from 'mobx-react';
 import {Divider, Drawer, Text} from 'react-native-paper';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {DrawerContentComponentProps} from '@react-navigation/drawer';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {useTheme} from '../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../hooks';
 import {createStyles} from './styles';
 import {PlusDrawerItem} from './PlusDrawerItem/PlusDrawerItem';
 import {chatSessionStore, SessionMetaData} from '../../store';
@@ -28,6 +35,7 @@ import {t} from '../../locales';
 import {ROUTES} from '../../utils/navigationConstants';
 import {exportChatSession} from '../../utils/exportUtils';
 import {openPlus} from '../../services/plus/gate';
+import {paneOpacity} from '../../utils/paneTransition';
 
 // Check if app is in debug mode
 const isDebugMode = __DEV__;
@@ -313,6 +321,12 @@ export const SidebarContent: React.FC<DrawerContentComponentProps> = observer(
     const styles = createStyles(theme);
     const l10n = useContext(L10nContext);
     const insets = useSafeAreaInsets();
+    const {header, sidebarWidth} = useAdaptiveLayout();
+    // Beside the screen, the sidebar also tells which one is showing.
+    const activeRoute =
+      sidebarWidth > 0
+        ? props.state.routes[props.state.index]?.name
+        : undefined;
 
     // Convert groupedSessions to SectionList format
     // observer() HOC handles MobX reactivity, transformation is cheap
@@ -551,6 +565,7 @@ export const SidebarContent: React.FC<DrawerContentComponentProps> = observer(
             <Drawer.Item
               label={l10n.components.sidebarContent.menuItems.chat}
               icon={() => <ChatIcon stroke={theme.colors.primary} />}
+              active={activeRoute === ROUTES.CHAT}
               onPress={() => navigateTo(ROUTES.CHAT)}
               style={styles.menuDrawerItem}
               testID="drawer-item-chat"
@@ -558,6 +573,7 @@ export const SidebarContent: React.FC<DrawerContentComponentProps> = observer(
             <Drawer.Item
               label={l10n.components.sidebarContent.menuItems.pals}
               icon={() => <PalIcon stroke={theme.colors.primary} />}
+              active={activeRoute === ROUTES.PALS}
               onPress={() => navigateTo(ROUTES.PALS)}
               style={styles.menuDrawerItem}
               testID="drawer-item-pals"
@@ -565,6 +581,7 @@ export const SidebarContent: React.FC<DrawerContentComponentProps> = observer(
             <Drawer.Item
               label={l10n.components.sidebarContent.menuItems.models}
               icon={() => <ModelIcon stroke={theme.colors.primary} />}
+              active={activeRoute === ROUTES.MODELS}
               onPress={() => navigateTo(ROUTES.MODELS)}
               style={styles.menuDrawerItem}
               testID="drawer-item-models"
@@ -572,6 +589,7 @@ export const SidebarContent: React.FC<DrawerContentComponentProps> = observer(
             <Drawer.Item
               label={l10n.components.sidebarContent.menuItems.benchmark}
               icon={() => <BenchmarkIcon stroke={theme.colors.primary} />}
+              active={activeRoute === ROUTES.BENCHMARK}
               onPress={() => navigateTo(ROUTES.BENCHMARK)}
               style={styles.menuDrawerItem}
               testID="drawer-item-benchmark"
@@ -585,6 +603,7 @@ export const SidebarContent: React.FC<DrawerContentComponentProps> = observer(
                   stroke={theme.colors.primary}
                 />
               )}
+              active={activeRoute === ROUTES.SETTINGS}
               onPress={() => navigateTo(ROUTES.SETTINGS)}
               style={styles.menuDrawerItem}
               testID="drawer-item-settings"
@@ -604,6 +623,7 @@ export const SidebarContent: React.FC<DrawerContentComponentProps> = observer(
                   stroke={theme.colors.primary}
                 />
               )}
+              active={activeRoute === ROUTES.APP_INFO}
               onPress={() => navigateTo(ROUTES.APP_INFO)}
               style={styles.menuDrawerItem}
             />
@@ -618,6 +638,7 @@ export const SidebarContent: React.FC<DrawerContentComponentProps> = observer(
                     stroke={theme.colors.primary}
                   />
                 )}
+                active={activeRoute === ROUTES.DEV_TOOLS}
                 onPress={() => navigateTo(ROUTES.DEV_TOOLS)}
                 style={styles.menuDrawerItem}
               />
@@ -626,15 +647,20 @@ export const SidebarContent: React.FC<DrawerContentComponentProps> = observer(
           <Divider style={styles.divider} />
         </View>
       ),
-      [l10n, theme, styles, navigateTo, props.navigation],
+      [l10n, theme, styles, navigateTo, props.navigation, activeRoute],
     );
 
     return (
       <GestureHandlerRootView style={styles.sidebarContainer}>
-        <View
+        <Animated.View
           style={[
             styles.contentWrapper,
-            {paddingTop: insets.top, paddingBottom: insets.bottom},
+            {opacity: paneOpacity},
+            {
+              paddingTop: header?.top ?? insets.top,
+              paddingBottom: insets.bottom,
+              paddingStart: I18nManager.isRTL ? insets.right : insets.left,
+            },
           ]}>
           {chatSessionStore.isSelectionMode ? (
             <>
@@ -664,6 +690,7 @@ export const SidebarContent: React.FC<DrawerContentComponentProps> = observer(
                 renderItem={renderItem}
                 renderSectionHeader={renderSectionHeader}
                 stickySectionHeadersEnabled={false}
+                keyboardShouldPersistTaps="handled"
                 contentContainerStyle={styles.scrollViewContent}
               />
             </>
@@ -675,10 +702,11 @@ export const SidebarContent: React.FC<DrawerContentComponentProps> = observer(
               renderSectionHeader={renderSectionHeader}
               ListHeaderComponent={ListHeaderComponent}
               stickySectionHeadersEnabled={false}
+              keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.scrollViewContent}
             />
           )}
-        </View>
+        </Animated.View>
         <RenameModal
           visible={sessionToRename !== null}
           onClose={() => setSessionToRename(null)}

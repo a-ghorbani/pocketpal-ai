@@ -27,19 +27,19 @@ export const Onboarding5Screen: React.FC = observer(() => {
     <OnboardingScaffold
       step={5}
       layout="top"
+      lead={
+        <View style={styles.header}>
+          <Text style={styles.title}>{t.screen5.title}</Text>
+          <Text style={styles.body}>{t.screen5.body}</Text>
+        </View>
+      }
       content={
-        <>
-          <View style={styles.header}>
-            <Text style={styles.title}>{t.screen5.title}</Text>
-            <Text style={styles.body}>{t.screen5.body}</Text>
-          </View>
-          <TopicChipGrid
-            selected={selected}
-            onSelect={key => selectTopic(key)}
-            labels={labels}
-            descriptions={descriptions}
-          />
-        </>
+        <TopicChipGrid
+          selected={selected}
+          onSelect={key => selectTopic(key)}
+          labels={labels}
+          descriptions={descriptions}
+        />
       }
       bottomBar={
         <OnboardingBottomBar onBack={goBack} backAccessibilityLabel={t.back} />

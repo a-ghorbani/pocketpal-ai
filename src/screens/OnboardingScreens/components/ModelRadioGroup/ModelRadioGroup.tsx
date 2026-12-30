@@ -1,7 +1,7 @@
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
 
-import {useTheme} from '../../../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../../../hooks';
 import {createStyles} from './styles';
 
 export type ModelOption = {
@@ -25,12 +25,13 @@ export const ModelRadioGroup: React.FC<ModelRadioGroupProps> = ({
   onSelect,
 }) => {
   const theme = useTheme();
+  const {isShort} = useAdaptiveLayout();
   return (
     <View>
       {options.map(opt => {
         const selected = selectedId === opt.id;
         const recommended = !!opt.recommended;
-        const styles = createStyles(theme, selected, recommended);
+        const styles = createStyles(theme, selected, recommended, isShort);
         return (
           <Pressable
             key={opt.id}

@@ -4,6 +4,9 @@ export const styles = StyleSheet.create({
   container: {
     position: 'relative',
   },
+  content: {
+    flex: 1,
+  },
   closeBtn: {
     justifyContent: 'center',
     alignItems: 'center',

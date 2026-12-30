@@ -11,7 +11,7 @@ import {
 import {BottomSheetModalMethods} from '@gorhom/bottom-sheet/lib/typescript/types';
 import {Text} from 'react-native-paper';
 import {CloseIcon} from '../../assets/icons';
-import {useTheme} from '../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../hooks';
 import {styles} from './styles';
 import {TouchableOpacity, View} from 'react-native';
 import {CustomBackdrop} from './CustomBackdrop';
@@ -22,6 +22,9 @@ import {SheetScrollView} from './SheetScrollView';
 import {SheetAwareNativeInput} from '../TextInput/SheetAwareNativeInput';
 import {DismissKeyboardOnRotation} from './DismissKeyboardOnRotation';
 import {fullHeightSnapPoint, resolveSnapPoints} from './snapPoints';
+
+// A sheet may come this close to the status items before it makes room.
+const STATUS_OVERLAP = 8;
 
 export interface SheetProps extends Partial<BottomSheetModalProps> {
   children?: React.ReactNode;
@@ -52,6 +55,7 @@ export const Sheet = forwardRef(
       onClose,
       showCloseButton = true,
       snapPoints: requestedSnapPoints,
+      style,
       ...props
     }: SheetProps,
     ref: React.Ref<BottomSheetModalMethods>,
@@ -82,6 +86,7 @@ export const Sheet = forwardRef(
     };
 
     const {height: containerHeight} = useSafeAreaFrame();
+    const {sheet} = useAdaptiveLayout();
     const snapPoints = useMemo(() => {
       if (displayFullHeight) {
         return [fullHeightSnapPoint(containerHeight, insets.top)];
@@ -93,10 +98,39 @@ export const Sheet = forwardRef(
       );
     }, [displayFullHeight, containerHeight, insets.top, requestedSnapPoints]);
 
+    const tallest = Array.isArray(snapPoints)
+      ? Math.max(...snapPoints.map(Number))
+      : 0;
+    const meetsStatusItems = tallest > sheet.clearHeight + STATUS_OVERLAP;
+
+    const content = (
+      <>
+        <DismissKeyboardOnRotation />
+        <View style={styles.header}>
+          {title && <Text variant="titleMedium">{title}</Text>}
+          {showCloseButton && (
+            <TouchableOpacity
+              style={styles.closeBtn}
+              onPress={onDismiss}
+              hitSlop={10}
+              testID="sheet-close-button"
+              accessibilityLabel="Close"
+              accessibilityRole="button">
+              <CloseIcon stroke={theme.colors.primary} />
+            </TouchableOpacity>
+          )}
+        </View>
+        {children}
+      </>
+    );
+
     return (
       <BottomSheetModal
         ref={activeRef}
-        maxDynamicContentSize={fullHeightSnapPoint(containerHeight, insets.top)}
+        maxDynamicContentSize={Math.min(
+          fullHeightSnapPoint(containerHeight, insets.top),
+          sheet.clearHeight,
+        )}
         topInset={insets.top}
         enableDynamicSizing={!snapPoints}
         stackBehavior="push"
@@ -114,23 +148,28 @@ export const Sheet = forwardRef(
         // Disable accessible to allow Appium/e2e tests to access child elements on iOS
         // See: https://github.com/gorhom/react-native-bottom-sheet/issues/1141
         accessible={false}
-        {...props}>
-        <DismissKeyboardOnRotation />
-        <View style={styles.header}>
-          {title && <Text variant="titleMedium">{title}</Text>}
-          {showCloseButton && (
-            <TouchableOpacity
-              style={styles.closeBtn}
-              onPress={onDismiss}
-              hitSlop={10}
-              testID="sheet-close-button"
-              accessibilityLabel="Close"
-              accessibilityRole="button">
-              <CloseIcon stroke={theme.colors.primary} />
-            </TouchableOpacity>
-          )}
-        </View>
-        {children}
+        {...props}
+        style={[
+          {
+            marginLeft: sheet.margins.left,
+            marginRight: sheet.margins.right,
+          },
+          style,
+        ]}>
+        {snapPoints ? (
+          <View
+            style={[
+              styles.content,
+              meetsStatusItems && {
+                paddingLeft: sheet.inset.left,
+                paddingRight: sheet.inset.right,
+              },
+            ]}>
+            {content}
+          </View>
+        ) : (
+          content
+        )}
       </BottomSheetModal>
     );
   },

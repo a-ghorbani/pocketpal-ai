@@ -32,6 +32,7 @@ jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
 
 // Mock useTheme hook
 jest.mock('../../../hooks', () => ({
+  ...jest.requireActual('../../../hooks'),
   useTheme: () => ({
     colors: {
       primary: '#007AFF',

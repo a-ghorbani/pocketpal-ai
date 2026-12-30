@@ -1,18 +1,16 @@
 import * as React from 'react';
-import {
-  Appearance,
-  Dimensions,
-  StatusBar,
-  StyleSheet,
-  View,
-} from 'react-native';
+import {Animated, Appearance, StatusBar, StyleSheet, View} from 'react-native';
 
 import {observer} from 'mobx-react';
 import {isHydrated} from 'mobx-persist-store';
 import {NavigationContainer} from '@react-navigation/native';
 import {Provider as PaperProvider} from 'react-native-paper';
 import {BottomSheetModalProvider} from '@gorhom/bottom-sheet';
-import {createDrawerNavigator} from '@react-navigation/drawer';
+import {
+  createDrawerNavigator,
+  type DrawerHeaderProps,
+} from '@react-navigation/drawer';
+import {getHeaderTitle, Header} from '@react-navigation/elements';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {KeyboardProvider} from 'react-native-keyboard-controller';
 import {
@@ -21,13 +19,16 @@ import {
 } from 'react-native-gesture-handler';
 
 import {asrStore, purchaseStore, ttsStore, uiStore} from './src/store';
-import {useTheme} from './src/hooks';
+import {AdaptiveLayoutProvider, useAdaptiveLayout, useTheme} from './src/hooks';
 import {useDeepLinking} from './src/hooks/useDeepLinking';
 import {useNavigationBarAppearance} from './src/hooks/useNavigationBarAppearance';
 import {Theme} from './src/utils/types';
 
 import {l10n, initLocale} from './src/locales';
 import {L10nContext} from './src/utils';
+import {HEADER_ROW_HEIGHT, SIDEBAR_WIDTH} from './src/utils/adaptiveLayout';
+import {withOpacity} from './src/utils/colorUtils';
+import {paneOpacity} from './src/utils/paneTransition';
 import {ROUTES} from './src/utils/navigationConstants';
 
 import {
@@ -35,6 +36,7 @@ import {
   ModelsHeaderRight,
   PalHeaderRight,
   HeaderLeft,
+  HeaderRail,
   AppWithMigration,
   TTSSetupSheet,
   DownloadOverlay,
@@ -72,7 +74,21 @@ if (__E2E__) {
 
 const Drawer = createDrawerNavigator();
 
-const screenWidth = Dimensions.get('window').width;
+// Wrapped once: a wrapper made during render is a new component every time, and
+// would remount the screens whenever the navigator renders again.
+const ChatRoot = gestureHandlerRootHOC(ChatScreen);
+const PalsRoot = gestureHandlerRootHOC(PalsScreen);
+const ModelsRoot = gestureHandlerRootHOC(ModelsScreen);
+const BenchmarkRoot = gestureHandlerRootHOC(BenchmarkScreen);
+const SettingsRoot = gestureHandlerRootHOC(SettingsScreen);
+const AboutRoot = gestureHandlerRootHOC(AboutScreen);
+const DevToolsRoot = gestureHandlerRootHOC(DevToolsScreen);
+const BenchmarkRunnerRoot = __E2E__
+  ? gestureHandlerRootHOC(BenchmarkRunnerScreen)
+  : null;
+const PlusTestFeatureRoot = __E2E__
+  ? gestureHandlerRootHOC(PlusTestFeatureScreen)
+  : null;
 
 // Component that handles deep linking - must be inside NavigationContainer
 const DeepLinkHandler = () => {
@@ -98,6 +114,211 @@ const SwitchPoint: React.FC<SwitchPointProps> = observer(({drawer}) => {
   }
   return <>{drawer}</>;
 });
+
+// Goes around the status items. The end buttons are the same component beside
+// the clock and under it, so a menu or a dialog they opened survives a turn.
+const AdaptiveHeader = ({layout, options, route}: DrawerHeaderProps) => {
+  const {header, paneInsets} = useAdaptiveLayout();
+
+  return (
+    <View>
+      <Header
+        {...options}
+        layout={layout}
+        title={getHeaderTitle(options, route.name)}
+        headerRight={undefined}
+      />
+      <HeaderRail
+        rowStyle={[
+          adaptiveHeaderStyles.endButtons,
+          header && {
+            top: header.top,
+            right: Math.max(paneInsets.right, header.right),
+          },
+        ]}>
+        {options.headerRight?.({canGoBack: false})}
+      </HeaderRail>
+    </View>
+  );
+};
+
+const renderAdaptiveHeader = (props: DrawerHeaderProps) => (
+  <AdaptiveHeader {...props} />
+);
+
+const adaptiveHeaderStyles = StyleSheet.create({
+  endButtons: {
+    position: 'absolute',
+    height: HEADER_ROW_HEIGHT,
+    justifyContent: 'center',
+  },
+});
+
+const renderPane = ({children}: {children: React.ReactElement}) => (
+  <Animated.View style={[paneStyles.fill, {opacity: paneOpacity}]}>
+    {children}
+  </Animated.View>
+);
+
+const paneStyles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
+});
+
+// The main screens behind the sidebar. Wide windows keep the sidebar next to the
+// screen; narrower ones slide it in from the edge.
+const MainDrawer = () => {
+  const theme = useTheme();
+  const styles = createStyles(theme);
+  const l10nData = React.useContext(L10nContext);
+  const {window, isWide, sidebarWidth, paneWidth, header, paneInsets} =
+    useAdaptiveLayout();
+
+  const sidebarBorder = withOpacity(theme.colors.onSurfaceVariant, 0.2);
+  const headerHeight = header && {height: header.height};
+  // Keeps the row of buttons level with the clock.
+  const headerRow = header && {
+    marginBottom: header.height - header.top - HEADER_ROW_HEIGHT,
+  };
+  const headerWithoutDivider = [styles.headerWithoutDivider, headerHeight];
+
+  return (
+    <Drawer.Navigator
+      screenOptions={{
+        headerLeft: () => <HeaderLeft />,
+        drawerType: sidebarWidth > 0 ? 'permanent' : undefined,
+        drawerStyle: {
+          width:
+            sidebarWidth ||
+            (window.width > 400 ? SIDEBAR_WIDTH : window.width * 0.8),
+          backgroundColor: theme.colors.surface,
+          // The navigator sets the colour of one side, depending on RTL.
+          borderLeftColor: sidebarBorder,
+          borderRightColor: sidebarBorder,
+        },
+        // A folding window shrinks before this layout follows. Clip the screen
+        // for that moment instead of squeezing it beside the sidebar.
+        sceneStyle: {
+          minWidth: paneWidth,
+          backgroundColor: theme.colors.background,
+        },
+        // The menu button brings the hidden sidebar back in a wide window.
+        swipeEnabled: !isWide,
+        headerStyle: [{backgroundColor: theme.colors.background}, headerHeight],
+        headerTintColor: theme.colors.onBackground,
+        headerTitleStyle: styles.headerTitle,
+        ...(header && {
+          header: renderAdaptiveHeader,
+          headerStatusBarHeight: header.top,
+          headerTitleContainerStyle: headerRow,
+          headerLeftContainerStyle: [
+            headerRow,
+            {marginStart: Math.max(paneInsets.left, header.left)},
+          ],
+          headerRightContainerStyle: [
+            headerRow,
+            {marginEnd: Math.max(paneInsets.right, header.right)},
+          ],
+        }),
+      }}
+      screenLayout={renderPane}
+      drawerContent={props => <SidebarContent {...props} />}>
+      <Drawer.Screen
+        name={ROUTES.CHAT}
+        component={ChatRoot}
+        options={{
+          headerShown: false,
+        }}
+      />
+      <Drawer.Screen
+        name={ROUTES.PALS}
+        component={PalsRoot}
+        options={{
+          headerRight: () => <PalHeaderRight />,
+          headerStyle: headerWithoutDivider,
+          title: l10nData.screenTitles.pals,
+        }}
+      />
+      <Drawer.Screen
+        name={ROUTES.MODELS}
+        component={ModelsRoot}
+        options={{
+          headerRight: () => <ModelsHeaderRight />,
+          headerStyle: headerWithoutDivider,
+          title: l10nData.screenTitles.models,
+        }}
+      />
+      <Drawer.Screen
+        name={ROUTES.BENCHMARK}
+        component={BenchmarkRoot}
+        options={{
+          headerStyle: headerWithoutDivider,
+          title: l10nData.screenTitles.benchmark,
+        }}
+      />
+      <Drawer.Screen
+        name={ROUTES.SETTINGS}
+        component={SettingsRoot}
+        options={{
+          headerStyle: headerWithoutDivider,
+          title: l10nData.screenTitles.settings,
+        }}
+      />
+      <Drawer.Screen
+        name={ROUTES.APP_INFO}
+        component={AboutRoot}
+        options={{
+          headerStyle: headerWithoutDivider,
+          title: l10nData.screenTitles.appInfo,
+        }}
+      />
+
+      {/* Only show Dev Tools screen in debug mode */}
+      {isDebugMode && (
+        <Drawer.Screen
+          name={ROUTES.DEV_TOOLS}
+          component={DevToolsRoot}
+          options={{
+            headerStyle: headerWithoutDivider,
+            title: 'Dev Tools',
+          }}
+        />
+      )}
+
+      {/*
+        E2E-only deep-link-driven benchmark matrix runner.
+        Hidden from the drawer sidebar via
+        drawerItemStyle:{display:'none'}; reachable only by
+        the deep link pocketpal://e2e/benchmark in the e2e
+        flavor build (see useDeepLinking cold-launch effect
+        and android/app/src/e2e/AndroidManifest.xml).
+      */}
+      {BenchmarkRunnerRoot && (
+        <Drawer.Screen
+          name={ROUTES.BENCHMARK_RUNNER}
+          component={BenchmarkRunnerRoot}
+          options={{
+            headerStyle: headerWithoutDivider,
+            title: 'Benchmark Runner',
+            drawerItemStyle: {display: 'none'},
+          }}
+        />
+      )}
+      {PlusTestFeatureRoot && (
+        <Drawer.Screen
+          name={ROUTES.PLUS_TEST_FEATURE}
+          component={PlusTestFeatureRoot}
+          options={{
+            headerStyle: headerWithoutDivider,
+            title: 'Plus Test Feature',
+            drawerItemStyle: {display: 'none'},
+          }}
+        />
+      )}
+    </Drawer.Navigator>
+  );
+};
 
 const App = observer(() => {
   const theme = useTheme();
@@ -133,138 +354,24 @@ const App = observer(() => {
       {__E2E__ ? <AutomationBridge /> : null}
       <SafeAreaProvider>
         <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
-          <PaperProvider theme={theme}>
-            <L10nContext.Provider value={currentL10n}>
-              <NavigationContainer>
-                <DeepLinkHandler />
-                <PlusA11yScope>
-                  <BottomSheetModalProvider>
-                    <SwitchPoint
-                      drawer={
-                        <Drawer.Navigator
-                          screenOptions={{
-                            headerLeft: () => <HeaderLeft />,
-                            drawerStyle: {
-                              width:
-                                screenWidth > 400 ? 320 : screenWidth * 0.8,
-                            },
-                            headerStyle: {
-                              backgroundColor: theme.colors.background,
-                            },
-                            headerTintColor: theme.colors.onBackground,
-                            headerTitleStyle: styles.headerTitle,
-                          }}
-                          drawerContent={props => (
-                            <SidebarContent {...props} />
-                          )}>
-                          <Drawer.Screen
-                            name={ROUTES.CHAT}
-                            component={gestureHandlerRootHOC(ChatScreen)}
-                            options={{
-                              headerShown: false,
-                            }}
-                          />
-                          <Drawer.Screen
-                            name={ROUTES.PALS}
-                            component={gestureHandlerRootHOC(PalsScreen)}
-                            options={{
-                              headerRight: () => <PalHeaderRight />,
-                              headerStyle: styles.headerWithoutDivider,
-                              title: currentL10n.screenTitles.pals,
-                            }}
-                          />
-                          <Drawer.Screen
-                            name={ROUTES.MODELS}
-                            component={gestureHandlerRootHOC(ModelsScreen)}
-                            options={{
-                              headerRight: () => <ModelsHeaderRight />,
-                              headerStyle: styles.headerWithoutDivider,
-                              title: currentL10n.screenTitles.models,
-                            }}
-                          />
-                          <Drawer.Screen
-                            name={ROUTES.BENCHMARK}
-                            component={gestureHandlerRootHOC(BenchmarkScreen)}
-                            options={{
-                              headerStyle: styles.headerWithoutDivider,
-                              title: currentL10n.screenTitles.benchmark,
-                            }}
-                          />
-                          <Drawer.Screen
-                            name={ROUTES.SETTINGS}
-                            component={gestureHandlerRootHOC(SettingsScreen)}
-                            options={{
-                              headerStyle: styles.headerWithoutDivider,
-                              title: currentL10n.screenTitles.settings,
-                            }}
-                          />
-                          <Drawer.Screen
-                            name={ROUTES.APP_INFO}
-                            component={gestureHandlerRootHOC(AboutScreen)}
-                            options={{
-                              headerStyle: styles.headerWithoutDivider,
-                              title: currentL10n.screenTitles.appInfo,
-                            }}
-                          />
-
-                          {/* Only show Dev Tools screen in debug mode */}
-                          {isDebugMode && (
-                            <Drawer.Screen
-                              name={ROUTES.DEV_TOOLS}
-                              component={gestureHandlerRootHOC(DevToolsScreen)}
-                              options={{
-                                headerStyle: styles.headerWithoutDivider,
-                                title: 'Dev Tools',
-                              }}
-                            />
-                          )}
-
-                          {/*
-                      E2E-only deep-link-driven benchmark matrix runner.
-                      Hidden from the drawer sidebar via
-                      drawerItemStyle:{display:'none'}; reachable only by
-                      the deep link pocketpal://e2e/benchmark in the e2e
-                      flavor build (see useDeepLinking cold-launch effect
-                      and android/app/src/e2e/AndroidManifest.xml).
-                    */}
-                          {__E2E__ && (
-                            <Drawer.Screen
-                              name={ROUTES.BENCHMARK_RUNNER}
-                              component={gestureHandlerRootHOC(
-                                BenchmarkRunnerScreen,
-                              )}
-                              options={{
-                                headerStyle: styles.headerWithoutDivider,
-                                title: 'Benchmark Runner',
-                                drawerItemStyle: {display: 'none'},
-                              }}
-                            />
-                          )}
-                          {__E2E__ && (
-                            <Drawer.Screen
-                              name={ROUTES.PLUS_TEST_FEATURE}
-                              component={gestureHandlerRootHOC(
-                                PlusTestFeatureScreen,
-                              )}
-                              options={{
-                                headerStyle: styles.headerWithoutDivider,
-                                title: 'Plus Test Feature',
-                                drawerItemStyle: {display: 'none'},
-                              }}
-                            />
-                          )}
-                        </Drawer.Navigator>
-                      }
-                    />
-                    <TTSSetupSheet />
-                    <DownloadOverlay />
-                    <HubRunSheetHost />
-                  </BottomSheetModalProvider>
-                </PlusA11yScope>
-                <PlusHost />
-              </NavigationContainer>
-            </L10nContext.Provider>
-          </PaperProvider>
+          <AdaptiveLayoutProvider>
+            <PaperProvider theme={theme}>
+              <L10nContext.Provider value={currentL10n}>
+                <NavigationContainer>
+                  <DeepLinkHandler />
+                  <PlusA11yScope>
+                    <BottomSheetModalProvider>
+                      <SwitchPoint drawer={<MainDrawer />} />
+                      <TTSSetupSheet />
+                      <DownloadOverlay />
+                      <HubRunSheetHost />
+                    </BottomSheetModalProvider>
+                  </PlusA11yScope>
+                  <PlusHost />
+                </NavigationContainer>
+              </L10nContext.Provider>
+            </PaperProvider>
+          </AdaptiveLayoutProvider>
         </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

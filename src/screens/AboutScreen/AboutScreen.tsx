@@ -11,7 +11,7 @@ import {
 import DeviceInfo from 'react-native-device-info';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {Text, Button, SegmentedButtons} from 'react-native-paper';
-import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {BuildInfo} from 'llama.rn';
 
 import {submitFeedback} from '../../api/feedback';
@@ -21,7 +21,11 @@ import {REPO_URL} from '../../config/urls';
 import {CopyIcon, GithubIcon, ChevronRightIcon} from '../../assets/icons';
 
 import {Sheet, TextInput} from '../../components';
-import {useTheme} from '../../hooks';
+import {
+  useContentMargins,
+  useScrollIndicatorProps,
+  useTheme,
+} from '../../hooks';
 import {createStyles} from './styles';
 import {L10nContext} from '../../utils';
 import {uiStore} from '../../store';
@@ -39,6 +43,8 @@ export const AboutScreen: React.FC = () => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const styles = createStyles(theme, insets);
+  const contentMargins = useContentMargins();
+  const scrollIndicator = useScrollIndicatorProps();
   const l10n = useContext(L10nContext);
   const [showFeedback, setShowFeedback] = useState(false);
   const [showNotices, setShowNotices] = useState(false);
@@ -135,8 +141,10 @@ export const AboutScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.safeArea}>
+      <ScrollView
+        {...scrollIndicator}
+        contentContainerStyle={[styles.container, contentMargins]}>
         <View style={styles.card}>
           <View style={styles.header}>
             <View style={styles.headerContent}>
@@ -347,6 +355,6 @@ export const AboutScreen: React.FC = () => {
           ))}
         </Sheet.ScrollView>
       </Sheet>
-    </SafeAreaView>
+    </View>
   );
 };

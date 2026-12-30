@@ -2,6 +2,8 @@ import {StyleSheet} from 'react-native';
 
 import {Theme} from '../../utils/types';
 
+export const TOOLTIP_WIDTH = 120;
+
 export const createStyles = (theme: Theme) =>
   StyleSheet.create({
     container: {
@@ -13,7 +15,7 @@ export const createStyles = (theme: Theme) =>
       borderRadius: 4,
       backgroundColor: theme.colors.surface,
       elevation: 4,
-      width: 120,
+      width: TOOLTIP_WIDTH,
     },
     tooltipTitle: {
       color: theme.colors.primary,

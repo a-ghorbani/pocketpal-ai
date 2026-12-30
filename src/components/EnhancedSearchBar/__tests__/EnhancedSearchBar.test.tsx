@@ -16,6 +16,7 @@ import {l10n} from '../../../locales';
 
 // Mock the theme hook
 jest.mock('../../../hooks', () => ({
+  ...jest.requireActual('../../../hooks'),
   useTheme: () => ({
     colors: {
       surface: '#ffffff',

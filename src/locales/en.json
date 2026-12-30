@@ -877,6 +877,9 @@
       "tryAgain": "Try Again",
       "viewOnHuggingFace": "View Model on HF ↗"
     },
+    "headerLeft": {
+      "sidebar": "Sidebar"
+    },
     "headerRight": {
       "deleteChatTitle": "Delete Chat",
       "deleteChatMessage": "Are you sure you want to delete this chat?",

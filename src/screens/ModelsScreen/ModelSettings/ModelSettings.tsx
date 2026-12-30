@@ -8,7 +8,7 @@ import {MaskedView} from '../../../components/libraryViews';
 
 import {Divider, TextInput} from '../../../components';
 
-import {useTheme} from '../../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../../hooks';
 
 import {createStyles} from './styles';
 import {ChatTemplatePicker} from '../ChatTemplatePicker';
@@ -47,7 +47,8 @@ export const ModelSettings: React.FC<ModelSettingsProps> = ({
   );
 
   const theme = useTheme();
-  const styles = createStyles(theme);
+  const {window} = useAdaptiveLayout();
+  const styles = createStyles(theme, window.height);
 
   const textInputRef = useRef<TextInputInstance>(null);
 

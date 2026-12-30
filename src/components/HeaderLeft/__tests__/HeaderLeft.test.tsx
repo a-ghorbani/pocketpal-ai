@@ -3,6 +3,7 @@ import {type HostInstance, View} from 'react-native';
 
 import {fireEvent, render} from '../../../../jest/test-utils';
 
+import {uiStore} from '../../../store';
 import {HeaderLeft} from '../HeaderLeft';
 import {
   claimPlusReturnFocus,
@@ -11,6 +12,7 @@ import {
 } from '../plusReturnFocus';
 
 const mockOpenDrawer = jest.fn();
+let mockIsWide = false;
 let mockFocusEffect: (() => (() => void) | void) | undefined;
 
 jest.mock('@react-navigation/native', () => ({
@@ -21,12 +23,41 @@ jest.mock('@react-navigation/native', () => ({
   },
 }));
 
+jest.mock('../../../hooks/useAdaptiveLayout', () => ({
+  useAdaptiveLayout: () => ({isWide: mockIsWide}),
+}));
+
+jest.mock('../../../utils/paneTransition', () => ({
+  changePanes: (change: () => void) => change(),
+}));
+
 const focus = () => mockFocusEffect!() as () => void;
 
 describe('HeaderLeft', () => {
   afterEach(() => {
     releasePlusReturnFocus(plusReturnFocusTarget());
     mockFocusEffect = undefined;
+    mockIsWide = false;
+    mockOpenDrawer.mockClear();
+    uiStore.sidebarHidden = false;
+  });
+
+  it('hides and shows the sidebar that stands next to a wide screen', () => {
+    mockIsWide = true;
+    const {getByTestId, unmount} = render(<HeaderLeft />);
+
+    expect(getByTestId('menu-button').props.accessibilityState).toEqual({
+      expanded: true,
+    });
+    fireEvent.press(getByTestId('menu-button'));
+    expect(uiStore.setSidebarHidden).toHaveBeenLastCalledWith(true);
+    unmount();
+
+    uiStore.sidebarHidden = true;
+    const hidden = render(<HeaderLeft />);
+    fireEvent.press(hidden.getByTestId('menu-button'));
+    expect(uiStore.setSidebarHidden).toHaveBeenLastCalledWith(false);
+    expect(mockOpenDrawer).not.toHaveBeenCalled();
   });
 
   it('opens the drawer', () => {

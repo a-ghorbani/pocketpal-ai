@@ -3,7 +3,7 @@ import React, {useContext, useMemo, useState} from 'react';
 
 import {FAB} from 'react-native-paper';
 
-import {useTheme} from '../../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../../hooks';
 import {L10nContext} from '../../../utils';
 import {CloudPlusIcon} from '../../../assets/icons';
 import {createStyles} from './styles';
@@ -44,6 +44,8 @@ export const FABGroup: React.FC<FABGroupProps> = ({
   const l10n = useContext(L10nContext);
   const theme = useTheme();
   const styles = createStyles(theme);
+  const {rail, bottomInsets} = useAdaptiveLayout();
+  const standsInRail = rail?.side === 'right' && bottomInsets.right === 0;
 
   const onStateChange = ({open: isOpen}) => setOpen(isOpen);
 
@@ -118,7 +120,8 @@ export const FABGroup: React.FC<FABGroupProps> = ({
           console.log('FAB Group opened');
         }
       }}
-      fabStyle={styles.fab}
+      fabStyle={[styles.fab, standsInRail && styles.fabInRail]}
+      style={standsInRail && styles.groupInRail}
       backdropColor={theme.colors.surface}
       accessibilityLabel={open ? 'Close menu' : 'Open menu'}
     />

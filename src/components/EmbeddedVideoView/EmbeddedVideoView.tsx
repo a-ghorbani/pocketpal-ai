@@ -20,8 +20,9 @@ import {
   CameraDevice,
   CameraPosition,
 } from 'react-native-vision-camera';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {useTheme} from '../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../hooks';
 
 import {createStyles} from './styles';
 import {ResponseBubble} from '../ResponseBubble';
@@ -45,7 +46,13 @@ export const EmbeddedVideoView = observer(
     responseText,
   }: EmbeddedVideoViewProps) => {
     const theme = useTheme();
-    const styles = createStyles({theme});
+    const {paneWidth} = useAdaptiveLayout();
+    const {bottom} = useSafeAreaInsets();
+    const styles = createStyles({
+      theme,
+      width: paneWidth,
+      bottomInset: bottom,
+    });
     const l10n = React.useContext(L10nContext);
     const {hasPermission, requestPermission} = useCameraPermission();
     const [cameraPosition, setCameraPosition] =
@@ -223,45 +230,47 @@ export const EmbeddedVideoView = observer(
           </View>
         ) : null}
 
-        {/* Interval controls */}
-        <View style={styles.intervalControlsContainer}>
-          <TouchableOpacity
-            style={styles.intervalButton}
-            onPress={decreaseInterval}
-            testID="decrease-interval-button">
-            <Text style={styles.intervalButtonText}>-</Text>
-          </TouchableOpacity>
-          <View>
-            <Text style={styles.intervalValue}>
-              {captureInterval}
-              {l10n.video.captureIntervalUnit}
-            </Text>
+        <View style={styles.controls}>
+          {/* Interval controls */}
+          <View style={styles.intervalControlsContainer}>
+            <TouchableOpacity
+              style={styles.intervalButton}
+              onPress={decreaseInterval}
+              testID="decrease-interval-button">
+              <Text style={styles.intervalButtonText}>-</Text>
+            </TouchableOpacity>
+            <View>
+              <Text style={styles.intervalValue}>
+                {captureInterval}
+                {l10n.video.captureIntervalUnit}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.intervalButton}
+              onPress={increaseInterval}
+              testID="increase-interval-button">
+              <Text style={styles.intervalButtonText}>+</Text>
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            style={styles.intervalButton}
-            onPress={increaseInterval}
-            testID="increase-interval-button">
-            <Text style={styles.intervalButtonText}>+</Text>
-          </TouchableOpacity>
-        </View>
 
-        {/* Camera controls */}
-        <View style={styles.controlsContainer}>
-          <TouchableOpacity
-            style={styles.closeButton}
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel={l10n.common.close}
-            testID="close-button">
-            <Icon name="close" style={styles.closeButtonIcon} />
-          </TouchableOpacity>
+          {/* Camera controls */}
+          <View style={styles.controlsContainer}>
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel={l10n.common.close}
+              testID="close-button">
+              <Icon name="close" style={styles.closeButtonIcon} />
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.flipButton}
-            onPress={toggleCameraPosition}
-            testID="flip-camera-button">
-            <Icon name="camera-flip" style={styles.flipButtonIcon} />
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.flipButton}
+              onPress={toggleCameraPosition}
+              testID="flip-camera-button">
+              <Icon name="camera-flip" style={styles.flipButtonIcon} />
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     );

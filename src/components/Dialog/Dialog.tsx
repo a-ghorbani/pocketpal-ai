@@ -10,7 +10,7 @@ import {ScrollView} from 'react-native-gesture-handler';
 import {Button, Portal, Dialog as PaperDialog} from 'react-native-paper';
 import {KeyboardAwareScrollView} from 'react-native-keyboard-controller';
 
-import {useTheme} from '../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../hooks';
 
 import {createStyles} from './styles';
 
@@ -57,7 +57,8 @@ export const Dialog: React.FC<CustomDialogProps> = ({
   avoidKeyboard = false,
 }) => {
   const theme = useTheme();
-  const styles = createStyles(theme, scrollableBorderShown);
+  const layout = useAdaptiveLayout();
+  const styles = createStyles(theme, layout, scrollableBorderShown);
 
   const content = scrollable ? (
     <PaperDialog.ScrollArea style={[styles.dialogContent, contentStyle]}>

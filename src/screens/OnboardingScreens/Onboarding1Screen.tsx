@@ -7,15 +7,17 @@ import {OnboardingBottomBar} from './components/OnboardingBottomBar';
 import {OnboardingContent} from './components/OnboardingContent';
 import {ItalicAccentTitle} from './components/ItalicAccentTitle';
 import {HighlightText} from './components/HighlightText';
+import {useIllustrationScale} from './useIllustrationScale';
 import {useOnboardingHandlers} from './useOnboardingHandlers';
 
 export const Onboarding1Screen: React.FC = observer(() => {
   const {l10n, next} = useOnboardingHandlers(1);
   const t = l10n.onboarding;
+  const size = 112 * useIllustrationScale();
   return (
     <OnboardingScaffold
       step={1}
-      illustration={<Screen1Hero width={112} height={112} />}
+      illustration={<Screen1Hero width={size} height={size} />}
       content={
         <OnboardingContent
           eyebrow={t.screen1.eyebrow}

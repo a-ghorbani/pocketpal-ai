@@ -1,18 +1,24 @@
-import {Dimensions, StyleSheet} from 'react-native';
+import {StyleSheet} from 'react-native';
 
 import {Theme} from '../../utils/types';
+import type {AdaptiveLayout} from '../../utils/adaptiveLayout';
 
-const dialogHeight = Dimensions.get('window').height * 0.65;
-
-export const createStyles = (theme: Theme, scrollableBorderShown?: boolean) =>
+export const createStyles = (
+  theme: Theme,
+  {dialog}: Pick<AdaptiveLayout, 'dialog'>,
+  scrollableBorderShown?: boolean,
+) =>
   StyleSheet.create({
     dialog: {
       //maxHeight: '90%',
       backgroundColor: theme.colors.background,
       borderRadius: 15,
       margin: 0,
+      marginLeft: dialog.left,
+      marginRight: dialog.right,
+      marginTop: dialog.top,
       padding: 0,
-      width: '92%',
+      width: dialog.width,
       alignSelf: 'center',
     },
     dialogTitle: {
@@ -20,7 +26,7 @@ export const createStyles = (theme: Theme, scrollableBorderShown?: boolean) =>
       fontWeight: 'bold',
     },
     dialogContent: {
-      maxHeight: dialogHeight,
+      maxHeight: dialog.pageHeight * 0.65,
       paddingHorizontal: 24,
       borderTopWidth: scrollableBorderShown ? 1 : 0,
       borderBottomWidth: scrollableBorderShown ? 1 : 0,

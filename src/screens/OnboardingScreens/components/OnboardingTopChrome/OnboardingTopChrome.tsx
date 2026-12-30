@@ -4,7 +4,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {observer} from 'mobx-react';
 
 import {Stepper} from '../../../../components/ui';
-import {useTheme} from '../../../../hooks';
+import {useAdaptiveLayout, useTheme} from '../../../../hooks';
 import {uiStore} from '../../../../store';
 import {L10nContext} from '../../../../utils';
 import {OnboardingSkipButton} from '../OnboardingSkipButton';
@@ -29,7 +29,7 @@ export const OnboardingTopChrome: React.FC<{step: OnboardingChromeStep}> =
   observer(({step}) => {
     const theme = useTheme();
     const insets = useSafeAreaInsets();
-    const styles = createStyles(theme, insets.top);
+    const styles = createStyles(theme, insets.top, useAdaptiveLayout());
     const l10n = useContext(L10nContext);
     const t = l10n.onboarding;
 

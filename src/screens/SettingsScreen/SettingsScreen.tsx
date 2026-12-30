@@ -14,7 +14,7 @@ import {
 import {debounce} from 'lodash';
 import {observer} from 'mobx-react-lite';
 import {toJS} from 'mobx';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useIsFocused} from '@react-navigation/native';
 import {
   Switch,
@@ -51,7 +51,11 @@ import {AccountCard} from './AccountCard';
 import {LocalApiServerCard} from './LocalApiServerCard';
 import {PurchasesCard} from './PurchasesCard';
 
-import {useTheme} from '../../hooks';
+import {
+  useContentMargins,
+  useScrollIndicatorProps,
+  useTheme,
+} from '../../hooks';
 
 import {createStyles} from './styles';
 import {CacheTypeMenuRow} from './CacheTypeMenuRow';
@@ -107,7 +111,10 @@ const languageName = (code: string): string =>
 export const SettingsScreen: React.FC = observer(() => {
   const l10n = useContext(L10nContext);
   const theme = useTheme();
+  const {bottom} = useSafeAreaInsets();
   const styles = createStyles(theme);
+  const contentMargins = useContentMargins();
+  const scrollIndicator = useScrollIndicatorProps();
   const isFocused = useIsFocused();
   const [contextSize, setContextSize] = useState(
     modelStore.contextInitParams.n_ctx.toString(),
@@ -352,10 +359,15 @@ export const SettingsScreen: React.FC = observer(() => {
   const searchHasConsent = searchProviderStore.hasConsentedToSearch;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+    <View style={styles.safeArea}>
       <TouchableWithoutFeedback onPress={handleOutsidePress} accessible={false}>
         <ScrollView
-          contentContainerStyle={styles.container}
+          {...scrollIndicator}
+          contentContainerStyle={[
+            styles.container,
+            contentMargins,
+            {paddingBottom: theme.spacing.default + bottom},
+          ]}
           keyboardShouldPersistTaps="handled">
           {/* Model Initialization Settings */}
           <Card elevation={0} style={styles.card}>
@@ -1757,6 +1769,6 @@ export const SettingsScreen: React.FC = observer(() => {
           }}
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 });

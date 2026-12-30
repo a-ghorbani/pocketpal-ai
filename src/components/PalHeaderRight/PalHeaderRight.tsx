@@ -9,7 +9,7 @@ import {createStyles} from './styles';
 import {L10nContext} from '../../utils';
 import {t} from '../../locales';
 
-import {Menu} from '..';
+import {Menu, useHeaderRailStyles} from '..';
 import {DotsVerticalIcon, ShareIcon} from '../../assets/icons';
 
 import {exportAllPals} from '../../utils/exportUtils';
@@ -17,6 +17,7 @@ import {importPals} from '../../utils/importUtils';
 
 export const PalHeaderRight = observer(() => {
   const theme = useTheme();
+  const railStyles = useHeaderRailStyles();
   const [menuVisible, setMenuVisible] = useState(false);
 
   const l10n = useContext(L10nContext);
@@ -60,7 +61,7 @@ export const PalHeaderRight = observer(() => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, railStyles?.container]}>
       <Menu
         visible={menuVisible}
         onDismiss={closeMenu}
@@ -68,7 +69,7 @@ export const PalHeaderRight = observer(() => {
         anchor={
           <IconButton
             icon={() => <DotsVerticalIcon fill={theme.colors.primary} />}
-            style={styles.menuBtn}
+            style={[styles.menuBtn, railStyles?.button]}
             onPress={openMenu}
             testID="pal-menu-button"
           />

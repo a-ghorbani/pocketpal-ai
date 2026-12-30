@@ -10,6 +10,13 @@ export const createStyles = (theme: Theme) =>
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: theme.colors.outline,
     },
+    // A band cannot run edge to edge beside the status column.
+    card: {
+      marginHorizontal: 16,
+      marginTop: 8,
+      borderRadius: 12,
+      borderBottomWidth: 0,
+    },
     authenticatedContent: {
       flexDirection: 'row',
       alignItems: 'center',
