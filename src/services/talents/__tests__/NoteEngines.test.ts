@@ -104,4 +104,25 @@ describe('note talents', () => {
   it('says so when there are no notes', async () => {
     expect((await search.execute({query: 'x'})).summary).toContain('no saved');
   });
+
+  it('puts saved notes in the prompt, so a model that skips the search still knows them', async () => {
+    expect(search.systemPromptFragment()).toContain('call search_notes');
+    await save.execute({text: 'The car is on level 3.'});
+    const fragment = search.systemPromptFragment();
+    expect(fragment).toMatch(
+      /\d+\. \(\d{4}-\d{2}-\d{2}\) The car is on level 3\./,
+    );
+    expect(fragment).not.toContain('search_notes');
+  });
+
+  it('keeps the prompt short and points to the search for older notes', async () => {
+    for (let i = 0; i < 20; i++) {
+      await save.execute({text: `note ${i} ${'x'.repeat(150)}`});
+    }
+    const fragment = search.systemPromptFragment();
+    expect(fragment.length).toBeLessThan(1500);
+    expect(fragment).toContain('note 19 ');
+    expect(fragment).not.toContain('note 0 ');
+    expect(fragment).toContain('of 20. Call search_notes');
+  });
 });

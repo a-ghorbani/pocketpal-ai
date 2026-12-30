@@ -12,6 +12,8 @@ export interface NotesAccess {
 const MAX_NOTE_LENGTH = 2000;
 const MAX_RESULTS = 12;
 const MAX_RESULT_CHARS = 3000;
+/** About 300 tokens, so the notes fit beside a chat in a small window. */
+const MAX_PROMPT_CHARS = 1200;
 
 const words = (text: string): string[] =>
   text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -51,6 +53,21 @@ const day = (time: number): string => {
   const date = new Date(time);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
+/** One line per note, in the given order, until the limits are reached. */
+const noteLines = (notes: Note[], maxChars: number): string[] => {
+  const lines: string[] = [];
+  let length = 0;
+  for (const note of notes.slice(0, MAX_RESULTS)) {
+    const line = `${note.id}. (${day(note.createdAt)}) ${note.text}`;
+    if (lines.length && length + line.length > maxChars) {
+      break;
+    }
+    lines.push(line);
+    length += line.length;
+  }
+  return lines;
 };
 
 const definition = (
@@ -126,16 +143,7 @@ export class SearchNotesEngine implements TalentEngine {
         return {type: 'text', summary: 'There are no saved notes yet.'};
       }
       const query = typeof args.query === 'string' ? args.query : '';
-      const lines: string[] = [];
-      let length = 0;
-      for (const note of rankNotes(all, query).slice(0, MAX_RESULTS)) {
-        const line = `${note.id}. (${day(note.createdAt)}) ${note.text}`;
-        if (lines.length && length + line.length > MAX_RESULT_CHARS) {
-          break;
-        }
-        lines.push(line);
-        length += line.length;
-      }
+      const lines = noteLines(rankNotes(all, query), MAX_RESULT_CHARS);
       return {
         type: 'text',
         summary: `Showing ${lines.length} of ${all.length} notes, closest first. Some may be unrelated.\n${lines.join('\n')}`,
@@ -145,11 +153,24 @@ export class SearchNotesEngine implements TalentEngine {
     }
   }
 
+  /**
+   * Small models often answer "I have no notes" without searching, so the
+   * newest notes are in the prompt and the tool is only needed for the rest.
+   */
   systemPromptFragment(): string {
-    return (
-      'When the user asks about something they may have told you before, ' +
-      'call search_notes before saying you do not know.'
-    );
+    const all = this.notes.getNotes();
+    if (!all.length) {
+      return (
+        'When the user asks about something they may have told you before, ' +
+        'call search_notes before saying you do not know.'
+      );
+    }
+    const lines = noteLines(rankNotes(all, ''), MAX_PROMPT_CHARS);
+    const rest =
+      lines.length < all.length
+        ? `\nThese are the newest ${lines.length} of ${all.length}. Call search_notes to look through the others.`
+        : '';
+    return `Notes the user asked you to keep, as "id. (date) note". Use them to answer:\n${lines.join('\n')}${rest}`;
   }
 
   toToolDefinition(): ToolDefinition {

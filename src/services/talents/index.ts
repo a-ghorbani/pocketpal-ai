@@ -83,6 +83,8 @@ export function registerDefaultTalents(): void {
   talentRegistry.register(new ReadUrlEngine(searchAccess));
   talentRegistry.register(new SaveNoteEngine(notesAccess));
   talentRegistry.register(new SearchNotesEngine(notesAccess));
+  // Read early, so the first prompt after launch already holds the notes.
+  notesStore.load().catch(() => undefined);
   talentRegistry.register(new DeleteNoteEngine(notesAccess));
   registered = true;
 }
