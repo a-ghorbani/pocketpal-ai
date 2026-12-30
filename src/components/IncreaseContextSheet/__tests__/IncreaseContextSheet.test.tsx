@@ -161,6 +161,22 @@ describe('IncreaseContextSheet', () => {
       expect(await findByText('32K · model max')).toBeTruthy();
     });
 
+    it('caps the ladder at the position table, below the trained context', async () => {
+      const {findByText, getByTestId, queryByText} = renderSheet({
+        model: {
+          ...model,
+          ggufMetadata: {context_length: 32768, pos_embd_rows: 5000},
+        } as unknown as Model,
+        currentNCtx: 2048,
+      });
+
+      expect(await findByText('4.8K · model max')).toBeTruthy();
+      expect(getByTestId('increase-context-slider').props).toMatchObject({
+        accessibilityValue: expect.objectContaining({text: '4K tokens'}),
+      });
+      expect(queryByText('32K · model max')).toBeNull();
+    });
+
     it('announces the chosen size to screen readers', () => {
       const {getByTestId} = renderSheet();
       const slider = getByTestId('increase-context-slider');

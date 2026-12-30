@@ -681,7 +681,10 @@ describe('runAgent', () => {
     const engine = makeScriptedEngine({
       scripts: [
         {
-          tokens: [{content: 'preamble <tool_call> trailing'}],
+          tokens: [
+            {content: 'preamble <tool_call>'},
+            {content: 'preamble <tool_call> trailing'},
+          ],
           result: {
             text: 'preamble <tool_call> trailing',
             content: 'preamble <tool_call> trailing',
@@ -712,7 +715,7 @@ describe('runAgent', () => {
     const engine = makeScriptedEngine({
       scripts: [
         {
-          tokens: [{content: 'foo<tool_'}, {content: 'call>bar'}],
+          tokens: [{content: 'foo<tool_'}, {content: 'foo<tool_call>bar'}],
           result: {
             text: 'foo<tool_call>bar',
             content: 'foo<tool_call>bar',
@@ -741,7 +744,7 @@ describe('runAgent', () => {
     expect(streamEvents[0].type).toBe('token');
     expect((streamEvents[0] as any).delta.content).toBe('foo<tool_');
     expect(streamEvents[1].type).toBe('token');
-    expect((streamEvents[1] as any).delta.content).toBe('call>bar');
+    expect((streamEvents[1] as any).delta.content).toBe('foo<tool_call>bar');
     expect(streamEvents[2].type).toBe('marker_seen');
     expect((streamEvents[2] as any).marker).toBe('<tool_call>');
 
@@ -870,6 +873,51 @@ describe('runAgent', () => {
       const markerIdx = slice.findIndex(e => e.type === 'marker_seen');
       expect(tokenIdx).toBeLessThan(markerIdx);
     }
+  });
+
+  it('a marker in the forced final answer → no marker_seen in that step', async () => {
+    const engine = makeScriptedEngine({
+      scripts: [
+        {
+          tokens: [],
+          result: {
+            text: '',
+            content: '',
+            tool_calls: [
+              {
+                id: 'c0',
+                type: 'function',
+                function: {name: 'calculate', arguments: '{}'},
+              },
+            ],
+          },
+        },
+        {
+          tokens: [{content: 'use <tool_call> here'}],
+          result: {
+            text: 'use <tool_call> here',
+            content: 'use <tool_call> here',
+          },
+        },
+      ],
+    });
+    const calculate = makeTalent('calculate', () => ({
+      type: 'text',
+      summary: '2',
+    }));
+    const events = await collect(
+      runAgent({
+        engine,
+        initialParams: baseParams,
+        allowedTalentNames: ['calculate'],
+        talentLookup: () => calculate,
+        messageId: 'msg',
+        triggerMarkers: ['<tool_call>'],
+        maxTurns: 1,
+      }),
+    );
+    expect(events.filter(e => e.type === 'token')).toHaveLength(1);
+    expect(events.filter(e => e.type === 'marker_seen')).toHaveLength(0);
   });
 
   it('#13 tool_calls with id=null → outcomes carry deterministic synthetic ids', async () => {
