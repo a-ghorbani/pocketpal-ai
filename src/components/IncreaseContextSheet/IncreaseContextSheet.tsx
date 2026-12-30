@@ -12,6 +12,7 @@ import {L10nContext, formatBytes} from '../../utils';
 import {t} from '../../locales';
 import {Model} from '../../utils/types';
 import {CONTEXT_LADDER} from '../../utils/bannerVariantResolver';
+import {modelContextMax} from '../../utils/positionTable';
 import {
   check,
   memoryDeps,
@@ -47,7 +48,7 @@ const approxWords = (tokens: number): number =>
 /**
  * Sheet for the context-warning / context-full banner's increase-context CTA.
  * The user picks a larger context size on a slider over CONTEXT_LADDER (capped
- * at the model's trained context length); confirm reloads the model at the
+ * at modelContextMax); confirm reloads the model at the
  * chosen size. On failure the prior n_ctx is restored AND the model is
  * re-initialised so it ends up loaded, not just the setting restored. Chat
  * history is preserved (messages live in the store, not in the native context).
@@ -85,11 +86,7 @@ export const IncreaseContextSheet: React.FC<IncreaseContextSheetProps> =
         };
       }, [isVisible]);
 
-      // Cap the ladder at the model's trained context length (GGUF header),
-      // falling back to the ladder top when the header is absent.
-      const modelMaxCtx =
-        model.ggufMetadata?.context_length ??
-        CONTEXT_LADDER[CONTEXT_LADDER.length - 1];
+      const modelMaxCtx = modelContextMax(model);
 
       // Only stops strictly above the current value are offered — the sheet is
       // an upgrade affordance. The model max is appended as the rightmost stop.

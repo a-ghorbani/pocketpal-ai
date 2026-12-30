@@ -9,7 +9,7 @@ export const AUTOCLEAR_RUNWAY = 256;
 export const MIN_REMOTE_TOKENS = 500;
 
 // Context-size stops offered by the IncreaseContextSheet slider. The slider
-// clamps to min(CONTEXT_LADDER[last], model.ggufMetadata.context_length).
+// clamps to modelContextMax(model) (utils/positionTable).
 export const CONTEXT_LADDER = [
   2048, 4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536, 98304,
   131072,

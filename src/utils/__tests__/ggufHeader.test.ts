@@ -18,6 +18,7 @@ import {
   tensorInfoEntry,
   tensorInfoFile,
 } from './ggufFixture';
+import {ggufTail} from '../../../jest/fixtures/ggufMemory';
 
 // Derived read-only from real GGUF files; sources are named in
 // src/store/__tests__/ModelStore.draftOnlyHeader.test.ts.
@@ -248,6 +249,32 @@ describe('readLocalGGUFTensorTail', () => {
       hasOutput: false,
       spans: {},
     });
+  });
+
+  it.each([
+    ['an F32', 'QuantFactory_gpt2.Q4_0', 0],
+    ['an F16', 'RichardErkhov_gpt2.Q4_0', 1],
+  ] as const)(
+    'reads %s GPT-2 position table from the captured tail',
+    async (_type, name, type) => {
+      const file = ggufTail(name);
+      (RNFS.read as jest.Mock).mockImplementation(file.read);
+
+      const tail = await readLocalGGUFTensorTail(PATH, file.layout);
+
+      expect(tail.posEmbd).toEqual({type, dims: [768, 1024]});
+      expect(tail.tokenEmbd).toEqual({type: 2, dims: [768, 50257]});
+    },
+  );
+
+  it('finds no position table in a RoPE model', async () => {
+    const file = ggufTail('gemma-4-E2B-it-Q4_0');
+    (RNFS.read as jest.Mock).mockImplementation(file.read);
+
+    const tail = await readLocalGGUFTensorTail(PATH, file.layout);
+
+    expect(tail.posEmbd).toBeUndefined();
+    expect(tail.tokenEmbd).toBeDefined();
   });
 
   it('sees output.weight in a captured untied header', async () => {
