@@ -368,6 +368,7 @@ export interface GGUFTensorSpan {
 }
 
 export interface GGUFTensorTail extends GGUFEmbeddingTensors {
+  posEmbd?: GGUFTensorDescriptor;
   /** Every entry of each requested name, in file order. */
   spans: Record<string, GGUFTensorSpan[]>;
 }
@@ -394,6 +395,7 @@ const MAX_TENSOR_INFO_BYTES =
 
 const TOKEN_EMBD = Array.from('token_embd.weight', c => c.charCodeAt(0));
 const OUTPUT = Array.from('output.weight', c => c.charCodeAt(0));
+const POSITION_EMBD = Array.from('position_embd.weight', c => c.charCodeAt(0));
 
 const isPowerOfTwo = (value: number): boolean => {
   let rest = value;
@@ -625,9 +627,10 @@ export const readLocalGGUFTensorNames = async (
 };
 
 /**
- * `token_embd.weight`'s descriptor, whether `output.weight` exists, and the
- * spans of the tensors named in `spanNames`, from the tensor-info section of a
- * local GGUF of at most 1024 tensors; any anomaly throws.
+ * The descriptors of `token_embd.weight` and `position_embd.weight`, whether
+ * `output.weight` exists, and the spans of the tensors named in `spanNames`,
+ * from the tensor-info section of a local GGUF of at most 1024 tensors; any
+ * anomaly throws.
  */
 export const readLocalGGUFTensorTail = async (
   path: string,
@@ -656,16 +659,24 @@ export const readLocalGGUFTensorTail = async (
     );
   }
 
-  const hasOutput = entries.some(entry => named(entry, OUTPUT));
-  const embd = entries.find(entry => named(entry, TOKEN_EMBD));
-  if (!embd) {
-    return {hasOutput, spans};
-  }
-  const dimsAt = embd.nameAt + embd.nameLength + 4;
-  const dims: number[] = [];
-  for (let d = 0; d < embd.nDims; d++) {
-    dims.push(u64(dimsAt + 8 * d));
-  }
-  const type = view.getUint32(dimsAt + 8 * embd.nDims, true);
-  return {tokenEmbd: {type, dims}, hasOutput, spans};
+  const descriptor = (name: number[]): GGUFTensorDescriptor | undefined => {
+    const entry = entries.find(candidate => named(candidate, name));
+    if (!entry) {
+      return undefined;
+    }
+    const dimsAt = entry.nameAt + entry.nameLength + 4;
+    const dims: number[] = [];
+    for (let d = 0; d < entry.nDims; d++) {
+      dims.push(u64(dimsAt + 8 * d));
+    }
+    const type = view.getUint32(dimsAt + 8 * entry.nDims, true);
+    return {type, dims};
+  };
+
+  return {
+    tokenEmbd: descriptor(TOKEN_EMBD),
+    posEmbd: descriptor(POSITION_EMBD),
+    hasOutput: entries.some(entry => named(entry, OUTPUT)),
+    spans,
+  };
 };

@@ -1,4 +1,4 @@
-import React, {useState, useContext, useMemo} from 'react';
+import React, {useState, useContext, useEffect, useMemo} from 'react';
 import {View} from 'react-native';
 import {
   Text,
@@ -51,11 +51,28 @@ export const VisionDownloadSheet: React.FC<VisionDownloadSheetProps> = ({
     return mmprojFiles.map(file => hfAsModel(hfModel, file));
   }, [hfModel]);
 
-  const handleVisionToggle = (enabled: boolean) => {
-    setVisionEnabled(enabled);
-    if (!enabled) {
+  const storedProjectionModel = modelStore.models.find(
+    m => m.id === convertedModel.id,
+  )?.defaultProjectionModel;
+  const keepsStored =
+    repositoryProjectionModels.some(m => m.id === storedProjectionModel) ||
+    modelStore.models.some(
+      m => m.id === storedProjectionModel && m.isDownloaded,
+    );
+  const defaultProjectionModel = keepsStored
+    ? storedProjectionModel
+    : convertedModel.defaultProjectionModel;
+  const model = {...convertedModel, defaultProjectionModel};
+
+  useEffect(() => {
+    if (!isVisible) {
       setSelectedProjectionModel(null);
     }
+  }, [isVisible]);
+
+  const handleVisionToggle = (enabled: boolean) => {
+    setVisionEnabled(enabled);
+    setSelectedProjectionModel(null);
   };
 
   const handleProjectionModelSelect = (projectionModelId: string | null) => {
@@ -67,7 +84,7 @@ export const VisionDownloadSheet: React.FC<VisionDownloadSheetProps> = ({
     try {
       await modelStore.downloadHFModel(hfModel, modelFile, {
         enableVision: visionEnabled,
-        projectionModelId: selectedProjectionModel || undefined,
+        projectionModelId: selectedProjectionModel ?? defaultProjectionModel,
       });
       onClose();
     } catch (error) {
@@ -105,7 +122,7 @@ export const VisionDownloadSheet: React.FC<VisionDownloadSheetProps> = ({
         <View style={styles.projectionModelsContainer}>
           <View style={styles.disabledProjectionSelector}>
             <ProjectionModelSelector
-              model={convertedModel}
+              model={model}
               context="search"
               availableProjectionModels={repositoryProjectionModels}
               onProjectionModelSelect={handleProjectionModelSelect}
@@ -118,7 +135,7 @@ export const VisionDownloadSheet: React.FC<VisionDownloadSheetProps> = ({
 
     return (
       <ProjectionModelSelector
-        model={convertedModel}
+        model={model}
         context="search"
         availableProjectionModels={repositoryProjectionModels}
         onProjectionModelSelect={handleProjectionModelSelect}

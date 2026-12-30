@@ -1,0 +1,22 @@
+{
+  "version": 3,
+  "alignment": 32,
+  "data_offset": 1775072,
+  "general.architecture": "gpt2",
+  "general.name": "models",
+  "gpt2.block_count": "12",
+  "gpt2.context_length": "1024",
+  "gpt2.embedding_length": "768",
+  "gpt2.feed_forward_length": "3072",
+  "gpt2.attention.head_count": "12",
+  "gpt2.attention.layer_norm_epsilon": "0.000010",
+  "general.file_type": "2",
+  "tokenizer.ggml.model": "gpt2",
+  "tokenizer.ggml.pre": "gpt-2",
+  "tokenizer.ggml.bos_token_id": "50256",
+  "tokenizer.ggml.eos_token_id": "50256",
+  "general.quantization_version": "2",
+  "tokenizer.ggml.tokens.length": 50257,
+  "tokenizer.ggml.token_type.length": 50257,
+  "tokenizer.ggml.merges.length": 50000
+}
