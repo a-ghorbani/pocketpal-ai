@@ -42,7 +42,6 @@ import DeviceInfo from 'react-native-device-info';
 import {modelStore, uiStore, serverStore} from '..';
 import {LOOKIE_DEFAULT_MODEL} from '../builtinPalModels';
 import {classify} from '../../services/deviceRules/classify';
-import {getVisionModelSizeBreakdown} from '../../utils/multimodalHelpers';
 import {MODEL_LIST_VERSION} from '../ModelStore';
 import * as parseModule from '../../services/deviceRules/parse';
 import {parseDeviceRules} from '../../services/deviceRules/parse';
@@ -51,7 +50,7 @@ import {readDeviceSignals} from '../../services/deviceRules/signals';
 import androidBundledRules from '../bundledDeviceRules/rules.android.json';
 import iosBundledRules from '../bundledDeviceRules/rules.ios.json';
 import hfGemma3VisionRepos from '../../../jest/fixtures/hfGemma3VisionRepos.json';
-import {hfAsModel} from '../../utils';
+import {getRequiredSpace, hfAsModel} from '../../utils';
 import {processHFSearchResults} from '../../utils/hf';
 import type {HuggingFaceModel, ModelFile} from '../../utils/types';
 import {l10n, t} from '../../locales';
@@ -922,7 +921,7 @@ describe('ModelStore', () => {
 
     it('carries the projector size on the LLM so the fit check can add it', () => {
       // min_ram_gb may exclude projector memory; the synthesized mmproj sibling
-      // carries its size so getVisionModelSizeBreakdown adds it to the fit check.
+      // carries its size so the fit check can add it.
       const [llm] = modelStore.resolvePresetModels(
         makeRules([visionCandidate]) as any,
         signals as any,
@@ -952,21 +951,13 @@ describe('ModelStore', () => {
     });
 
     it('feeds the projector size into the fit/space breakdown', () => {
-      // hasEnoughSpace sizes a vision model via getVisionModelSizeBreakdown,
-      // which reads the synthesized mmproj sibling. The projector size must add
-      // to the total so the ~1GB projector enters the pre-download fit check.
+      // The projector has no store record here, so its size comes from the
+      // synthesized mmproj sibling.
       const [llm] = modelStore.resolvePresetModels(
         makeRules([visionCandidate]) as any,
         signals as any,
       );
-      const breakdown = getVisionModelSizeBreakdown(
-        llm.hfModelFile!,
-        llm.hfModel!,
-      );
-      expect(breakdown.hasProjection).toBe(true);
-      expect(breakdown.projectionSize).toBe(100);
-      expect(breakdown.llmSize).toBe(500);
-      expect(breakdown.totalSize).toBe(600);
+      expect(getRequiredSpace(llm)).toBe(600);
     });
 
     it('classifies the bundled floor (non-low) when offline', () => {

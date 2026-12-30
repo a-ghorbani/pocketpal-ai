@@ -50,7 +50,6 @@ describe('VisionDownloadSheet over a model in the store', () => {
     siblings: searchResult.siblings.map(file => ({
       ...file,
       size: tree.find(f => f.path === file.rfilename)?.size,
-      canFitInStorage: true,
     })),
   };
   const modelFile = hfModel.siblings.find(
