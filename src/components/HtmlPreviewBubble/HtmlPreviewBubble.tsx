@@ -5,7 +5,14 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import {Modal, ScrollView, Text, TouchableOpacity, View} from 'react-native';
+import {
+  Modal,
+  Platform,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {WebView} from 'react-native-webview';
 import {useIsFocused} from '@react-navigation/native';
@@ -36,19 +43,29 @@ interface HtmlPreviewBubbleProps {
   title?: string;
 }
 
-// JS is enabled only in the fullscreen modal (user-activated); the in-row
-// preview keeps `javaScriptEnabled={false}` so chat history scrolling
-// cannot pin CPU or drain battery on model-generated `while(true)` /
-// `setInterval` loops. Strict CSP (default-src 'none') blocks network
-// exfiltration regardless. `'unsafe-inline'` + `'unsafe-eval'` on
-// script-src are needed in the fullscreen path so model-generated games
-// can use eval-like patterns (Function, setTimeout(string)).
+// 'unsafe-inline' and 'unsafe-eval' let interactive pages and games run.
 const CSP =
   "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; img-src data:; font-src data:";
 
-const HEAD_INJECTION = `<meta http-equiv="Content-Security-Policy" content="${CSP}" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<style data-preview-override>
+// The base makes `#x` mean this page, and keeps any other tapped link from
+// replacing it. That also stops `#` and `javascript:` links, so the script
+// sends the first to the page itself and runs the second.
+const PAGE_HEAD = `<base href="about:srcdoc" target="_top" />
+<script>
+addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a,area');
+  if (!a || e.defaultPrevented) return;
+  const url = a.getAttribute('href') || a.getAttribute('xlink:href') || '';
+  if (url[0] == '#') a.setAttribute('target', '_self');
+  if (/^javascript:/i.test(url)) {
+    e.preventDefault();
+    setTimeout(unescape(url.slice(11)));
+  }
+});
+</script>
+`;
+
+const OVERRIDE_STYLES = `<style data-preview-override>
   /* Override common desktop-first CSS that breaks in a small preview
      viewport. Models often set body { height: 100vh } + flex-centering,
      which pushes content off-screen when intrinsic content height exceeds
@@ -73,60 +90,63 @@ const FRAGMENT_STYLES = `<style>
   }
 </style>`;
 
-/**
- * Renders model-supplied HTML inside an isolated WebView. Security envelope:
- *  - originWhitelist + onShouldStartLoadWithRequest pin navigation to about:blank
- *  - CSP default-src 'none' blocks all external resource loads
- *  - no onMessage / injectedJavaScript → no native bridge surface
- *  - in-row preview has `javaScriptEnabled={false}` so scrolling chat
- *    history cannot trigger model-generated JS; only the fullscreen modal
- *    (opened on explicit user tap) mounts a JS-enabled WebView, and that
- *    modal auto-closes when the chat screen loses focus.
- * Residual risk: while the fullscreen modal is open, model-generated JS
- * can still pin CPU / drain battery via infinite loops, but cannot
- * exfiltrate data over the network or escape the WebView origin.
- *
- * Handles two shapes the model can emit:
- *   1. Full document (<!doctype ...><html>...) — inject CSP + viewport into
- *      the existing <head>; do NOT re-wrap (nested <html>/<body> tags get
- *      mangled by the HTML parser and drop the model's <style> block).
- *   2. Fragment — wrap in a minimal document with our default styles.
- */
-function wrapDocument(html: string): string {
-  const trimmed = html.trim();
-  const isFullDoc =
-    /^<!doctype\s/i.test(trimmed) || /^<html[\s>]/i.test(trimmed);
+const IN_ROW_SANDBOX = '';
+// allow-forms only lets a page's submit handler run.
+const FULLSCREEN_SANDBOX = 'allow-scripts allow-forms allow-modals';
 
-  if (isFullDoc) {
-    if (/<head[^>]*>/i.test(trimmed)) {
-      return trimmed.replace(
-        /<head[^>]*>/i,
-        match => `${match}\n${HEAD_INJECTION}`,
-      );
-    }
-    if (/<html[^>]*>/i.test(trimmed)) {
-      // Full doc without explicit <head>: inject one right after <html ...>
-      return trimmed.replace(
-        /<html[^>]*>/i,
-        match => `${match}\n<head>${HEAD_INJECTION}</head>`,
-      );
-    }
-    // Malformed full doc (e.g. <!doctype html><body>...) — no <html> or <head>
-    // to inject into. Fall through to fragment wrapping to ensure CSP.
-  }
-
-  return `<!DOCTYPE html>
+const documentStart = (csp: string) => `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
-${HEAD_INJECTION}
-${FRAGMENT_STYLES}
+<meta http-equiv="Content-Security-Policy" content="${csp}" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+`;
+
+// A fragment starts in the body, so that a leading script finds document.body.
+const pageStyles = (html: string) =>
+  /^\s*(<html|<!doctype\s[^]*<(html|head))[\s>]/i.test(html)
+    ? OVERRIDE_STYLES
+    : `${OVERRIDE_STYLES}${FRAGMENT_STYLES}</head><body>`;
+
+/**
+ * The app owns the outer document, CSP first. Model HTML goes, escaped, into a
+ * sandboxed frame that inherits the CSP. Never insert into model markup by
+ * searching it: the model controls where a match lands.
+ */
+function wrapDocument(html: string, sandbox: string): string {
+  const page = `${PAGE_HEAD}${pageStyles(html)}${html}`
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;');
+
+  return `${documentStart(CSP)}<style>
+  html, body { margin: 0; height: 100%; }
+  iframe { display: block; border: 0; width: 100%; height: 100%; }
+</style>
 </head>
 <body>
-${trimmed}
+<iframe sandbox="${sandbox}" srcdoc="${page}"></iframe>
 </body>
 </html>`;
 }
+
+/**
+ * iOS slows an untouched frame of another origin to 30 fps and withholds
+ * touches and keys from it, so there the fullscreen page is the document
+ * itself. What follows the CSP cannot undo it.
+ */
+const wrapTopDocument = (html: string) =>
+  documentStart(`${CSP}; form-action 'none'`) + pageStyles(html) + html;
+
+const navigationProps = {
+  // react-native-webview passes a URL outside this list to Linking.openURL, so
+  // the list takes all and the handler refuses. In iOS fullscreen nothing else
+  // stops a page from leaving: never allow an address that loads something.
+  originWhitelist: ['*'],
+  onShouldStartLoadWithRequest: ({url}: {url: string}) =>
+    url === 'about:blank' || url === 'about:srcdoc',
+  // The iOS long-press preview loads the linked page.
+  allowsLinkPreview: false,
+};
 
 export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
   html,
@@ -159,7 +179,14 @@ export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
     [theme],
   );
 
-  const wrappedHtml = useMemo(() => wrapDocument(html), [html]);
+  const inRowHtml = useMemo(() => wrapDocument(html, IN_ROW_SANDBOX), [html]);
+  const fullscreenHtml = useMemo(
+    () =>
+      Platform.OS === 'ios'
+        ? wrapTopDocument(html)
+        : wrapDocument(html, FULLSCREEN_SANDBOX),
+    [html],
+  );
   const displayTitle =
     title && title.length > 0 ? title : l10n.htmlPreview.defaultTitle;
 
@@ -248,12 +275,11 @@ export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
           </ScrollView>
         ) : (
           <WebView
-            source={{html: wrappedHtml, baseUrl: 'about:blank'}}
-            // JS off in the in-row preview — see file-level doc. Layout +
-            // CSS still render; interactive content waits for fullscreen.
+            source={{html: inRowHtml, baseUrl: 'about:blank'}}
+            // JS off so model scripts cannot pin the CPU while the chat
+            // scrolls; interactive content waits for fullscreen.
             javaScriptEnabled={false}
-            originWhitelist={['about:blank']}
-            onShouldStartLoadWithRequest={req => req.url === 'about:blank'}
+            {...navigationProps}
             scrollEnabled={true}
             style={styles.collapsedWebView}
             testID="html-preview-webview"
@@ -357,10 +383,9 @@ export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
               </ScrollView>
             ) : (
               <WebView
-                source={{html: wrappedHtml, baseUrl: 'about:blank'}}
+                source={{html: fullscreenHtml, baseUrl: 'about:blank'}}
                 javaScriptEnabled={true}
-                originWhitelist={['about:blank']}
-                onShouldStartLoadWithRequest={req => req.url === 'about:blank'}
+                {...navigationProps}
                 scrollEnabled={true}
                 style={styles.modalWebView}
                 testID="html-preview-modal-webview"
