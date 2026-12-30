@@ -102,10 +102,11 @@ const documentStart = (csp: string) => `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 `;
 
+// A fragment starts in the body, so that a leading script finds document.body.
 const pageStyles = (html: string) =>
   /^\s*(<html|<!doctype\s[^]*<(html|head))[\s>]/i.test(html)
     ? OVERRIDE_STYLES
-    : OVERRIDE_STYLES + FRAGMENT_STYLES;
+    : `${OVERRIDE_STYLES}${FRAGMENT_STYLES}</head><body>`;
 
 /**
  * The app owns the outer document, CSP first. Model HTML goes, escaped, into a
@@ -131,8 +132,7 @@ function wrapDocument(html: string, sandbox: string): string {
 /**
  * iOS slows an untouched frame of another origin to 30 fps and withholds
  * touches and keys from it, so there the fullscreen page is the document
- * itself. The app's head comes first and cannot be undone by what follows;
- * navigation is refused by `onShouldStartLoadWithRequest` alone.
+ * itself. What follows the CSP cannot undo it.
  */
 const wrapTopDocument = (html: string) =>
   documentStart(`${CSP}; form-action 'none'`) + pageStyles(html) + html;

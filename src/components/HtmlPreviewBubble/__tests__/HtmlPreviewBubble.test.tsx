@@ -138,7 +138,7 @@ describe('HtmlPreviewBubble', () => {
     );
     expect(start.source.html).toContain('<style data-preview-override>');
     expect(start.source.html).toContain('font-family');
-    expect(start.source.html).not.toMatch(/<iframe|<base|<script|<body/);
+    expect(start.source.html).not.toMatch(/<iframe|<base|<script/);
 
     for (const page of [
       '<header>Hi</header>',
@@ -154,6 +154,52 @@ describe('HtmlPreviewBubble', () => {
     expect(doc.endsWith(`</style>${fullPage}`)).toBe(true);
     expect(doc).not.toContain('font-family');
   });
+
+  const draw = '<script>document.body.append("Hi")</script>';
+  it.each([
+    ['a script', draw, true],
+    ['a style, then a script', `<style>p{}</style>${draw}`, true],
+    ['a title, then a script', `<title>Hi</title>${draw}`, true],
+    ['content, then a script', `<p>Hi</p>${draw}`, true],
+    ['a body tag', `<body class="a">${draw}</body>`, true],
+    ['a comment', `<!-- <html><head> -->${draw}`, true],
+    ['only a doctype', `<!doctype html><title>Hi</title>${draw}`, true],
+    ['an unclosed tag', '<div title="a', true],
+    ['an unclosed style', '<style>p{}', true],
+    [
+      'a full document',
+      `<!doctype html><html><head></head><body>${draw}</body></html>`,
+      false,
+    ],
+    [
+      'a document without a doctype',
+      `<html><body>${draw}</body></html>`,
+      false,
+    ],
+    ['a document without html', `<!doctype html><head></head>${draw}`, false],
+  ])(
+    'puts the CSP first, and only a fragment in the body: %s',
+    (_, model, fragment) => {
+      for (const os of ['android', 'ios'] as const) {
+        const views = renderViews(model, os);
+        for (const view of ['inRow', 'fullscreen'] as const) {
+          const doc: string = views[view].source.html;
+          const {before, page} =
+            view === 'fullscreen' && os === 'ios'
+              ? {before: '', page: doc}
+              : splitDocument(doc);
+          expect(page.endsWith(model)).toBe(true);
+          const start = before + page.slice(0, -model.length);
+
+          expect(start).toMatch(
+            /^<!DOCTYPE html>\s*<html>\s*<head>\s*<meta charset="utf-8" \/>\s*<meta http-equiv="Content-Security-Policy" content="default-src 'none';/,
+          );
+          expect(start.endsWith('</style></head><body>')).toBe(fragment);
+          expect(start.endsWith('</style>')).toBe(!fragment);
+        }
+      }
+    },
+  );
 
   it('keeps the frame everywhere but in iOS fullscreen', () => {
     const android = renderViews(html, 'android');
@@ -175,7 +221,17 @@ describe('HtmlPreviewBubble', () => {
     'loads only the preview itself, and opens no other address (%s, %s)',
     (view, os) => {
       const props = renderViews(html, os)[view];
-      const allows = (url: string) => props.onShouldStartLoadWithRequest({url});
+      const answers = (url: string) =>
+        [
+          {navigationType: 'click', isTopFrame: false},
+          {navigationType: 'other', isTopFrame: true},
+        ].map(request =>
+          props.onShouldStartLoadWithRequest({
+            url,
+            mainDocumentURL: url,
+            ...request,
+          }),
+        );
 
       expect(props.originWhitelist).toEqual(['*']);
       expect(props.allowsLinkPreview).toBe(false);
@@ -183,8 +239,8 @@ describe('HtmlPreviewBubble', () => {
       expect(props.onMessage).toBeUndefined();
       expect(props.injectedJavaScript).toBeUndefined();
       expect(props.injectedJavaScriptBeforeContentLoaded).toBeUndefined();
-      expect(allows('about:blank')).toBe(true);
-      expect(allows('about:srcdoc')).toBe(true);
+      expect(answers('about:blank')).toEqual([true, true]);
+      expect(answers('about:srcdoc')).toEqual([true, true]);
       for (const url of [
         'https://example.com/',
         'http://example.com/',
@@ -213,7 +269,7 @@ describe('HtmlPreviewBubble', () => {
         'tel:123',
         '',
       ]) {
-        expect(allows(url)).toBe(false);
+        expect(answers(url)).toEqual([false, false]);
       }
     },
   );
