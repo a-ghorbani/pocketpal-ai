@@ -27,7 +27,6 @@ import {
   getMmprojFiles,
   isProjectionModel,
   getRecommendedProjectionModel,
-  getVisionModelSizeBreakdown,
 } from './multimodalHelpers';
 import {isDraftOnlyFilename} from './mtp';
 
@@ -265,6 +264,36 @@ export function parseSizeLabel(sizeLabel: string | undefined): number {
   return Math.round(value * UNIT_MULTIPLIERS[unit]);
 }
 
+/**
+ * The projector that downloads and loads with a model; undefined with Vision
+ * off. Sized from the repo's files when its store record is missing or unsized.
+ */
+export const getModelProjector = (model: Model): Model | undefined => {
+  if (!modelStore.getModelVisionPreference(model)) {
+    return undefined;
+  }
+  const {defaultProjectionModel, hfModel} = model;
+  const record = modelStore.models.find(m => m.id === defaultProjectionModel);
+  const file = hfModel?.siblings?.find(
+    f => `${hfModel.id}/${f.rfilename}` === defaultProjectionModel,
+  );
+  if (record?.size || !hfModel || !file) {
+    return record;
+  }
+  return {
+    ...hfAsModel(hfModel, file),
+    isDownloaded: Boolean(record?.isDownloaded),
+  };
+};
+
+/** Bytes a model's download adds to the disk, with its projector's. */
+export const getRequiredSpace = (model: Model): number => {
+  const projector = getModelProjector(model);
+  return (
+    model.size + (projector && !projector.isDownloaded ? projector.size : 0)
+  );
+};
+
 export const getModelSizeString = (
   model: Model,
   isActiveModel: boolean,
@@ -278,21 +307,12 @@ export const getModelSizeString = (
       ? modelStore.context.model.size
       : model.size;
 
-  const notAvailable = l10nData.models.modelDescription.notAvailable;
-  let sizeString = size > 0 ? formatBytes(size) : notAvailable;
-
-  // For vision models, show combined size if projection model is available
-  if (model.supportsMultimodal && model.hfModelFile && model.hfModel) {
-    const sizeBreakdown = getVisionModelSizeBreakdown(
-      model.hfModelFile,
-      model.hfModel,
-    );
-    if (sizeBreakdown.hasProjection) {
-      sizeString = `${formatBytes(sizeBreakdown.totalSize)}`;
-    }
+  if (size <= 0) {
+    return l10nData.models.modelDescription.notAvailable;
   }
 
-  return sizeString;
+  const projector = getModelProjector(model);
+  return formatBytes(projector ? model.size + projector.size : size);
 };
 
 export const getModelDescription = (
@@ -300,34 +320,16 @@ export const getModelDescription = (
   isActiveModel: boolean,
   l10nData = l10n.en,
 ): string => {
-  // Get size and params from context if the model is active.
-  // This is relevant only for local models (when we don't know size/params upfront),
+  // Get params from context if the model is active.
+  // This is relevant only for local models (when we don't know params upfront),
   // otherwise the values should be the same.
-  const {size, params} =
+  const params =
     isActiveModel && modelStore.context?.model
-      ? {
-          size: modelStore.context.model.size,
-          params: modelStore.context.model.nParams,
-        }
-      : {
-          size: model.size,
-          params: model.params,
-        };
+      ? modelStore.context.model.nParams
+      : model.params;
 
   const notAvailable = l10nData.models.modelDescription.notAvailable;
-  let sizeString = size > 0 ? formatBytes(size) : notAvailable;
-
-  // For vision models, show combined size if projection model is available
-  if (model.supportsMultimodal && model.hfModelFile && model.hfModel) {
-    const sizeBreakdown = getVisionModelSizeBreakdown(
-      model.hfModelFile,
-      model.hfModel,
-    );
-    if (sizeBreakdown.hasProjection) {
-      sizeString = `${formatBytes(sizeBreakdown.totalSize)}`;
-    }
-  }
-
+  const sizeString = getModelSizeString(model, isActiveModel, l10nData);
   const paramsString =
     params > 0 ? formatNumber(params, 2, true, false) : notAvailable;
 
@@ -336,20 +338,9 @@ export const getModelDescription = (
 
 export async function hasEnoughSpace(model: Model): Promise<boolean> {
   try {
-    let requiredSpaceBytes = model.size;
+    const requiredSpaceBytes = getRequiredSpace(model);
 
-    // For vision models, consider the total size including projection model
-    if (model.supportsMultimodal && model.hfModelFile && model.hfModel) {
-      const sizeBreakdown = getVisionModelSizeBreakdown(
-        model.hfModelFile,
-        model.hfModel,
-      );
-      if (sizeBreakdown.hasProjection) {
-        requiredSpaceBytes = sizeBreakdown.totalSize;
-      }
-    }
-
-    if (isNaN(requiredSpaceBytes) || requiredSpaceBytes <= 0) {
+    if (isNaN(requiredSpaceBytes) || model.size <= 0) {
       console.error('Invalid model size:', model.size);
       return false;
     }
@@ -507,23 +498,6 @@ export function hfAsModel(
   };
 
   return _model;
-}
-
-/**
- * Returns a copy of each sibling with `canFitInStorage` set from a free-disk
- * check. Pure (no store access); shared by the HF search and deep-link paths so
- * the download-button storage gate is computed the same way on both.
- */
-export async function enrichSiblingsWithStorage(
-  hfModel: HuggingFaceModel,
-  siblings: ModelFile[],
-): Promise<ModelFile[]> {
-  return Promise.all(
-    siblings.map(async sibling => ({
-      ...sibling,
-      canFitInStorage: await hasEnoughSpace(hfAsModel(hfModel, sibling)),
-    })),
-  );
 }
 
 /**

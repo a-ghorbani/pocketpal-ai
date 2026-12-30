@@ -14,11 +14,7 @@ import {Sheet} from '../Sheet';
 import {useTheme} from '../../hooks';
 import {hfStore} from '../../store';
 import {useHubRunSheet} from '../../hooks/useDeepLinking';
-import {
-  L10nContext,
-  enrichSiblingsWithStorage,
-  resolveHFRepo,
-} from '../../utils';
+import {L10nContext, resolveHFRepo} from '../../utils';
 import {HuggingFaceModel} from '../../utils/types';
 import {DetailsView} from '../../screens/ModelsScreen/HFModelSearch/DetailsView';
 
@@ -62,16 +58,7 @@ export const HubRunSheetHost: React.FC = observer(() => {
       if (seq !== resolveSeq.current) {
         return;
       }
-      // Compute per-file storage availability so DetailsView's download button
-      // gate (canFitInStorage) is set, mirroring the HF search path.
-      const siblings = await enrichSiblingsWithStorage(
-        hfModel,
-        hfModel.siblings,
-      );
-      if (seq !== resolveSeq.current) {
-        return;
-      }
-      setResolved({...hfModel, siblings});
+      setResolved(hfModel);
     } catch (e) {
       if (seq !== resolveSeq.current) {
         return;

@@ -1,0 +1,191 @@
+{
+  "ggml-org/gemma-4-E2B-it-GGUF": {
+    "model": {
+      "_id": "69ccf45ccb5ec33f0d616248",
+      "id": "ggml-org/gemma-4-E2B-it-GGUF",
+      "author": "ggml-org",
+      "gated": false,
+      "lastModified": "2026-11-12T09:56:59.000Z",
+      "likes": 107,
+      "trendingScore": 2,
+      "private": false,
+      "sha": "2a8538c2e2d4687953a86c422c7c623cfd022880",
+      "config": {},
+      "downloads": 472592,
+      "tags": [
+        "gguf",
+        "quantized",
+        "any-to-any",
+        "base_model:google/gemma-4-E2B-it",
+        "base_model:quantized:google/gemma-4-E2B-it",
+        "license:apache-2.0",
+        "endpoints_compatible",
+        "region:us",
+        "conversational"
+      ],
+      "pipeline_tag": "any-to-any",
+      "createdAt": "2026-04-01T10:33:00.000Z",
+      "modelId": "ggml-org/gemma-4-E2B-it-GGUF",
+      "siblings": [
+        {
+          "rfilename": ".gitattributes"
+        },
+        {
+          "rfilename": ".src_sha"
+        },
+        {
+          "rfilename": "README.md"
+        },
+        {
+          "rfilename": "convert.log"
+        },
+        {
+          "rfilename": "gemma-4-E2B-it-BF16.gguf"
+        },
+        {
+          "rfilename": "gemma-4-E2B-it-Q4_0.gguf"
+        },
+        {
+          "rfilename": "gemma-4-E2B-it-Q8_0.gguf"
+        },
+        {
+          "rfilename": "mmproj-gemma-4-E2B-it-BF16.gguf"
+        },
+        {
+          "rfilename": "mmproj-gemma-4-E2B-it-Q8_0.gguf"
+        },
+        {
+          "rfilename": "mtp-gemma-4-E2B-it-BF16.gguf"
+        },
+        {
+          "rfilename": "mtp-gemma-4-E2B-it-Q4_0.gguf"
+        },
+        {
+          "rfilename": "mtp-gemma-4-E2B-it-Q8_0.gguf"
+        }
+      ]
+    },
+    "tree": [
+      {
+        "type": "file",
+        "oid": "f200353fa0024c4a032ba031e7f4865c9174fc1e",
+        "size": 2479,
+        "path": ".gitattributes"
+      },
+      {
+        "type": "file",
+        "oid": "770848511c3d1c3bd1bc66d416e1825f6d1aa2e5",
+        "size": 212,
+        "path": ".src_sha"
+      },
+      {
+        "type": "file",
+        "oid": "2d7be82356300ede51384b06b9d8045fd7b7d932",
+        "size": 648,
+        "path": "README.md"
+      },
+      {
+        "type": "file",
+        "oid": "ba33e0468b7db07f2645eed3933a73ff1b0fbd89",
+        "size": 649962,
+        "path": "convert.log"
+      },
+      {
+        "type": "file",
+        "oid": "7f5d30ab4aa85d1b4c06dde1d35b7998c483b3ca",
+        "size": 9311299520,
+        "lfs": {
+          "oid": "64fd524bfc9d53be67c27a63ddd98df0930883a4bcb855f8bc60470f6c4ef5ee",
+          "size": 9311299520,
+          "pointerSize": 135
+        },
+        "xetHash": "9992034c9d8d65c28ab0627e90175535c9ae61fb2d841719c878ff43ac4615d0",
+        "path": "gemma-4-E2B-it-BF16.gguf"
+      },
+      {
+        "type": "file",
+        "oid": "fa28553ea33266562930a99f065314d960b5e28e",
+        "size": 2841481184,
+        "lfs": {
+          "oid": "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52",
+          "size": 2841481184,
+          "pointerSize": 135
+        },
+        "xetHash": "424921f1fc149888b7a368d73e95af5fea8c94c0e7d065711965e5fd50ac40ce",
+        "path": "gemma-4-E2B-it-Q4_0.gguf"
+      },
+      {
+        "type": "file",
+        "oid": "250bb35e2823370b5e969cab4e9295e5d9355131",
+        "size": 4967491520,
+        "lfs": {
+          "oid": "c36d5e6be0d91124d8b995f5ad4e1ab0d307f6d95cdd08308820350dbd96ad15",
+          "size": 4967491520,
+          "pointerSize": 135
+        },
+        "xetHash": "a4a7e3136dd9d0198bcfda74eeff23cf3c60e42428104ecb8a89fb1965b983a6",
+        "path": "gemma-4-E2B-it-Q8_0.gguf"
+      },
+      {
+        "type": "file",
+        "oid": "08d379e7a74fa36f51b2ec51fa2adab28ee2fff2",
+        "size": 986833696,
+        "lfs": {
+          "oid": "81a9cc75a12f1cd9fa91d69896794e1791489c423a59fbf0d50cf5ad633493c0",
+          "size": 986833696,
+          "pointerSize": 134
+        },
+        "xetHash": "8f25f1e6c18b29cff30158005c0e0dafee6bc18a11bc3aa555bbed2e65919299",
+        "path": "mmproj-gemma-4-E2B-it-BF16.gguf"
+      },
+      {
+        "type": "file",
+        "oid": "af8547ed2fa4640f3e81cdda25a9059700d3bbf4",
+        "size": 557368096,
+        "lfs": {
+          "oid": "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429",
+          "size": 557368096,
+          "pointerSize": 134
+        },
+        "xetHash": "605887682b41c83257e5eb1a407a73b588db4d2c21d583b32d6a8801365fa74e",
+        "path": "mmproj-gemma-4-E2B-it-Q8_0.gguf"
+      },
+      {
+        "type": "file",
+        "oid": "a17dbb678cfcf5fe462180cfcb2ad13a49a6324b",
+        "size": 170194016,
+        "lfs": {
+          "oid": "48a801d2ea0ff2c1cd6617f26c06a9bd7c876e90168a6d4494cdbbcd7e5963fb",
+          "size": 170194016,
+          "pointerSize": 134
+        },
+        "xetHash": "d2893be6e3e39a31615aeb150030d1c254159e90e77f0bc03549a9ab63ca99ed",
+        "path": "mtp-gemma-4-E2B-it-BF16.gguf"
+      },
+      {
+        "type": "file",
+        "oid": "85257b4a8ec4407888bc2f581988b71b33e3eca8",
+        "size": 59235872,
+        "lfs": {
+          "oid": "718d3a44057924d5840c65a0aeedf7929366adeeda92a2006955ccabaf645ef4",
+          "size": 59235872,
+          "pointerSize": 133
+        },
+        "xetHash": "af0e4e62778c68f08f1dd71a8950fa861af061ebe1872afb51df2e5ea906939a",
+        "path": "mtp-gemma-4-E2B-it-Q4_0.gguf"
+      },
+      {
+        "type": "file",
+        "oid": "45d635402cd1f3ca665337cad3dfaff04b97a36c",
+        "size": 97817696,
+        "lfs": {
+          "oid": "c4fba8d43b40c9fab8c3db15ca6ef00fd28192208753f1f038269c176437068a",
+          "size": 97817696,
+          "pointerSize": 133
+        },
+        "xetHash": "19a30bb59957aa9cdbe7bc4c051a873bced3593f821edac2eda7df5687ab799c",
+        "path": "mtp-gemma-4-E2B-it-Q8_0.gguf"
+      }
+    ]
+  }
+}
