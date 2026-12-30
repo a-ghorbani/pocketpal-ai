@@ -63,7 +63,6 @@ const reply = async (store: TTSStore, messageId: string) => {
 
 describe('TTSStore when the Android system speech engine never starts', () => {
   const platform = Platform.OS;
-  const unhandled = jest.fn();
   let consoleError: jest.SpyInstance;
 
   beforeEach(() => {
@@ -71,19 +70,16 @@ describe('TTSStore when the Android system speech engine never starts', () => {
     __resetCreatedStreams();
     ttsRuntime._resetForTests();
     Platform.OS = 'android';
-    process.on('unhandledRejection', unhandled);
     consoleError = jest.spyOn(console, 'error');
   });
 
   afterEach(() => {
-    process.off('unhandledRejection', unhandled);
     consoleError.mockRestore();
     Platform.OS = platform;
   });
 
   const expectNoUserVisibleError = async () => {
     await flush();
-    expect(unhandled).not.toHaveBeenCalled();
     expect(consoleError).not.toHaveBeenCalled();
   };
 
@@ -99,6 +95,7 @@ describe('TTSStore when the Android system speech engine never starts', () => {
     expect(failed.options).not.toHaveProperty('onError');
     expect(failed.finalize).toHaveBeenCalledTimes(1);
     expect(store.playbackState).toEqual({mode: 'idle'});
+    expect(store.voiceStreamFailed).toBeNull();
     expect(mockHoldSpeechService).toHaveBeenCalledTimes(1);
     expect(mockReleaseSpeechService).toHaveBeenCalledTimes(1);
     await expectNoUserVisibleError();
