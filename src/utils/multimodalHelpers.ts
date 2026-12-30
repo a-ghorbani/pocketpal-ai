@@ -2,6 +2,8 @@
  * Helper functions for multimodal support
  */
 
+import {Platform} from 'react-native';
+
 import {extractModelPrecision, getQuantRank} from '.';
 import {ModelFile} from './types';
 import {MMProjRegex} from './multimodalPatterns';
@@ -57,6 +59,15 @@ export function getRecommendedProjectionModel(
   }
   if (availableProjModels.length === 1) {
     return availableProjModels[0];
+  }
+
+  if (Platform.OS === 'android') {
+    const firstOf = (quant: string) =>
+      availableProjModels.find(p => extractModelPrecision(p) === quant);
+    const preferred = firstOf('q8') ?? firstOf('f16');
+    if (preferred) {
+      return preferred;
+    }
   }
 
   // Helper function to get the highest quality projection model

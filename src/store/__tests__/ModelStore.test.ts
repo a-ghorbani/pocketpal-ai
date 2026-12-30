@@ -3183,7 +3183,7 @@ describe('ModelStore', () => {
         signals: {ramBytes: 16 * 1e9, socModel: 'SM8850'},
         repo: 'unsloth/gemma-3-4b-it-GGUF' as Repo,
         filename: 'gemma-3-4b-it-Q4_0.gguf',
-        projector: 'unsloth/gemma-3-4b-it-GGUF/mmproj-BF16.gguf',
+        projector: 'unsloth/gemma-3-4b-it-GGUF/mmproj-F16.gguf',
       },
     ];
 
@@ -3708,6 +3708,112 @@ describe('ModelStore', () => {
         await new Promise(resolve => setTimeout(resolve, 50));
 
         expect(downloadedIds()).toEqual([projector]);
+      });
+
+      describe('Android, BF16 and F16 projectors in the repo', () => {
+        const {repo: androidRepo, filename: llm} = cases[1];
+        const idOf = (rfilename: string) => `${androidRepo}/${rfilename}`;
+
+        const withQ8Projector = () => {
+          const hfModel = searchModel(androidRepo);
+          return {
+            ...hfModel,
+            siblings: [
+              ...hfModel.siblings,
+              {
+                ...fileOf(hfModel, 'mmproj-F16.gguf'),
+                rfilename: 'mmproj-Q8_0.gguf',
+              },
+            ],
+          };
+        };
+
+        const seedOnDisk = (hfModel: HuggingFaceModel, stored: string) => {
+          runInAction(() => {
+            modelStore.models = [
+              {
+                ...hfAsModel(hfModel, fileOf(hfModel, llm)),
+                isDownloaded: true,
+                ggufMetadata: {architecture: 'gemma3'} as GGUFMetadata,
+                defaultProjectionModel: idOf(stored),
+              },
+              {
+                ...hfAsModel(hfModel, fileOf(hfModel, stored)),
+                isDownloaded: true,
+              },
+            ];
+          });
+          (RNFS.exists as jest.Mock).mockImplementation(
+            async (path: string) =>
+              path.endsWith(`/${llm}`) || path.endsWith(`/${stored}`),
+          );
+        };
+
+        const storedProjector = (rfilename: string) =>
+          modelStore.models.find(m => m.id === idOf(rfilename))
+            ?.defaultProjectionModel;
+
+        beforeEach(() => {
+          Platform.OS = 'android';
+        });
+
+        it('fetches the Q8_0 projector for a new model', async () => {
+          const hfModel = withQ8Projector();
+
+          await modelStore.downloadHFModel(hfModel, fileOf(hfModel, llm), {
+            enableVision: true,
+          });
+          await new Promise(resolve => setTimeout(resolve, 50));
+
+          expect(downloadedIds()).toEqual([
+            idOf(llm),
+            idOf('mmproj-Q8_0.gguf'),
+          ]);
+        });
+
+        describe.each(['BF16', 'F16', 'F32'])('%s stored and on disk', q => {
+          const stored = `mmproj-${q}.gguf`;
+
+          it.each(['addHFModel', 'downloadHFModel'] as const)(
+            '%s keeps it and queues nothing',
+            async action => {
+              const hfModel = withQ8Projector();
+              seedOnDisk(hfModel, stored);
+
+              await modelStore[action](hfModel, fileOf(hfModel, llm), {
+                enableVision: true,
+              });
+              await new Promise(resolve => setTimeout(resolve, 50));
+
+              expect(storedProjector(llm)).toBe(idOf(stored));
+              expect(downloadedIds()).toEqual([]);
+            },
+          );
+        });
+
+        it.each([
+          ['Q8_0', withQ8Projector],
+          ['F16', () => searchModel(androidRepo)],
+        ])(
+          'another quant fetches the %s projector once and the first model keeps BF16',
+          async (picked, repoModel) => {
+            const otherQuant = 'gemma-3-4b-it-Q4_K_M.gguf';
+            const hfModel = repoModel();
+            seedOnDisk(hfModel, 'mmproj-BF16.gguf');
+
+            await modelStore.downloadHFModel(
+              hfModel,
+              fileOf(hfModel, otherQuant),
+              {enableVision: true},
+            );
+            await new Promise(resolve => setTimeout(resolve, 50));
+
+            const pickedId = idOf(`mmproj-${picked}.gguf`);
+            expect(downloadedIds()).toEqual([idOf(otherQuant), pickedId]);
+            expect(storedProjector(otherQuant)).toBe(pickedId);
+            expect(storedProjector(llm)).toBe(idOf('mmproj-BF16.gguf'));
+          },
+        );
       });
 
       it('queues nothing for a text-only record still waiting for its header', async () => {
