@@ -174,14 +174,12 @@ export const mockHFModelFiles1: ModelFile[] = [
     size: deviceInfo.freeDiskStorage * 0.5, // can fit in disk
     url: 'https://huggingface.co/owner/hf-model-name-1/resolve/main/hf-model-name-1.Q4_K_M.gguf',
     oid: 'sha256:abc123def456',
-    canFitInStorage: true,
   },
   {
     rfilename: 'hf-model-name-1.Q5_K_M.gguf',
     size: deviceInfo.freeDiskStorage * 1.5, // can't fit in disk
     url: 'https://huggingface.co/owner/hf-model-name-1/resolve/main/hf-model-name-1.Q5_K_M.gguf',
     oid: 'sha256:xyz789uvw123',
-    canFitInStorage: false,
   },
 ];
 
@@ -191,14 +189,12 @@ export const mockHFModelFiles2: ModelFile[] = [
     size: deviceInfo.freeDiskStorage * 0.3,
     url: 'https://huggingface.co/owner/hf-model-name-2/resolve/main/hf-model-name-2.Q4_K_M.gguf',
     oid: 'sha256:def456ghi789',
-    canFitInStorage: true,
   },
   {
     rfilename: 'hf-model-name-2.Q5_K_M.gguf',
     size: deviceInfo.freeDiskStorage * 0.6,
     url: 'https://huggingface.co/owner/hf-model-name-2/resolve/main/hf-model-name-2.Q5_K_M.gguf',
     oid: 'sha256:jkl012mno345',
-    canFitInStorage: true,
   },
 ];
 

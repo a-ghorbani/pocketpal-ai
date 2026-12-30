@@ -90,9 +90,11 @@ export const useMemoryCheck = (
     };
 
     checkMemory();
+    // Only the projector's size counts, and it may be a new object each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     model,
-    projectionModel,
+    projectionModel?.size,
     l10n,
     contextInitParams,
     deviceTier,

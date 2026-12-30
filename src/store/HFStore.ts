@@ -5,7 +5,6 @@ import * as Keychain from 'react-native-keychain';
 
 import {fetchGGUFSpecs, fetchModelFilesDetails, fetchModels} from '../api/hf';
 
-import {enrichSiblingsWithStorage} from '../utils';
 import {processHFSearchResults} from '../utils/hf';
 import {ErrorState, createErrorState} from '../utils/errors';
 
@@ -179,11 +178,11 @@ class HFStore {
     }
   }
 
-  private async updateSiblingsWithFileDetails(
+  private updateSiblingsWithFileDetails(
     model: HuggingFaceModel,
     fileDetails: any[],
   ) {
-    const mergedSiblings = model.siblings.map(file => {
+    return model.siblings.map(file => {
       const details = fileDetails.find(
         detail => detail.path === file.rfilename,
       );
@@ -197,8 +196,6 @@ class HFStore {
         lfs: details.lfs,
       };
     });
-
-    return enrichSiblingsWithStorage(model, mergedSiblings);
   }
 
   // Fetch the details (sizes, oid, lfs, ...) of the model files
@@ -213,7 +210,7 @@ class HFStore {
         return;
       }
 
-      const updatedSiblings = await this.updateSiblingsWithFileDetails(
+      const updatedSiblings = this.updateSiblingsWithFileDetails(
         model,
         fileDetails,
       );

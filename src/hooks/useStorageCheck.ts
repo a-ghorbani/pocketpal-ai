@@ -2,13 +2,18 @@ import {useEffect, useState, useContext} from 'react';
 
 import DeviceInfo from 'react-native-device-info';
 
-import {formatBytes, hasEnoughSpace} from '../utils';
+import {formatBytes, getRequiredSpace, hasEnoughSpace} from '../utils';
 import {L10nContext} from '../utils';
 import {t} from '../locales';
 
 import {Model, ModelOrigin} from '../utils/types';
 
 interface StorageCheckOptions {
+  /**
+   * Whether to check at all. While false, the last status is kept.
+   * @default true
+   */
+  enabled?: boolean;
   /**
    * Whether to periodically check storage.
    * If false, storage will only be checked once.
@@ -26,17 +31,25 @@ export const useStorageCheck = (
   model: Model,
   options: StorageCheckOptions = {},
 ) => {
-  const {enablePeriodicCheck = true, checkInterval = 10000} = options;
+  const {
+    enabled = true,
+    enablePeriodicCheck = true,
+    checkInterval = 10000,
+  } = options;
   const l10n = useContext(L10nContext);
 
   const [storageStatus, setStorageStatus] = useState({
     isOk: true,
     message: '',
   });
+  const requiredSpace = getRequiredSpace(model);
   //const [freeDiskStorage, setFreeDiskStorage] = useState<number | null>(null);
 
   // Effect to check storage and set up periodic checking if enabled
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     const abortController = new AbortController();
 
     const checkStorage = async () => {
@@ -62,19 +75,17 @@ export const useStorageCheck = (
 
           // Use localized template string with variables
           const message = t(l10n.storage.lowStorage, {
-            modelSize: formatBytes(model.size),
+            modelSize: formatBytes(requiredSpace),
             freeSpace: formatBytes(freeDisk),
           });
 
-          setStorageStatus({
-            isOk: false,
-            message,
-          });
+          setStorageStatus(prev =>
+            prev.message === message ? prev : {isOk: false, message},
+          );
         } else {
-          setStorageStatus({
-            isOk: true,
-            message: '',
-          });
+          setStorageStatus(prev =>
+            prev.isOk ? prev : {isOk: true, message: ''},
+          );
         }
       } catch (error) {
         if (!abortController.signal.aborted) {
@@ -96,7 +107,7 @@ export const useStorageCheck = (
         clearInterval(intervalId);
       }
     };
-  }, [model, enablePeriodicCheck, checkInterval, l10n]);
+  }, [model, requiredSpace, enabled, enablePeriodicCheck, checkInterval, l10n]);
 
   return storageStatus;
 };
