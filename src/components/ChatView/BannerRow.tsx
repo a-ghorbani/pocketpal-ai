@@ -18,8 +18,7 @@ import {t} from '../../locales';
 interface BannerRowProps {
   messages: MessageType.Any[];
   htmlPreviewCount: number;
-  // True when at least one larger context tier fits the device. Gates the
-  // increase CTA's visibility (the sheet owns the actual target).
+  // Whether a larger context size can be offered; the sheet picks the target.
   canIncrease: boolean;
   onIncreaseContext: () => void;
   onNewChat: () => void;
@@ -205,11 +204,8 @@ export const BannerRow: React.FC<BannerRowProps> = observer(
       ? (talentNames[heavyTalentName as keyof typeof talentNames] ??
         heavyTalentName)
       : undefined;
-    // Remote wins over every local variant: the escalated and heavy-talent
-    // copies both carry the "increase the context size" advice, but a remote
-    // model has no in-app context control, so remote always gets the single
-    // remote copy (no increase clause) regardless of failure count / talent.
-    const fullText = isRemote
+    const offersIncrease = !isRemote && canIncrease;
+    const fullText = !offersIncrease
       ? l10n.chat.contextFullRemote
       : heavyTalentLabel
         ? t(l10n.chat.contextFullHeavyTalent, {talent: heavyTalentLabel})

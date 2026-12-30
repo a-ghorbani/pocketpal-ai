@@ -12,7 +12,7 @@ import {
   Chip,
 } from 'react-native-paper';
 
-import {useTheme, useMemoryCheck} from '../../../../../hooks';
+import {useTheme, useMemoryCheck, useStorageCheck} from '../../../../../hooks';
 import {createStyles} from './styles';
 import {modelStore} from '../../../../../store';
 import {
@@ -20,8 +20,7 @@ import {
   hfAsModel,
   L10nContext,
   isProjectionModel,
-  getVisionModelSizeBreakdown,
-  isVisionRepo,
+  getModelProjector,
 } from '../../../../../utils';
 import {t} from '../../../../../locales';
 import {isLegacyQuantization} from '../../../../../utils/modelSettings';
@@ -65,9 +64,7 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
     const HF_YELLOW = '#FFD21E';
 
     // Check if we have all the necessary data, as some are fetched async, like size.
-    const isModelInfoReady = Boolean(
-      modelFile.size !== undefined && modelFile.canFitInStorage !== undefined,
-    );
+    const isModelInfoReady = modelFile.size !== undefined;
 
     const convertedModel = useMemo(
       () => hfAsModel(hfModel, modelFile),
@@ -93,36 +90,32 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
     const downloadProgress =
       isDownloading || isDownloaded ? storeModel?.progress || 0 : 0;
 
-    // Resolve projection model for memory check
-    // Resolve projection model for memory check
-    const projectionModelForCheck = useMemo(
-      () => {
-        if (
-          convertedModel.supportsMultimodal &&
-          convertedModel.defaultProjectionModel
-        ) {
-          return modelStore.models.find(
-            m => m.id === convertedModel.defaultProjectionModel,
-          );
-        }
-        return undefined;
-      },
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- MobX observable tracked by observer()
-      [convertedModel, modelStore.models],
+    const defaultProjectionModel =
+      storeModel?.defaultProjectionModel ??
+      convertedModel.defaultProjectionModel;
+    const modelToDownload = useMemo(
+      () => ({...convertedModel, defaultProjectionModel}),
+      [convertedModel, defaultProjectionModel],
     );
+    const projector = getModelProjector(modelToDownload);
 
     const {shortMemoryWarning, multimodalWarning} = useMemoryCheck(
-      convertedModel,
-      projectionModelForCheck,
+      modelToDownload,
+      projector,
     );
+    const {isOk: canFitInStorage} = useStorageCheck(modelToDownload, {
+      enabled: isModelInfoReady && !isDownloaded && !isDownloading,
+    });
 
     const warnings = [
-      !modelFile.canFitInStorage && {
-        type: 'storage',
-        icon: 'zip-disk',
-        message: l10n.models.modelFile.warnings.storage.message,
-        shortMessage: l10n.models.modelFile.warnings.storage.shortMessage,
-      },
+      !isDownloaded &&
+        !isDownloading &&
+        !canFitInStorage && {
+          type: 'storage',
+          icon: 'zip-disk',
+          message: l10n.models.modelFile.warnings.storage.message,
+          shortMessage: l10n.models.modelFile.warnings.storage.shortMessage,
+        },
       shortMemoryWarning && {
         type: 'memory',
         icon: 'memory',
@@ -238,7 +231,7 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
 
     const downloadIcon = isDownloaded
       ? 'delete'
-      : modelFile.canFitInStorage
+      : canFitInStorage
         ? 'download-outline'
         : 'download-off-outline';
 
@@ -248,27 +241,6 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
 
     const handleDismissWarning = () => {
       setShowWarning(false);
-    };
-
-    // Get enhanced size display for vision models
-    const getEnhancedSizeDisplay = () => {
-      if (!modelFile.size) {
-        return '';
-      }
-
-      // Check if this is a vision model
-      const isVision = isVisionRepo(hfModel.siblings || []);
-      const isProjModel = isProjectionModel(modelFile.rfilename);
-      const isVisionLLM = isVision && !isProjModel;
-
-      if (isVisionLLM) {
-        const sizeBreakdown = getVisionModelSizeBreakdown(modelFile, hfModel);
-        if (sizeBreakdown.hasProjection) {
-          return `${formatBytes(sizeBreakdown.totalSize, 2, false, true)}`;
-        }
-      }
-
-      return formatBytes(modelFile.size, 2, false, true);
     };
 
     return (
@@ -300,7 +272,12 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
               <View style={styles.metadataRow}>
                 {isModelInfoReady && modelFile.size && (
                   <Text variant="labelSmall" style={styles.fileSize}>
-                    {getEnhancedSizeDisplay()}
+                    {formatBytes(
+                      modelFile.size + (projector?.size ?? 0),
+                      2,
+                      false,
+                      true,
+                    )}
                   </Text>
                 )}
                 {isModelInfoReady && warnings.length > 0 && (
@@ -389,7 +366,7 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
                 <Tooltip
                   enterTouchDelay={50}
                   title={
-                    isModelInfoReady && !modelFile.canFitInStorage
+                    isModelInfoReady && !canFitInStorage
                       ? l10n.models.modelFile.warnings.storage.message
                       : ''
                   }>
@@ -408,8 +385,7 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
                       size={20}
                       animated
                       disabled={
-                        !isModelInfoReady ||
-                        (!isDownloaded && !modelFile.canFitInStorage)
+                        !isModelInfoReady || (!isDownloaded && !canFitInStorage)
                       }
                     />
                   </View>

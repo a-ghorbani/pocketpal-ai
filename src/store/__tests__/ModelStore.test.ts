@@ -42,7 +42,6 @@ import DeviceInfo from 'react-native-device-info';
 import {modelStore, uiStore, serverStore} from '..';
 import {LOOKIE_DEFAULT_MODEL} from '../builtinPalModels';
 import {classify} from '../../services/deviceRules/classify';
-import {getVisionModelSizeBreakdown} from '../../utils/multimodalHelpers';
 import {MODEL_LIST_VERSION} from '../ModelStore';
 import * as parseModule from '../../services/deviceRules/parse';
 import {parseDeviceRules} from '../../services/deviceRules/parse';
@@ -51,7 +50,7 @@ import {readDeviceSignals} from '../../services/deviceRules/signals';
 import androidBundledRules from '../bundledDeviceRules/rules.android.json';
 import iosBundledRules from '../bundledDeviceRules/rules.ios.json';
 import hfGemma3VisionRepos from '../../../jest/fixtures/hfGemma3VisionRepos.json';
-import {hfAsModel} from '../../utils';
+import {getRequiredSpace, hfAsModel} from '../../utils';
 import {processHFSearchResults} from '../../utils/hf';
 import type {HuggingFaceModel, ModelFile} from '../../utils/types';
 import {l10n, t} from '../../locales';
@@ -922,7 +921,7 @@ describe('ModelStore', () => {
 
     it('carries the projector size on the LLM so the fit check can add it', () => {
       // min_ram_gb may exclude projector memory; the synthesized mmproj sibling
-      // carries its size so getVisionModelSizeBreakdown adds it to the fit check.
+      // carries its size so the fit check can add it.
       const [llm] = modelStore.resolvePresetModels(
         makeRules([visionCandidate]) as any,
         signals as any,
@@ -952,21 +951,13 @@ describe('ModelStore', () => {
     });
 
     it('feeds the projector size into the fit/space breakdown', () => {
-      // hasEnoughSpace sizes a vision model via getVisionModelSizeBreakdown,
-      // which reads the synthesized mmproj sibling. The projector size must add
-      // to the total so the ~1GB projector enters the pre-download fit check.
+      // The projector has no store record here, so its size comes from the
+      // synthesized mmproj sibling.
       const [llm] = modelStore.resolvePresetModels(
         makeRules([visionCandidate]) as any,
         signals as any,
       );
-      const breakdown = getVisionModelSizeBreakdown(
-        llm.hfModelFile!,
-        llm.hfModel!,
-      );
-      expect(breakdown.hasProjection).toBe(true);
-      expect(breakdown.projectionSize).toBe(100);
-      expect(breakdown.llmSize).toBe(500);
-      expect(breakdown.totalSize).toBe(600);
+      expect(getRequiredSpace(llm)).toBe(600);
     });
 
     it('classifies the bundled floor (non-low) when offline', () => {
@@ -3380,6 +3371,84 @@ describe('ModelStore', () => {
         expect(record?.ggufMetadata).toEqual(before.ggufMetadata);
         expect(downloadedIds()).toEqual([c.projector]);
       });
+    });
+
+    // Every projector in turn, so at least one is not the automatic pick.
+    describe.each(
+      hfGemma3VisionRepos['unsloth/gemma-3-4b-it-GGUF'].model.siblings
+        .map(s => s.rfilename)
+        .filter(name => name.startsWith('mmproj')),
+    )('search download of a new model with %s chosen', chosen => {
+      const repo: Repo = 'unsloth/gemma-3-4b-it-GGUF';
+      const filename = 'gemma-3-4b-it-Q4_0.gguf';
+
+      it('stores and downloads the chosen projector', async () => {
+        runInAction(() => {
+          modelStore.models = [presetModelFixture];
+        });
+        const hfModel = searchModel(repo);
+
+        await modelStore.downloadHFModel(hfModel, fileOf(hfModel, filename), {
+          enableVision: true,
+          projectionModelId: `${repo}/${chosen}`,
+        });
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        const record = modelStore.models.find(
+          m => m.id === `${repo}/${filename}`,
+        );
+        expect(record?.defaultProjectionModel).toBe(`${repo}/${chosen}`);
+        expect(downloadedIds()).toEqual([
+          `${repo}/${filename}`,
+          `${repo}/${chosen}`,
+        ]);
+      });
+
+      it('over a bookmarked model also downloads the chosen projector', async () => {
+        const hfModel = searchModel(repo);
+        const modelFile = fileOf(hfModel, filename);
+        await modelStore.addHFModel(hfModel, modelFile);
+
+        await modelStore.downloadHFModel(hfModel, modelFile, {
+          enableVision: true,
+          projectionModelId: `${repo}/${chosen}`,
+        });
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(downloadedIds()).toEqual([
+          `${repo}/${filename}`,
+          `${repo}/${chosen}`,
+        ]);
+      });
+
+      it('with Vision off downloads only the model', async () => {
+        const hfModel = searchModel(repo);
+
+        await modelStore.downloadHFModel(hfModel, fileOf(hfModel, filename), {
+          enableVision: false,
+          projectionModelId: `${repo}/${chosen}`,
+        });
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(downloadedIds()).toEqual([`${repo}/${filename}`]);
+      });
+    });
+
+    it('a projector that is not in the repo falls back to the automatic pick', async () => {
+      const repo: Repo = 'unsloth/gemma-3-4b-it-GGUF';
+      const hfModel = searchModel(repo);
+      const modelFile = fileOf(hfModel, 'gemma-3-4b-it-Q4_0.gguf');
+      const fresh = hfAsModel(hfModel, modelFile);
+      const warn = jest.spyOn(console, 'warn').mockImplementation();
+
+      await modelStore.downloadHFModel(hfModel, modelFile, {
+        enableVision: true,
+        projectionModelId: `${repo}/mmproj-missing.gguf`,
+      });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      warn.mockRestore();
+
+      expect(downloadedIds()).toEqual([fresh.id, fresh.defaultProjectionModel]);
     });
 
     describe('addHFModel over an existing record', () => {
