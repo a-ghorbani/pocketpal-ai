@@ -968,14 +968,20 @@
         "calculate": "Math expressions",
         "datetime": "Date & time",
         "web_search": "Web search",
-        "read_url": "Read web page"
+        "read_url": "Read web page",
+        "save_note": "Save notes",
+        "search_notes": "Search notes",
+        "delete_note": "Delete notes"
       },
       "talentDescriptions": {
         "render_html": "Render HTML documents inline in chat",
         "calculate": "Evaluate mathematical expressions",
         "datetime": "Get the current date and time",
         "web_search": "Search the internet for current information (requires API key in Settings)",
-        "read_url": "Read the full content of a web page (requires API key in Settings)"
+        "read_url": "Read the full content of a web page (requires API key in Settings)",
+        "save_note": "Remember things you ask it to, on this device only",
+        "search_notes": "Look up what it saved in earlier chats",
+        "delete_note": "Delete a saved note when you ask"
       },
       "greeting": {
         "sectionLabel": "Greeting",
