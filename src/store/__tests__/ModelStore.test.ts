@@ -7961,6 +7961,7 @@ describe('ModelStore', () => {
             {
               id: 'a/b/t.gguf',
               filename: 't.gguf',
+              size: 1000,
               isDownloaded: false,
               isLocal: false,
               origin: ModelOrigin.HF,
@@ -7972,6 +7973,7 @@ describe('ModelStore', () => {
             {
               id: 'c/d/dr.gguf',
               filename: 'dr.gguf',
+              size: 1000,
               isDownloaded: false,
               isLocal: false,
               origin: ModelOrigin.HF,
@@ -8032,6 +8034,7 @@ describe('ModelStore', () => {
             {
               id: 'a/b/t.gguf',
               filename: 't.gguf',
+              size: 1000,
               isDownloaded: false,
               isLocal: false,
               origin: ModelOrigin.HF,
@@ -8042,6 +8045,7 @@ describe('ModelStore', () => {
             {
               id: 'user/global/dr.gguf',
               filename: 'dr.gguf',
+              size: 1000,
               isDownloaded: false,
               isLocal: false,
               origin: ModelOrigin.HF,

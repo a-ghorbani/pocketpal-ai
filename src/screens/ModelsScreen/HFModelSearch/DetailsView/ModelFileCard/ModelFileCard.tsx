@@ -21,6 +21,7 @@ import {
   L10nContext,
   isProjectionModel,
   getModelProjector,
+  isSizeKnown,
 } from '../../../../../utils';
 import {t} from '../../../../../locales';
 import {isLegacyQuantization} from '../../../../../utils/modelSettings';
@@ -64,7 +65,7 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
     const HF_YELLOW = '#FFD21E';
 
     // Check if we have all the necessary data, as some are fetched async, like size.
-    const isModelInfoReady = modelFile.size !== undefined;
+    const isModelInfoReady = isSizeKnown(modelFile.size);
 
     const convertedModel = useMemo(
       () => hfAsModel(hfModel, modelFile),
@@ -78,14 +79,15 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
       : false;
     const downloadSpeed = storeModel?.downloadSpeed;
 
+    const isThisFile = (model: Model) =>
+      Boolean(modelFile.oid) && model.hfModelFile?.oid === modelFile.oid;
+
     const isBookmarked = computed(() =>
-      modelStore.models.some(model => model.hfModelFile?.oid === modelFile.oid),
+      modelStore.models.some(isThisFile),
     ).get();
 
     const isDownloaded = computed(() =>
-      modelStore.models.some(
-        model => model.hfModelFile?.oid === modelFile.oid && model.isDownloaded,
-      ),
+      modelStore.models.some(model => isThisFile(model) && model.isDownloaded),
     ).get();
     const downloadProgress =
       isDownloading || isDownloaded ? storeModel?.progress || 0 : 0;
@@ -144,9 +146,7 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
 
     const handleUnbookmark = () => {
       if (isBookmarked) {
-        const model = modelStore.models.find(
-          (m: Model) => m.hfModelFile?.oid === modelFile.oid,
-        );
+        const model = modelStore.models.find(isThisFile);
         if (model?.origin === ModelOrigin.PRESET) {
           Alert.alert(
             l10n.models.modelFile.alerts.cannotRemoveTitle,
@@ -209,9 +209,7 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
     };
 
     const handleDelete = () => {
-      const model = modelStore.models.find(
-        m => m.hfModelFile?.oid === modelFile.oid,
-      );
+      const model = modelStore.models.find(isThisFile);
       if (model?.isDownloaded) {
         Alert.alert(
           l10n.models.modelFile.alerts.deleteTitle,
@@ -353,6 +351,7 @@ export const ModelFileCard: FC<ModelFileCardProps> = observer(
                 onPress={toggleBookmark}
                 size={20}
                 animated
+                disabled={!isModelInfoReady}
               />
               {isDownloading ? (
                 <IconButton

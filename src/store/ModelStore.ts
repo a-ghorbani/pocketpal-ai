@@ -15,6 +15,7 @@ import {
 } from '../utils/completionTypes';
 
 import {fetchModelFilesDetails} from '../api/hf';
+import {CONNECTION_TIMEOUT_MS} from '../api/http';
 import {profileFor} from '../api/servers';
 import {
   LocalCompletionEngine,
@@ -46,6 +47,8 @@ import {
   getSHA256Hash,
   hfAsModel,
   getMmprojFiles,
+  getModelProjector,
+  isSizeKnown,
   filterProjectionModels,
   inferRepoFromModelId,
   parseSizeLabel,
@@ -98,10 +101,16 @@ import {
   ModelType,
   RemoteModelCaps,
   RemoteSessionBinding,
+  ModelFileDetails,
 } from '../utils/types';
 import type {Samplers} from '../utils/samplerParams';
 
-import {ErrorState, createErrorState} from '../utils/errors';
+import {
+  ErrorState,
+  NetworkError,
+  RemoteHttpError,
+  createErrorState,
+} from '../utils/errors';
 import {chatSessionRepository} from '../repositories/ChatSessionRepository';
 import {
   checkNow,
@@ -351,6 +360,8 @@ class ModelStore {
   benchmarkActive: boolean = false;
 
   downloadError: ErrorState | null = null;
+  // The details request each tapped model waits for before its download.
+  pendingDetails = new Map<string, symbol>();
   modelLoadError: ErrorState | null = null;
 
   // Memory calibration variables (persisted)
@@ -1846,6 +1857,86 @@ class ModelStore {
     }
   };
 
+  /**
+   * Reads the size a tapped model, or the projector its space check counts, was
+   * stored without. Fills the whole repo, as the projector can still change.
+   * @returns false when this tap must not start the download: another one is
+   * waiting already, or the model was cancelled or removed meanwhile.
+   * @throws when the model's own size stays unknown.
+   */
+  private fillFileDetails = async (
+    model: Model,
+    authToken: string | null,
+  ): Promise<boolean> => {
+    if (this.pendingDetails.has(model.id)) {
+      return false;
+    }
+    const needsDetails = (m: Model) => !m.isDownloaded && !isSizeKnown(m.size);
+    const projectorId = getModelProjector(model)?.id;
+    if (
+      !this.models.some(
+        m => (m === model || m.id === projectorId) && needsDetails(m),
+      )
+    ) {
+      return true;
+    }
+
+    const repoId = model.hfModel?.id;
+    const request = Symbol();
+    runInAction(() => this.pendingDetails.set(model.id, request));
+    let details: ModelFileDetails[] = [];
+    let failure: unknown;
+    try {
+      const answer = repoId
+        ? await fetchModelFilesDetails(repoId, authToken, CONNECTION_TIMEOUT_MS)
+        : [];
+      if (!Array.isArray(answer)) {
+        throw new Error('The model file details are not a list');
+      }
+      details = answer;
+    } catch (error) {
+      failure = error;
+    }
+    if (this.pendingDetails.get(model.id) !== request) {
+      return false;
+    }
+    runInAction(() => this.pendingDetails.delete(model.id));
+    if (!this.models.includes(model)) {
+      return false;
+    }
+
+    runInAction(() => {
+      for (const record of this.models.filter(needsDetails)) {
+        const {hfModel, hfModelFile} = record;
+        const file = details.find(d => d.path === hfModelFile?.rfilename);
+        if (hfModel?.id === repoId && hfModelFile && file) {
+          const {size, oid, lfs} = file;
+          record.size = size;
+          record.hfModelFile = {...hfModelFile, size, oid, lfs};
+        }
+      }
+    });
+    if (!isSizeKnown(model.size)) {
+      throw this.unknownSizeError(failure);
+    }
+    return true;
+  };
+
+  private unknownSizeError = (failure: unknown): Error => {
+    const {errors} = uiStore.l10n;
+    const status =
+      failure instanceof RemoteHttpError ? failure.status : undefined;
+    if (status === 401 || status === 403) {
+      return new Error(`status: ${status}`);
+    }
+    if (!failure || status === 404) {
+      return new NetworkError(errors.downloadSizeUnknown);
+    }
+    return new NetworkError(
+      status ? errors.hfServerError : errors.hfNetworkError,
+    );
+  };
+
   checkSpaceAndDownload = async (modelId: string) => {
     const model = this.models.find(m => m.id === modelId);
     // Skip if model is undefined, already downloaded, local or doesn't have a download URL
@@ -1866,6 +1957,9 @@ class ModelStore {
         throw new Error(`Invalid model download path: ${destinationPath}`);
       }
       const authToken = hfStore.shouldUseToken ? hfStore.hfToken : null;
+      if (!(await this.fillFileDetails(model, authToken))) {
+        return;
+      }
       await downloadManager.startDownload(model, destinationPath, authToken);
 
       // For vision models, automatically download the projection model
@@ -1895,6 +1989,7 @@ class ModelStore {
   };
 
   cancelDownload = async (modelId: string) => {
+    this.pendingDetails.delete(modelId);
     await downloadManager.cancelDownload(modelId);
     const model = this.models.find(m => m.id === modelId);
     if (model) {
@@ -1907,7 +2002,9 @@ class ModelStore {
   };
 
   get isDownloading() {
-    return (modelId: string) => downloadManager.isDownloading(modelId);
+    return (modelId: string) =>
+      this.pendingDetails.has(modelId) ||
+      downloadManager.isDownloading(modelId);
   }
 
   getDownloadProgress = (modelId: string) => {
@@ -1953,6 +2050,7 @@ class ModelStore {
       if (!_model.isDownloaded) {
         runInAction(() => {
           this.models.splice(modelIndex, 1);
+          this.pendingDetails.delete(model.id);
         });
         return true;
       }
@@ -3867,7 +3965,7 @@ class ModelStore {
     }
 
     // Check if projection model is currently downloading
-    if (downloadManager.isDownloading(projectionModel.id)) {
+    if (this.isDownloading(projectionModel.id)) {
       return {
         isAvailable: true, // Consider it available during download
         state: 'downloading',
