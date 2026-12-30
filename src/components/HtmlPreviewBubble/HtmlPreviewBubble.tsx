@@ -5,7 +5,14 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import {Modal, ScrollView, Text, TouchableOpacity, View} from 'react-native';
+import {
+  Modal,
+  Platform,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {WebView} from 'react-native-webview';
 import {useIsFocused} from '@react-navigation/native';
@@ -56,7 +63,9 @@ addEventListener('click', e => {
   }
 });
 </script>
-<style data-preview-override>
+`;
+
+const OVERRIDE_STYLES = `<style data-preview-override>
   /* Override common desktop-first CSS that breaks in a small preview
      viewport. Models often set body { height: 100vh } + flex-centering,
      which pushes content off-screen when intrinsic content height exceeds
@@ -85,24 +94,30 @@ const IN_ROW_SANDBOX = '';
 // allow-forms only lets a page's submit handler run.
 const FULLSCREEN_SANDBOX = 'allow-scripts allow-forms allow-modals';
 
+const documentStart = (csp: string) => `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="${csp}" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+`;
+
+const pageStyles = (html: string) =>
+  /^\s*(<html|<!doctype\s[^]*<(html|head))[\s>]/i.test(html)
+    ? OVERRIDE_STYLES
+    : OVERRIDE_STYLES + FRAGMENT_STYLES;
+
 /**
  * The app owns the outer document, CSP first. Model HTML goes, escaped, into a
  * sandboxed frame that inherits the CSP. Never insert into model markup by
  * searching it: the model controls where a match lands.
  */
 function wrapDocument(html: string, sandbox: string): string {
-  const isFullDoc = /^\s*(<html|<!doctype\s[^]*<(html|head))[\s>]/i.test(html);
-  const page = `${PAGE_HEAD}${isFullDoc ? '' : FRAGMENT_STYLES}${html}`
+  const page = `${PAGE_HEAD}${pageStyles(html)}${html}`
     .replace(/&/g, '&amp;')
     .replace(/"/g, '&quot;');
 
-  return `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="${CSP}" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<style>
+  return `${documentStart(CSP)}<style>
   html, body { margin: 0; height: 100%; }
   iframe { display: block; border: 0; width: 100%; height: 100%; }
 </style>
@@ -113,9 +128,19 @@ function wrapDocument(html: string, sandbox: string): string {
 </html>`;
 }
 
+/**
+ * iOS slows an untouched frame of another origin to 30 fps and withholds
+ * touches and keys from it, so there the fullscreen page is the document
+ * itself. The app's head comes first and cannot be undone by what follows;
+ * navigation is refused by `onShouldStartLoadWithRequest` alone.
+ */
+const wrapTopDocument = (html: string) =>
+  documentStart(`${CSP}; form-action 'none'`) + pageStyles(html) + html;
+
 const navigationProps = {
   // react-native-webview passes a URL outside this list to Linking.openURL, so
-  // the list takes all; the sandbox and the handler refuse.
+  // the list takes all and the handler refuses. In iOS fullscreen nothing else
+  // stops a page from leaving: never allow an address that loads something.
   originWhitelist: ['*'],
   onShouldStartLoadWithRequest: ({url}: {url: string}) =>
     url === 'about:blank' || url === 'about:srcdoc',
@@ -156,7 +181,10 @@ export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
 
   const inRowHtml = useMemo(() => wrapDocument(html, IN_ROW_SANDBOX), [html]);
   const fullscreenHtml = useMemo(
-    () => wrapDocument(html, FULLSCREEN_SANDBOX),
+    () =>
+      Platform.OS === 'ios'
+        ? wrapTopDocument(html)
+        : wrapDocument(html, FULLSCREEN_SANDBOX),
     [html],
   );
   const displayTitle =

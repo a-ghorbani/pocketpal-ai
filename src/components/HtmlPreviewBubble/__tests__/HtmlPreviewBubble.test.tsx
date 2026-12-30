@@ -1,10 +1,16 @@
 import React from 'react';
+import {Platform} from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 
 import {fireEvent, render} from '../../../../jest/test-utils';
 import {HtmlPreviewBubble} from '../HtmlPreviewBubble';
 
-const renderViews = (html: string) => {
+let platform: {restore: () => void} | undefined;
+afterEach(() => platform?.restore());
+
+// The platform stays set, so that a handler called later still sees it.
+const renderViews = (html: string, os: 'android' | 'ios' = 'android') => {
+  platform = jest.replaceProperty(Platform, 'OS', os);
   const {getByTestId, unmount} = render(<HtmlPreviewBubble html={html} />, {
     withNavigation: true,
   });
@@ -124,23 +130,88 @@ describe('HtmlPreviewBubble', () => {
     },
   );
 
-  it.each(['inRow', 'fullscreen'] as const)(
-    'loads only the preview itself, and opens no other address (%s)',
-    view => {
-      const props = renderViews(html)[view];
+  it('shows a page in iOS fullscreen without a frame, after the CSP', () => {
+    const start = renderViews('', 'ios').fullscreen;
+    expect(start.javaScriptEnabled).toBe(true);
+    expect(start.source.html).toMatch(
+      /^<!DOCTYPE html>\s*<html>\s*<head>\s*<meta charset="utf-8" \/>\s*<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; img-src data:; font-src data:; form-action 'none'" \/>/,
+    );
+    expect(start.source.html).toContain('<style data-preview-override>');
+    expect(start.source.html).toContain('font-family');
+    expect(start.source.html).not.toMatch(/<iframe|<base|<script|<body/);
+
+    for (const page of [
+      '<header>Hi</header>',
+      '--></style></title></script></head></html><meta http-equiv="Content-Security-Policy" content="default-src *">',
+      '<p title="a">&amp;$& $` $\' $1</p>',
+    ]) {
+      expect(renderViews(page, 'ios').fullscreen.source.html).toBe(
+        start.source.html + page,
+      );
+    }
+    const fullPage = '<!doctype html><html><head></head></html>';
+    const doc = renderViews(fullPage, 'ios').fullscreen.source.html;
+    expect(doc.endsWith(`</style>${fullPage}`)).toBe(true);
+    expect(doc).not.toContain('font-family');
+  });
+
+  it('keeps the frame everywhere but in iOS fullscreen', () => {
+    const android = renderViews(html, 'android');
+    const ios = renderViews(html, 'ios');
+    expect(ios.inRow.source).toEqual(android.inRow.source);
+    expect(android.inRow.source.html).toContain('<iframe sandbox="" ');
+    expect(android.fullscreen.source.html).toContain(
+      '<iframe sandbox="allow-scripts allow-forms allow-modals" ',
+    );
+    expect(ios.fullscreen.source.html).not.toContain('<iframe');
+  });
+
+  it.each([
+    ['inRow', 'android'],
+    ['inRow', 'ios'],
+    ['fullscreen', 'android'],
+    ['fullscreen', 'ios'],
+  ] as const)(
+    'loads only the preview itself, and opens no other address (%s, %s)',
+    (view, os) => {
+      const props = renderViews(html, os)[view];
       const allows = (url: string) => props.onShouldStartLoadWithRequest({url});
 
       expect(props.originWhitelist).toEqual(['*']);
       expect(props.allowsLinkPreview).toBe(false);
       expect(props.source.baseUrl).toBe('about:blank');
+      expect(props.onMessage).toBeUndefined();
+      expect(props.injectedJavaScript).toBeUndefined();
+      expect(props.injectedJavaScriptBeforeContentLoaded).toBeUndefined();
       expect(allows('about:blank')).toBe(true);
       expect(allows('about:srcdoc')).toBe(true);
       for (const url of [
         'https://example.com/',
+        'http://example.com/',
+        'HTTPS://EXAMPLE.COM/',
+        ' https://example.com/',
+        'https://example.com/about:blank',
+        'https://example.com/#about:blank',
+        '//example.com/',
         'about:blank?x',
+        'about:blank#x',
+        'about:blank/x',
+        'about:blank ',
+        '\nabout:blank',
+        'ABOUT:BLANK',
+        'about:srcdoc?x',
+        'about:srcdoc#x',
         'about:srcdoc/x',
         'data:text/html,x',
+        'blob:null/x',
+        'file:///x',
+        // eslint-disable-next-line no-script-url
+        'javascript:x',
+        'intent://x#Intent;end',
+        'pocketpal://x',
+        'mailto:x@example.com',
         'tel:123',
+        '',
       ]) {
         expect(allows(url)).toBe(false);
       }
