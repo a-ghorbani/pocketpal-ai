@@ -34,7 +34,10 @@ import {
   unpairedDraftCandidate,
 } from './draftResolution';
 import {checkGpuSupport} from '../utils/deviceCapabilities';
-import {resolveDeviceSelection} from '../utils/deviceSelection';
+import {
+  isCpuOnlySelection,
+  resolveDeviceSelection,
+} from '../utils/deviceSelection';
 import {LOAD_LAZY_MODE, lazyTensorNames} from '../utils/lazyTensors';
 import {
   positionTableCap,
@@ -2616,7 +2619,7 @@ class ModelStore {
           // Apply effective value: clamp image_max_tokens to n_ctx
           const success = await ctx.initMultimodal({
             path: mmProjPath,
-            use_gpu: !this.contextInitParams.no_gpu_devices,
+            use_gpu: !isCpuOnlySelection(effectiveSettings),
             image_max_tokens: Math.min(
               this.contextInitParams.image_max_tokens ?? 512,
               this.contextInitParams.n_ctx,

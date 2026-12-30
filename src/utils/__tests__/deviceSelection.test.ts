@@ -1,7 +1,11 @@
 import {Platform} from 'react-native';
 import {getBackendDevicesInfo} from 'llama.rn';
 
-import {getDeviceOptions, resolveDeviceSelection} from '../deviceSelection';
+import {
+  getDeviceOptions,
+  isCpuOnlySelection,
+  resolveDeviceSelection,
+} from '../deviceSelection';
 
 const discover = getBackendDevicesInfo as jest.Mock;
 const device = (deviceName: string) => ({
@@ -120,4 +124,25 @@ describe('Hexagon device selection', () => {
       valid_flash_attn_types: ['off'],
     });
   });
+});
+
+describe('isCpuOnlySelection', () => {
+  it.each([
+    {devices: ['CPU'], n_gpu_layers: 0, cpuOnly: true},
+    {devices: ['CPU'], n_gpu_layers: 99, cpuOnly: true},
+    {devices: undefined, n_gpu_layers: 0, cpuOnly: true},
+    {devices: [], n_gpu_layers: 0, cpuOnly: true},
+    {devices: undefined, n_gpu_layers: 99, cpuOnly: false},
+    {devices: [], n_gpu_layers: 99, cpuOnly: false},
+    {devices: undefined, n_gpu_layers: undefined, cpuOnly: false},
+    {devices: ['GPUOpenCL'], n_gpu_layers: 0, cpuOnly: false},
+    {devices: ['HTP0'], n_gpu_layers: 99, cpuOnly: false},
+    {devices: ['Metal'], n_gpu_layers: 0, cpuOnly: false},
+    {devices: ['CPU', 'GPUOpenCL'], n_gpu_layers: 99, cpuOnly: false},
+  ])(
+    'devices $devices with $n_gpu_layers GPU layers: $cpuOnly',
+    ({devices, n_gpu_layers, cpuOnly}) => {
+      expect(isCpuOnlySelection({devices, n_gpu_layers})).toBe(cpuOnly);
+    },
+  );
 });

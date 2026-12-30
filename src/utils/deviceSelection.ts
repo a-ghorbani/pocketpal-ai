@@ -73,6 +73,19 @@ export async function resolveDeviceSelection(selection: {
 }
 
 /**
+ * Whether a resolved selection runs on the CPU alone: CPU-only devices, or no
+ * devices with no GPU layers (the iOS CPU setting from before explicit devices).
+ */
+export function isCpuOnlySelection(selection: {
+  devices?: string[];
+  n_gpu_layers?: number;
+}): boolean {
+  return selection.devices?.length
+    ? selection.devices.every(name => name === 'CPU')
+    : selection.n_gpu_layers === 0;
+}
+
+/**
  * Get device selection options based on platform and available devices
  * @returns Array of device options for UI presentation
  */
