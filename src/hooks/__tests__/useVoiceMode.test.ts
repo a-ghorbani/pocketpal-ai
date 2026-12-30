@@ -1480,18 +1480,21 @@ describe('useVoiceMode', () => {
       expect(stopOrder).toBeLessThan(initOrder);
     });
 
-    it('shows the failure and listens again', async () => {
-      const {enter, turns} = renderVoiceMode();
-      await enter();
-      speak(500);
-      speak(600, SILENT);
+    it.each(['reply_failed', 'speech_failed'] as const)(
+      'shows %s and listens again',
+      async outcome => {
+        const {enter, turns} = renderVoiceMode();
+        await enter();
+        speak(500);
+        speak(600, SILENT);
 
-      turns[0].finish('reply_failed');
-      await flush();
+        turns[0].finish(outcome);
+        await flush();
 
-      expect(voiceModeStore.phase).toBe('listening');
-      expect(voiceModeStore.lastError).toBe('reply_failed');
-    });
+        expect(voiceModeStore.phase).toBe('listening');
+        expect(voiceModeStore.lastError).toBe(outcome);
+      },
+    );
 
     it('a tap while listening ends the utterance only after speech', async () => {
       const {enter, hook, engine} = renderVoiceMode();

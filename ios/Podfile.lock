@@ -2409,7 +2409,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNSpeech (2.11.5):
+  - RNSpeech (2.11.6):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3194,7 +3194,7 @@ SPEC CHECKSUMS:
   RNReanimated: 61460cb633e8f22b3049882003d193ee86a3897a
   RNScreens: 4bac14b997bcf160be0a967bfdae27956847f289
   RNShare: 765191a3c96beb2955ed961643db333b1ddf257a
-  RNSpeech: 335f67d2a2543503ff018d7c735176380156f69b
+  RNSpeech: a50c2c723186af039acd8dc95c0d148866e0bf9d
   RNSpeechPhonon: 44cb2cc6f32fc1922828e288836736fb8903ee3f
   RNSVG: ea960a71afc1707bd14dead3ec578763321f7096
   RNVectorIcons: c7cd45980aad8bbd77a47b906f62957c9494dcb6

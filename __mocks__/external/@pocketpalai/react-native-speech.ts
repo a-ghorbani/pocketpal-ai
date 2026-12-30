@@ -92,6 +92,42 @@ const createSpeechStream = jest.fn(
   },
 );
 
+/** The native rejection when Android's system speech engine did not start. */
+export const __engineStartFailure = () =>
+  Object.assign(new Error('Failed to initialize TTS engine'), {
+    code: 'speech_error',
+  });
+
+/**
+ * Test helper: the next stream behaves like the library's when the system
+ * engine does not start (2.11.6): its first batch fails, `onError` fires
+ * once, later appends are dropped, and `finalize()` rejects with that error.
+ */
+export const __failNextStreamEngineStart = () => {
+  createSpeechStream.mockImplementationOnce(
+    (voiceId?: string, options?: Record<string, unknown>) => {
+      const error = __engineStartFailure();
+      let failed = false;
+      const stream: MockSpeechStream = {
+        voiceId,
+        options,
+        append: jest.fn(() => {
+          if (failed) {
+            return;
+          }
+          failed = true;
+          (options?.onError as ((e: Error) => void) | undefined)?.(error);
+        }),
+        finalize: jest.fn(() => Promise.reject(error)),
+        cancel: jest.fn().mockResolvedValue(undefined),
+        onProgress: jest.fn(() => jest.fn()),
+      };
+      createdStreams.push(stream);
+      return stream;
+    },
+  );
+};
+
 /** Test helper: list of streams created since the last reset. */
 export const __getCreatedStreams = (): MockSpeechStream[] => createdStreams;
 
