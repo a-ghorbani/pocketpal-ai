@@ -2470,10 +2470,10 @@
   resolved "https://registry.yarnpkg.com/@pocketpalai/react-native-speech-phonon/-/react-native-speech-phonon-0.2.2.tgz#50fc11daa70424c39772ed3275834009fd38a53e"
   integrity sha512-rXW59X0LWMBQCR5If0QyG5jqYUXxnaAlU/i8VCNcex/Q1UHQHHz75veRyDG56pQ502S+ziLgUI7n2t2q9e58BQ==
 
-"@pocketpalai/react-native-speech@2.11.4":
-  version "2.11.4"
-  resolved "https://registry.yarnpkg.com/@pocketpalai/react-native-speech/-/react-native-speech-2.11.4.tgz#3c3ca59c79610673f4f1a006dbd1abbc1dc704aa"
-  integrity sha512-cTRqwFMwgeU9U2SLeKwU8vcsKerQXYrHCKlXjDJ8HGOGG6Gl4of3ca3h3t9x+0hAPi8nxAxLaUtTQghYkmFHFg==
+"@pocketpalai/react-native-speech@2.11.5":
+  version "2.11.5"
+  resolved "https://registry.yarnpkg.com/@pocketpalai/react-native-speech/-/react-native-speech-2.11.5.tgz#e9d87e943106ac43171178cb528670b443788f50"
+  integrity sha512-eeSGZKEfvv8JmziDWxVyZlaXlEXDZ8pB2Sxvdc5fhxBTSLvh22rK/bjC/g03KwbHsWDlZ2djejfu2S2ASdp98A==
   dependencies:
     phonemize "^1.1.0"
 
