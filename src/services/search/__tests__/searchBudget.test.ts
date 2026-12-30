@@ -1,10 +1,14 @@
 import {
   budgetHits,
   budgetPage,
+  computePageTokenBudget,
+  DEFAULT_PAGE_TOKEN_CEILING,
+  MAX_PAGE_TOKEN_CEILING,
   estimateTokens,
   getCachedHits,
   setCachedHits,
   resetSearchCache,
+  getSearchCacheEpoch,
 } from '../searchBudget';
 import type {SearchHit, SearchBudget} from '../types';
 
@@ -285,5 +289,184 @@ describe('in-session cache', () => {
     }
     expect(getCachedHits('tavily', 'q0', 3)).toBeUndefined();
     expect(getCachedHits('tavily', 'q50', 3)).toBeDefined();
+  });
+
+  it('increments cache epoch on resetSearchCache', () => {
+    const before = getSearchCacheEpoch();
+    resetSearchCache();
+    expect(getSearchCacheEpoch()).toBe(before + 1);
+  });
+});
+
+describe('computePageTokenBudget', () => {
+  it('falls back to the default ceiling when contextTokens is absent or invalid', () => {
+    expect(computePageTokenBudget(undefined)).toBe(DEFAULT_PAGE_TOKEN_CEILING);
+    expect(computePageTokenBudget(0)).toBe(DEFAULT_PAGE_TOKEN_CEILING);
+    expect(computePageTokenBudget(-1024)).toBe(DEFAULT_PAGE_TOKEN_CEILING);
+    expect(computePageTokenBudget(NaN)).toBe(DEFAULT_PAGE_TOKEN_CEILING);
+  });
+
+  it('keeps small-context local models at the floor ceiling', () => {
+    expect(computePageTokenBudget(2048)).toBe(DEFAULT_PAGE_TOKEN_CEILING);
+    expect(computePageTokenBudget(4096)).toBe(DEFAULT_PAGE_TOKEN_CEILING);
+  });
+
+  it('scales up to 25% of larger context windows and caps at MAX_PAGE_TOKEN_CEILING', () => {
+    expect(computePageTokenBudget(8192)).toBe(2048);
+    expect(computePageTokenBudget(16384)).toBe(4096);
+    expect(computePageTokenBudget(32768)).toBe(MAX_PAGE_TOKEN_CEILING);
+    expect(computePageTokenBudget(131072)).toBe(MAX_PAGE_TOKEN_CEILING);
+  });
+});
+
+describe('budgetPage pagination, sections, and query targeting', () => {
+  const makeLongArticle = () => {
+    const intro =
+      '# Could a Large Language Model Be Conscious?\n\n' +
+      'This essay surveys consciousness theories and later examines World Models and Self Models in detail.\n\n' +
+      '## Historical Background\n\n' +
+      'Philosophers and cognitive scientists have debated machine consciousness for decades. '.repeat(
+        140,
+      ) +
+      '\n\n## Computational Functionalism\n\n' +
+      'Functionalism holds that mental states are defined by their causal roles rather than substrate. '.repeat(
+        140,
+      ) +
+      '\n\n## World Models and Self Models\n\n' +
+      'A system capable of rich internal world modeling and recursive self modeling may exhibit structural indicators of phenomenal awareness. '.repeat(
+        40,
+      ) +
+      '\n\n## Conclusion\n\n' +
+      'Careful empirical evaluation remains essential as language models advance. '.repeat(
+        30,
+      );
+    return {
+      url: 'https://www.bostonreview.net/articles/could-a-large-language-model-be-conscious/',
+      title: 'Could a Large Language Model Be Conscious?',
+      text: intro,
+    };
+  };
+
+  it('reports accurate range metadata and paginates sequentially across a >30,000-char article', () => {
+    const article = makeLongArticle();
+    const first = budgetPage(article, 1200);
+    expect(first.totalChars).toBeGreaterThan(30000);
+    expect(first.startChar).toBe(0);
+    expect(first.endChar).toBeLessThanOrEqual(4800);
+    expect(first.truncated).toBe(true);
+    expect(first.nextOffset).toBeGreaterThan(0);
+
+    // Walk every chunk via nextOffset until end of article.
+    let current = first;
+    let chunks = 1;
+    let sawWorldModelsBody = current.text.includes('recursive self modeling');
+    while (current.nextOffset !== undefined) {
+      const prevStart = current.startChar;
+      current = budgetPage(article, 1200, {offset: current.nextOffset});
+      expect(current.startChar).toBeGreaterThan(prevStart);
+      expect(current.text.startsWith('… ')).toBe(true);
+      if (current.text.includes('recursive self modeling')) {
+        sawWorldModelsBody = true;
+      }
+      chunks += 1;
+      expect(chunks).toBeLessThan(20);
+    }
+
+    expect(sawWorldModelsBody).toBe(true);
+    expect(current.endChar).toBe(first.totalChars);
+    expect(current.nextOffset).toBeUndefined();
+    expect(current.text).toContain('Careful empirical evaluation');
+  });
+
+  it('extracts markdown and HTML section headings with offsets and skips duplicate title at offset 0', () => {
+    const article = makeLongArticle();
+    const out = budgetPage(article, 1200);
+    expect(out.sections).toBeDefined();
+    const titles = out.sections!.map(s => s.title);
+    expect(titles).not.toContain('Could a Large Language Model Be Conscious?');
+    expect(titles).toEqual([
+      'Historical Background',
+      'Computational Functionalism',
+      'World Models and Self Models',
+      'Conclusion',
+    ]);
+    const wm = out.sections!.find(
+      s => s.title === 'World Models and Self Models',
+    )!;
+    expect(wm.offset).toBeGreaterThan(24000);
+
+    // Jumping directly to the extracted heading offset yields the section body.
+    const jumped = budgetPage(article, 1200, {offset: wm.offset});
+    expect(jumped.text).toContain('World Models and Self Models');
+    expect(jumped.text).toContain('recursive self modeling');
+  });
+
+  it('extracts HTML headings too', () => {
+    const htmlPage = {
+      url: 'https://example.com/html',
+      text:
+        '<h2>First Section</h2><p>' +
+        'alpha '.repeat(1200) +
+        '</p><h3>Target Section</h3><p>unique target finding here</p>',
+    };
+    const out = budgetPage(htmlPage, 500);
+    expect(out.sections?.map(s => s.title)).toEqual([
+      'First Section',
+      'Target Section',
+    ]);
+  });
+
+  it('prefers the matching section heading over an earlier intro mention when querying by section title', () => {
+    const article = makeLongArticle();
+    // Note: intro mentions "World Models and Self Models" near offset 0, while
+    // the actual section starts past char 24,000.
+    const out = budgetPage(article, 1200, {
+      query: 'World Models and Self Models',
+    });
+    expect(out.queryMatched).toBe(true);
+    expect(out.startChar).toBeGreaterThan(24000);
+    expect(out.text).toContain('recursive self modeling');
+  });
+
+  it('locates a body passage via multi-term keyword scoring when not a heading', () => {
+    const article = makeLongArticle();
+    const out = budgetPage(article, 1200, {
+      query: 'phenomenal awareness recursive modeling',
+    });
+    expect(out.queryMatched).toBe(true);
+    expect(out.startChar).toBeGreaterThan(24000);
+    expect(out.text).toContain('phenomenal awareness');
+  });
+
+  it('reports queryMatched=false and falls back to offset when query is not found', () => {
+    const article = makeLongArticle();
+    const out = budgetPage(article, 1200, {query: 'quantum photosynthesis'});
+    expect(out.queryMatched).toBe(false);
+    expect(out.startChar).toBe(0);
+    expect(out.truncated).toBe(true);
+  });
+
+  it('returns empty text with truncated=true when offset is past the end of the page', () => {
+    const out = budgetPage(
+      {url: 'https://example.com/a', text: 'short body'},
+      100,
+      {offset: 999},
+    );
+    expect(out.text).toBe('');
+    expect(out.totalChars).toBe(10);
+    expect(out.startChar).toBe(10);
+    expect(out.endChar).toBe(10);
+    expect(out.truncated).toBe(true);
+  });
+
+  it('does not split a UTF-16 surrogate pair when offset lands mid-emoji', () => {
+    const text = '中文😀中文😀中文';
+    // Index 3 is the low surrogate of the first '😀' (indices 2..3).
+    const out = budgetPage({url: 'https://example.com/emoji', text}, 100, {
+      offset: 3,
+    });
+    const body = out.text.replace(/^… /, '');
+    const firstCode = body.charCodeAt(0);
+    expect(firstCode >= 0xdc00 && firstCode <= 0xdfff).toBe(false);
   });
 });

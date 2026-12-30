@@ -16,6 +16,8 @@ export interface SearchAccess {
    */
   canSearch(): boolean;
   getResultCount(): number;
+  /** Optional override for the max token budget returned per read_url call. */
+  getPageTokenBudget?(): number | undefined;
   readWithDefaultReader(
     url: string,
     signal?: AbortSignal,

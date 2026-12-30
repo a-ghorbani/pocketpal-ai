@@ -12,15 +12,22 @@ export type {
   SearchProviderId,
   SearchHit,
   PageContent,
+  BudgetedPage,
+  PageBudgetOptions,
+  PageSectionHeading,
   SearchBudget,
   SearchOptions,
 } from './types';
 export {
   budgetHits,
   budgetPage,
+  computePageTokenBudget,
+  DEFAULT_PAGE_TOKEN_CEILING,
+  MAX_PAGE_TOKEN_CEILING,
   getCachedHits,
   setCachedHits,
   resetSearchCache,
+  getSearchCacheEpoch,
 } from './searchBudget';
 
 /** Wires each adapter to a key accessor so it reads its BYOK key lazily, without importing the store. */

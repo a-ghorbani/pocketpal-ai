@@ -112,4 +112,6 @@ export interface AgentRunOptions {
   messageId: string;
   maxTurns?: number;
   signal?: AbortSignal;
+  /** Active model's effective context window (n_ctx), forwarded to talents. */
+  contextTokens?: number;
 }
