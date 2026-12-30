@@ -1271,7 +1271,8 @@
         "needsMemory": "このPalの最小モデルを動かすには、{{size}}以上のメモリを搭載したデバイスが必要です。",
         "noModelFits": "このデバイスにはこのPalを動かすのに十分なメモリがありません。"
       },
-      "storeOnly": "Google Play / App Store版のアプリでのみご利用いただけます"
+      "storeOnly": "Google Play / App Store版のアプリでのみご利用いただけます",
+      "pendingNote": "お支払いの完了を待っています。"
     }
   },
   "validation": {

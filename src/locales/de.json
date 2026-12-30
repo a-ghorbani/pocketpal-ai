@@ -248,7 +248,8 @@
       "failed": "Löschen nicht möglich, bitte erneut versuchen"
     },
     "localApiServer": {
-      "title": "Lokaler API-Server"
+      "title": "Lokaler API-Server",
+      "enable": "Geladenenes Model im Server anbieten"
     }
   },
   "memory": {
