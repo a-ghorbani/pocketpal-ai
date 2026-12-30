@@ -13,7 +13,7 @@ import type {
   AgentRunResult,
   TokenDelta,
 } from './AgentRunner.types';
-import type {TalentResult} from '../talents/types';
+import type {TalentExecuteContext, TalentResult} from '../talents/types';
 
 export const DEFAULT_MAX_TURNS = 5;
 
@@ -139,7 +139,7 @@ async function executeOne(
   call: AgentToolCall,
   allowedTalentNames: string[],
   talentLookup: (name: string) => ReturnType<AgentRunOptions['talentLookup']>,
-  signal?: AbortSignal,
+  execCtx?: TalentExecuteContext,
 ): Promise<AgentToolOutcome> {
   const fnName = call.function?.name ?? '';
   const callId = call.id;
@@ -181,8 +181,8 @@ async function executeOne(
   }
 
   try {
-    const toolResult = await (signal
-      ? handler.execute(parsedArgs, {signal})
+    const toolResult = await (execCtx
+      ? handler.execute(parsedArgs, execCtx)
       : handler.execute(parsedArgs));
     return {
       callId,
@@ -266,6 +266,7 @@ export async function* runAgent(
     messageId,
     maxTurns = DEFAULT_MAX_TURNS,
     signal,
+    contextTokens,
   } = options;
 
   yield {type: 'run_started', messageId};
@@ -287,7 +288,13 @@ export async function* runAgent(
   if (signal?.aborted) {
     toolController.abort();
   }
-  const toolSignal = signal ? toolController.signal : undefined;
+  const toolExecCtx: TalentExecuteContext | undefined =
+    signal || contextTokens !== undefined
+      ? {
+          signal: toolController.signal,
+          ...(contextTokens !== undefined ? {contextTokens} : {}),
+        }
+      : undefined;
 
   let messages = initialParams.messages;
   let turn = 0;
@@ -490,7 +497,7 @@ export async function* runAgent(
             calls[next],
             allowedTalentNames,
             talentLookup,
-            toolSignal,
+            toolExecCtx,
           );
           next += 1;
           running += 1;

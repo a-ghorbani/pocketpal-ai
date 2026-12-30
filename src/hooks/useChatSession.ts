@@ -914,6 +914,7 @@ export const useChatSession = (
         triggerMarkers,
         messageId: messageInfo.id,
         signal: lease.signal,
+        contextTokens: modelStore.activeModelCaps.effectiveContextLength,
       });
 
       // The chunk-cycle would otherwise run entirely via microtask

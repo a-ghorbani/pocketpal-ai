@@ -2685,6 +2685,31 @@ describe('runAgent', () => {
         await new Promise(resolve => setImmediate(resolve));
         expect(unhandled).not.toHaveBeenCalled();
       });
+
+      it('forwards contextTokens to talent.execute with a valid AbortSignal', async () => {
+        let receivedCtx:
+          | {signal?: AbortSignal; contextTokens?: number}
+          | undefined;
+        const probe = talentWith('probe', async (_args, ctx) => {
+          receivedCtx = ctx;
+          return {type: 'text', summary: 'ok'};
+        });
+
+        await collect(
+          runAgent({
+            engine: batchEngine([toolCall('c0', 'probe')]),
+            initialParams: baseParams,
+            allowedTalentNames: ['probe'],
+            talentLookup: () => probe,
+            messageId: 'msg',
+            triggerMarkers: [],
+            contextTokens: 32768,
+          }),
+        );
+
+        expect(receivedCtx?.contextTokens).toBe(32768);
+        expect(receivedCtx?.signal).toBeInstanceOf(AbortSignal);
+      });
     });
   });
 });

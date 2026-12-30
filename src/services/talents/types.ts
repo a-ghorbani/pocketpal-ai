@@ -51,6 +51,8 @@ export interface SystemPromptContext {
 
 export interface TalentExecuteContext {
   signal: AbortSignal;
+  /** Active model's effective context window (n_ctx), when known. */
+  contextTokens?: number;
 }
 
 export interface TalentEngine {
