@@ -102,6 +102,31 @@ describe('ProjectionModelSelector', () => {
     });
   });
 
+  describe('Accessibility', () => {
+    it('names the model that each control acts on', () => {
+      const {getByRole} = render(
+        <ProjectionModelSelector
+          model={mockModel}
+          context="search"
+          availableProjectionModels={[
+            mockProjectionModel1,
+            mockProjectionModel2,
+          ]}
+          showDownloadActions={true}
+          initialExpanded={true}
+        />,
+      );
+
+      expect(getByRole('radio', {name: 'Projection Model 1'})).toBeTruthy();
+      expect(
+        getByRole('button', {name: 'Delete: Projection Model 1'}),
+      ).toBeTruthy();
+      expect(
+        getByRole('button', {name: 'Download: Projection Model 2'}),
+      ).toBeTruthy();
+    });
+  });
+
   describe('Expand/Collapse Behavior', () => {
     it('should toggle expansion when user taps the header', async () => {
       const {getByTestId, queryAllByTestId} = render(

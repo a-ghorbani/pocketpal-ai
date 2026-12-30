@@ -53,6 +53,7 @@ import {
   withAdded,
 } from '../../services/memory';
 import {CONTEXT_LADDER} from '../../utils/bannerVariantResolver';
+import {modelContextMax} from '../../utils/positionTable';
 
 import {
   NEW_CHAT_DRAFT_KEY,
@@ -341,13 +342,10 @@ export const ChatView = observer(
       }
       // Match the sheet's cap so the CTA never opens a sheet whose only stop
       // equals the current size.
-      const modelMaxCtx =
-        activeModel.ggufMetadata?.context_length ??
-        CONTEXT_LADDER[CONTEXT_LADDER.length - 1];
       return hasFittingUpgrade(
         CONTEXT_LADDER,
         currentNCtx,
-        modelMaxCtx,
+        modelContextMax(activeModel),
         nCtx => {
           const memory = check(
             withAdded(residentNow(), {
@@ -383,6 +381,10 @@ export const ChatView = observer(
 
     // One-shot pal-load hint snackbar (separate surface from the banner).
     const palLoadHint = usePalLoadHint({activePal, isFocused});
+    const palHintOffersMoreRoom =
+      activeModel !== undefined &&
+      currentNCtx !== undefined &&
+      modelContextMax(activeModel) > currentNCtx;
 
     // ============ COMPONENT SIZE TRACKING ============
     const {onLayout, size} = useComponentSize();
@@ -1377,13 +1379,17 @@ export const ChatView = observer(
             visible={isFocused && palLoadHint.hintVisible && !reloadSnackbar}
             onDismiss={palLoadHint.dismiss}
             duration={6000}
-            action={{
-              label: l10n.chat.contextMoreRoom,
-              onPress: () => {
-                palLoadHint.dismiss();
-                setIncreaseSheetOpen(true);
-              },
-            }}
+            action={
+              palHintOffersMoreRoom
+                ? {
+                    label: l10n.chat.contextMoreRoom,
+                    onPress: () => {
+                      palLoadHint.dismiss();
+                      setIncreaseSheetOpen(true);
+                    },
+                  }
+                : undefined
+            }
             testID="pal-load-hint-snackbar">
             {l10n.chat.palLoadHint}
           </Snackbar>

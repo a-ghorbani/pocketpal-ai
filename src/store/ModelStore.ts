@@ -37,6 +37,11 @@ import {checkGpuSupport} from '../utils/deviceCapabilities';
 import {resolveDeviceSelection} from '../utils/deviceSelection';
 import {LOAD_LAZY_MODE, lazyTensorNames} from '../utils/lazyTensors';
 import {
+  positionTableCap,
+  positionTableRows,
+  shortestPositionTable,
+} from '../utils/positionTable';
+import {
   deepMerge,
   getSHA256Hash,
   hfAsModel,
@@ -207,12 +212,13 @@ const readTensorTailBytes = async (
   modelInfo: Record<string, unknown>,
   architecture: string,
   modelSize: number,
-): Promise<Partial<Pick<GGUFMetadata, 'tied_embd_bytes' | 'lazy_bytes'>>> => {
+): Promise<
+  Partial<
+    Pick<GGUFMetadata, 'tied_embd_bytes' | 'lazy_bytes' | 'pos_embd_rows'>
+  >
+> => {
   const readsTiedCopy = Platform.OS === 'android';
   const lazyNames = lazyTensorNames(architecture);
-  if (!readsTiedCopy && !lazyNames) {
-    return {};
-  }
   const warn = (error: unknown) =>
     console.warn(
       '[ModelStore] GGUF tensor scan failed; the estimate counts its bound:',
@@ -244,9 +250,19 @@ const readTensorTailBytes = async (
     if (lazyNames && lazy_bytes === undefined) {
       warn(new Error('unrecognised lazy tensor'));
     }
-    return {tied_embd_bytes, lazy_bytes};
+    const pos_embd_rows = tail.posEmbd && positionTableRows(tail.posEmbd);
+    if (tail.posEmbd && pos_embd_rows === undefined) {
+      console.warn(
+        '[ModelStore] position_embd.weight has unrecognised dims; n_ctx stays uncapped:',
+        tail.posEmbd.dims,
+      );
+    }
+    return {tied_embd_bytes, lazy_bytes, pos_embd_rows};
   } catch (error) {
-    warn(error);
+    console.warn(
+      '[ModelStore] GGUF tensor scan failed; the estimate uses its bound and n_ctx stays uncapped:',
+      error,
+    );
     return {};
   }
 };
@@ -642,9 +658,23 @@ class ModelStore {
   getEffectiveContextInitParams = async (
     filePath?: string,
     draftConfig?: DraftConfig,
+    model?: Model,
   ): Promise<Omit<ContextParams, 'model'>> => {
+    const requestedContext = this.contextInitParams.n_ctx;
+    const tableRows = shortestPositionTable([
+      model,
+      pairedDraftModel(draftConfig),
+    ]);
+    const effectiveContext = Math.min(
+      requestedContext,
+      positionTableCap(tableRows) ?? requestedContext,
+    );
+    if (effectiveContext < requestedContext) {
+      console.log(
+        `[ModelStore] n_ctx ${requestedContext} capped at ${effectiveContext}: position table ${tableRows} rows`,
+      );
+    }
     // Apply batch constraints
-    const effectiveContext = this.contextInitParams.n_ctx;
     const effectiveBatch = Math.min(
       this.contextInitParams.n_batch,
       effectiveContext,
@@ -2096,12 +2126,13 @@ class ModelStore {
       const has_trunk = metadata.nextn_predict_layers
         ? await this.readHasTrunk(model, filePath, modelInfo)
         : undefined;
-      const {tied_embd_bytes, lazy_bytes} = await readTensorTailBytes(
-        filePath,
-        modelInfo as Record<string, unknown>,
-        metadata.architecture,
-        model.size,
-      );
+      const {tied_embd_bytes, lazy_bytes, pos_embd_rows} =
+        await readTensorTailBytes(
+          filePath,
+          modelInfo as Record<string, unknown>,
+          metadata.architecture,
+          model.size,
+        );
 
       const paramCount = parseSizeLabel(
         (modelInfo as any)['general.size_label'],
@@ -2113,6 +2144,7 @@ class ModelStore {
           has_trunk,
           tied_embd_bytes,
           lazy_bytes,
+          pos_embd_rows,
         };
         if (!model.params && paramCount) {
           model.params = paramCount;
@@ -2549,6 +2581,7 @@ class ModelStore {
     const effectiveSettings = await this.getEffectiveContextInitParams(
       filePath,
       draftConfig,
+      model,
     );
 
     try {
@@ -3084,7 +3117,7 @@ class ModelStore {
       runInAction(() => {
         this.models.push(newModel);
       });
-      modelToReturn = newModel;
+      modelToReturn = this.models[this.models.length - 1];
     }
 
     // For multimodal models, always ensure projection models are in the store

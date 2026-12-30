@@ -312,12 +312,11 @@ export async function* runAgent(
         break;
       }
 
-      // Per-iteration locals for marker detection. Declared INSIDE the
+      // Per-iteration local for marker detection. Declared INSIDE the
       // while body so each turn gets a fresh value automatically — no
       // function-scope state, no manual reset. A multi-step run with a
       // marker in step 0 and another in step 1 yields exactly two
-      // `marker_seen` events because each iteration redeclares these.
-      let accumulatedText = '';
+      // `marker_seen` events because each iteration redeclares it.
       let markerSeenThisStep = false;
       // Per-step generation metrics (post-hoc display in chip / preview
       // footer). Counts streaming `token` events that carry tool_calls
@@ -365,7 +364,7 @@ export async function* runAgent(
               toolCallTokenCount += 1;
             }
             if (delta.content) {
-              accumulatedText += delta.content;
+              const replySoFar = delta.content;
               // Forced final has no tools, so a marker-shaped string in the
               // answer must not flip the UI into tool-call mode.
               if (
@@ -374,7 +373,7 @@ export async function* runAgent(
                 triggerMarkers.length > 0
               ) {
                 const matched = triggerMarkers.find(m =>
-                  accumulatedText.includes(m),
+                  replySoFar.includes(m),
                 );
                 if (matched) {
                   queue.push({type: 'marker_seen', marker: matched});

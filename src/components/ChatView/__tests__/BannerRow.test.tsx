@@ -5,9 +5,15 @@ import {fireEvent, render} from '../../../../jest/test-utils';
 import {modelsList} from '../../../../jest/fixtures/models';
 
 import {L10nContext} from '../../../utils';
-import {ModelOrigin} from '../../../utils/types';
-import {l10n} from '../../../locales';
+import {MessageType, ModelOrigin} from '../../../utils/types';
+import {l10n, t} from '../../../locales';
 import {chatSessionStore, modelStore, serverStore} from '../../../store';
+import {
+  talentRegistry,
+  TalentEngine,
+  TalentResult,
+  ToolDefinition,
+} from '../../../services/talents';
 
 import {BannerRow} from '../BannerRow';
 
@@ -105,10 +111,126 @@ describe('BannerRow', () => {
         isRemote: false,
       };
     });
-    const {getByTestId, queryByTestId} = renderBanner({canIncrease: false});
+    const {getByTestId, queryByTestId, getByText, queryByText} = renderBanner({
+      canIncrease: false,
+    });
     expect(getByTestId('context-full-banner')).toBeTruthy();
     expect(getByTestId('context-full-new-chat')).toBeTruthy();
     expect(queryByTestId('context-full-increase')).toBeNull();
+    expect(getByText(l10n.en.chat.contextFullRemote)).toBeTruthy();
+    expect(queryByText(l10n.en.chat.contextFull)).toBeNull();
+  });
+
+  describe('local full copy follows whether an increase is offered', () => {
+    const heavyTalent = 'heavy_test_talent';
+    const heavyTalentEngine: TalentEngine = {
+      name: heavyTalent,
+      recommendedContextTokens: 2048,
+      async execute(): Promise<TalentResult> {
+        return {type: 'text', summary: ''};
+      },
+      toToolDefinition(): ToolDefinition {
+        return {
+          type: 'function',
+          function: {
+            name: heavyTalent,
+            description: '',
+            parameters: {type: 'object', properties: {}},
+          },
+        };
+      },
+    };
+    const heavyTalentTurn = {
+      id: 'turn-1',
+      type: 'assistant_turn',
+      author: {id: 'assistant'},
+      createdAt: 0,
+      steps: [
+        {
+          content: '',
+          toolCalls: [
+            {id: 'call-1', function: {name: heavyTalent, arguments: '{}'}},
+          ],
+        },
+      ],
+    } as unknown as MessageType.Any;
+
+    beforeAll(() => {
+      talentRegistry.register(heavyTalentEngine);
+    });
+
+    afterAll(() => {
+      talentRegistry.reset();
+    });
+
+    const variants: Array<{
+      name: string;
+      failures: number;
+      messages: MessageType.Any[];
+      ownCopy: () => string;
+    }> = [
+      {
+        name: 'plain',
+        failures: 0,
+        messages: [],
+        ownCopy: () => l10n.en.chat.contextFull,
+      },
+      {
+        name: 'heavy-talent',
+        failures: 0,
+        messages: [heavyTalentTurn],
+        ownCopy: () =>
+          t(l10n.en.chat.contextFullHeavyTalent, {talent: heavyTalent}),
+      },
+      {
+        name: 'escalated',
+        failures: 2,
+        messages: [],
+        ownCopy: () => l10n.en.chat.contextFullEscalated,
+      },
+    ];
+
+    beforeEach(() => {
+      runInAction(() => {
+        chatSessionStore.lastCompletionResult = {
+          used: 4096,
+          contextFull: true,
+          isRemote: false,
+        };
+      });
+    });
+
+    it.each(variants)(
+      '$name keeps its own copy and More room when an increase is offered',
+      ({failures, messages, ownCopy}) => {
+        runInAction(() => {
+          chatSessionStore.consecutiveFullFailures = failures;
+        });
+        const {getByTestId, getByText, queryByText} = renderBanner({
+          messages,
+          canIncrease: true,
+        });
+        expect(getByText(ownCopy())).toBeTruthy();
+        expect(queryByText(l10n.en.chat.contextFullRemote)).toBeNull();
+        expect(getByTestId('context-full-increase')).toBeTruthy();
+      },
+    );
+
+    it.each(variants)(
+      '$name shows the copy without increase advice and no More room when no increase is offered',
+      ({failures, messages, ownCopy}) => {
+        runInAction(() => {
+          chatSessionStore.consecutiveFullFailures = failures;
+        });
+        const {getByText, queryByText, queryByTestId} = renderBanner({
+          messages,
+          canIncrease: false,
+        });
+        expect(getByText(l10n.en.chat.contextFullRemote)).toBeTruthy();
+        expect(queryByText(ownCopy())).toBeNull();
+        expect(queryByTestId('context-full-increase')).toBeNull();
+      },
+    );
   });
 
   it('opens the sheet (no precomputed target) when the increase CTA is tapped', () => {
