@@ -2272,6 +2272,7 @@ class ModelStore {
   };
 
   private resolveDraftConfig = async (model: Model): Promise<DraftConfig> => {
+    await this.refreshDraftMetadata(model);
     const candidate = resolveDraftCandidate(
       model,
       this.models,
@@ -2291,6 +2292,20 @@ class ModelStore {
     }
 
     return unpairedDraftCandidate(model);
+  };
+
+  private refreshDraftMetadata = async (target: Model) => {
+    if (!this.contextInitParams.speculativeEnabled) {
+      return;
+    }
+    const draftId = resolveDraftModelId(
+      target,
+      this.contextInitParams.selectedDraftModelId,
+    );
+    const draft = draftId ? this.models.find(m => m.id === draftId) : undefined;
+    if (draft && needsGGUFMetadata(draft)) {
+      await this.fetchAndPersistGGUFMetadata(draft);
+    }
   };
 
   get effectiveDraftMode(): DraftConfig['mode'] {
@@ -2457,7 +2472,7 @@ class ModelStore {
     });
 
     try {
-      if (isDraftVerdictPending(model)) {
+      if (isDraftVerdictPending(model) || needsGGUFMetadata(model)) {
         await this.fetchAndPersistGGUFMetadata(model);
         if (isDraftOnlyModel(model)) {
           this.logDraftOnlyRefusal(model);

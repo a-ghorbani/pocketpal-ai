@@ -26,6 +26,7 @@ import {
 import {getDisplayNameFromFilename} from '../../utils/formatters';
 import {
   getModelMemoryRequirement,
+  GGUF_METADATA_VERSION,
   parseGGUFMetadata,
 } from '../../utils/memoryEstimator';
 import {checkNow} from '../../services/memory';
@@ -7429,6 +7430,7 @@ describe('ModelStore', () => {
         n_embd_head_k: 64,
         n_embd_head_v: 64,
         has_nextn: true,
+        metadataVersion: GGUF_METADATA_VERSION,
         ...over,
       }) as GGUFMetadata;
 
