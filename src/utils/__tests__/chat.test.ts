@@ -86,10 +86,6 @@ describe('convertToChatMessages', () => {
         role: 'user',
         content: [
           {
-            type: 'text',
-            text: 'Look at this image',
-          },
-          {
             type: 'image_url',
             image_url: {url: 'file:///path/to/image1.jpg'},
           },
@@ -97,9 +93,34 @@ describe('convertToChatMessages', () => {
             type: 'image_url',
             image_url: {url: 'file:///path/to/image2.jpg'},
           },
+          {
+            type: 'text',
+            text: 'Look at this image',
+          },
         ],
       },
     ] as ChatMessage[]);
+  });
+
+  it('should put the text before the images when imagesFirst is false', () => {
+    const messages: MessageType.Text[] = [
+      {
+        id: '1',
+        author: user,
+        text: 'Look at this image',
+        type: 'text',
+        imageUris: ['file:///path/to/image1.jpg', 'file:///path/to/image2.jpg'],
+        createdAt: Date.now(),
+      },
+    ];
+
+    const [message] = convertToChatMessages(messages, true, false);
+
+    expect(message.content).toEqual([
+      {type: 'text', text: 'Look at this image'},
+      {type: 'image_url', image_url: {url: 'file:///path/to/image1.jpg'}},
+      {type: 'image_url', image_url: {url: 'file:///path/to/image2.jpg'}},
+    ]);
   });
 
   it('should convert multimodal messages to text-only when multimodal is disabled', () => {
@@ -179,12 +200,12 @@ describe('convertToChatMessages', () => {
         role: 'user',
         content: [
           {
-            type: 'text',
-            text: 'Can you analyze this image?',
-          },
-          {
             type: 'image_url',
             image_url: {url: 'file:///path/to/image.jpg'},
+          },
+          {
+            type: 'text',
+            text: 'Can you analyze this image?',
           },
         ],
       },

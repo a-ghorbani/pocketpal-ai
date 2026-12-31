@@ -916,6 +916,135 @@ describe('useChatSession', () => {
     });
   });
 
+  describe('picture and text order in the prompt', () => {
+    const IMAGES = ['file:///first.jpg', 'file:///second.jpg'];
+    const REMOTE_ID = 'srv-1/gemma-4-e2b';
+    const LOCAL_ID = modelsList[0].id;
+    let rows: any[];
+    let requests: Array<Array<{role: string; content: any}>>;
+
+    const text = (value: string) => ({type: 'text', text: value});
+    const image = (url: string) => ({type: 'image_url', image_url: {url}});
+
+    const send = async (modelId: string, message: string, uris?: string[]) => {
+      runInAction(() => {
+        modelStore.activeModelId = modelId;
+      });
+      const {result} = renderHook(() =>
+        useChatSession({current: null}, textMessage.author, mockAssistant),
+      );
+      await act(async () => {
+        await result.current.handleSendPress({
+          text: message,
+          type: 'text',
+          imageUris: uris,
+        });
+      });
+      return requests.at(-1)!.filter(m => m.role === 'user');
+    };
+
+    beforeEach(() => {
+      rows = [];
+      requests = [];
+      runInAction(() => {
+        modelStore.models = [
+          ...modelsList,
+          {
+            id: REMOTE_ID,
+            origin: ModelOrigin.REMOTE,
+            serverId: 'srv-1',
+            remoteModelId: 'gemma-4-e2b',
+          },
+        ] as any;
+        modelStore.isMultimodalActive = true;
+        serverStore.remoteCaps = {[REMOTE_ID]: {supportsVision: true}};
+      });
+      (
+        chatSessionStore.addMessageToCurrentSession as jest.Mock
+      ).mockImplementation(async row => {
+        row.id = `row-${rows.length}`;
+        rows.unshift(row);
+      });
+      Object.defineProperty(chatSessionStore, 'currentSessionMessages', {
+        get: jest.fn(() => [...rows]),
+        configurable: true,
+      });
+      modelStore.engine!.completion = jest.fn(async params => {
+        requests.push(params.messages as any);
+        return {text: 'ok', content: 'ok', timings: {}} as any;
+      });
+    });
+
+    afterEach(() => {
+      runInAction(() => {
+        modelStore.isMultimodalActive = false;
+        modelStore.activeModelId = undefined;
+        serverStore.remoteCaps = {};
+      });
+      (
+        chatSessionStore.addMessageToCurrentSession as jest.Mock
+      ).mockResolvedValue(undefined);
+      Object.defineProperty(chatSessionStore, 'currentSessionMessages', {
+        get: jest.fn(() => []),
+        configurable: true,
+      });
+    });
+
+    it.each([1, 2])(
+      'a local model gets %i picture(s) in attached order, then the text',
+      async count => {
+        const uris = IMAGES.slice(0, count);
+
+        const [sent] = await send(LOCAL_ID, 'What is this?', uris);
+
+        expect(sent.content).toEqual([
+          ...uris.map(image),
+          text('What is this?'),
+        ]);
+      },
+    );
+
+    it('a remote model gets the text, then the pictures', async () => {
+      const [sent] = await send(REMOTE_ID, 'What is this?', IMAGES);
+
+      expect(sent.content).toEqual([
+        text('What is this?'),
+        ...IMAGES.map(image),
+      ]);
+    });
+
+    it.each([
+      ['local', LOCAL_ID],
+      ['remote', REMOTE_ID],
+    ])(
+      'a follow-up to a %s model repeats the first user message unchanged',
+      async (_origin, modelId) => {
+        const [first] = await send(modelId, 'What is this?', IMAGES);
+
+        const followUp = await send(modelId, 'And its color?');
+
+        expect(followUp).toHaveLength(2);
+        expect(followUp[0]).toEqual(first);
+      },
+    );
+
+    it.each([
+      ['remote', 'local', REMOTE_ID, LOCAL_ID, ['image_url', 'text']],
+      ['local', 'remote', LOCAL_ID, REMOTE_ID, ['text', 'image_url']],
+    ])(
+      'after a switch from %s to %s, history and the new message share one order',
+      async (_from, _to, fromId, toId, order) => {
+        await send(fromId, 'What is this?', [IMAGES[0]]);
+
+        const sent = await send(toId, 'And this?', [IMAGES[1]]);
+
+        expect(
+          sent.map(m => m.content.map((part: {type: string}) => part.type)),
+        ).toEqual([order, order]);
+      },
+    );
+  });
+
   it('should use system prompt as-is when pal has no parameters', async () => {
     // Create a mock pal without parameters
     const mockPal = {

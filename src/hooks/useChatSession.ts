@@ -44,6 +44,7 @@ import {
 } from '../utils/systemPromptResolver';
 import {
   convertToChatMessages,
+  imageMessageContent,
   removeThinkingParts,
   visibleStepContent,
 } from '../utils/chat';
@@ -85,6 +86,7 @@ const prepareCompletion = async ({
   assistant,
   conversationIdRef,
   isMultimodalEnabled,
+  imagesFirst,
   l10n,
   currentMessages,
   spoken,
@@ -96,6 +98,7 @@ const prepareCompletion = async ({
   assistant: User;
   conversationIdRef: string;
   isMultimodalEnabled: boolean;
+  imagesFirst: boolean;
   l10n: any;
   currentMessages: MessageType.Any[];
   spoken: boolean;
@@ -112,16 +115,11 @@ const prepareCompletion = async ({
   let userMessageContent: any;
 
   if (hasImages && isMultimodalEnabled) {
-    userMessageContent = [
-      {
-        type: 'text',
-        text: message.text,
-      },
-      ...imageUris.map(path => ({
-        type: 'image_url',
-        image_url: {url: path},
-      })),
-    ];
+    userMessageContent = imageMessageContent(
+      message.text,
+      imageUris,
+      imagesFirst,
+    );
   } else {
     userMessageContent = message.text;
 
@@ -140,6 +138,7 @@ const prepareCompletion = async ({
   let chatMessages = convertToChatMessages(
     currentMessages.filter(msg => msg.type !== 'image'),
     isMultimodalEnabled,
+    imagesFirst,
   );
 
   // Strip thinking parts from assistant context if the user opted out.
@@ -793,6 +792,7 @@ export const useChatSession = (
     const hasImages = !!(imageUris && imageUris.length > 0);
 
     const isMultimodalEnabled = modelStore.activeModelCaps.visionActive;
+    const imagesFirst = modelStore.activeModel?.origin !== ModelOrigin.REMOTE;
 
     const currentMessages = toJS(chatSessionStore.currentSessionMessages);
 
@@ -843,6 +843,7 @@ export const useChatSession = (
       assistant,
       conversationIdRef: conversationIdRef.current,
       isMultimodalEnabled,
+      imagesFirst,
       l10n,
       currentMessages,
       spoken: !!opts.spoken,

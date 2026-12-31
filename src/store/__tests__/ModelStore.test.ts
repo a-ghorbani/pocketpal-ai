@@ -5543,6 +5543,13 @@ describe('ModelStore', () => {
       });
 
       expect(mockContext.completion).toHaveBeenCalled();
+      expect(
+        mockContext.completion.mock.calls[0][0].messages[0].content,
+      ).toEqual([
+        {type: 'image_url', image_url: {url: '/path/to/image1.jpg'}},
+        {type: 'image_url', image_url: {url: '/path/to/image2.jpg'}},
+        {type: 'text', text: 'Test prompt'},
+      ]);
       expect(onComplete).toHaveBeenCalledWith('Response text');
     });
 
@@ -5592,7 +5599,7 @@ describe('ModelStore', () => {
       const completionCall = mockContext.completion.mock.calls[0];
       const params = completionCall[0];
       const userMessage = params.messages[0];
-      const imageContent = userMessage.content[1];
+      const imageContent = userMessage.content[0];
 
       expect(imageContent.image_url.url).toBe('/path/to/image.jpg'); // file:// removed
 
