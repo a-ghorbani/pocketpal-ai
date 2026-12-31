@@ -3,6 +3,13 @@ import {render} from '@testing-library/react-native';
 
 import {AutomationBridge} from '../AutomationBridge';
 
+// Mounting the bridge reaches ModelStore, whose fire-and-forget rules upgrade
+// would still be in flight at teardown. Mocking the fetch, as every ModelStore
+// suite does, keeps the work out of the test entirely.
+jest.mock('../../services/deviceRules/rules', () => ({
+  fetchRules: jest.fn().mockResolvedValue(null),
+}));
+
 describe('AutomationBridge', () => {
   const origE2E = (global as any).__E2E__;
 
