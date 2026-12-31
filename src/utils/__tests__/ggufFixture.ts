@@ -152,6 +152,22 @@ export class GGUFFixture {
   }
 }
 
+/** A captured header's architecture, nextn KV and tensor names, rebuilt. */
+export const mtpProbeFixture = (header: {
+  modelInfo: Record<string, unknown>;
+  tensorNames: string[];
+}): GGUFFixture => {
+  const arch = String(header.modelInfo['general.architecture']);
+  const fixture = new GGUFFixture()
+    .kv('general.architecture', {type: FixtureType.STRING, value: arch})
+    .kv(`${arch}.nextn_predict_layers`, {
+      type: FixtureType.UINT32,
+      value: Number(header.modelInfo[`${arch}.nextn_predict_layers`]),
+    });
+  header.tensorNames.forEach(name => fixture.tensor(name));
+  return fixture;
+};
+
 /** A fetch mock that honors Range headers over the fixture bytes. */
 export const rangeFetchFor = (bytes: Uint8Array): jest.Mock =>
   jest.fn(async (_url: string, init?: {headers?: Record<string, string>}) => {

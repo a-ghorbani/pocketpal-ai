@@ -1054,7 +1054,7 @@ describe('chat', () => {
         id: 'draft',
         name: 'draft',
         isDownloaded: true,
-        ggufMetadata: {n_embd: 1024, nextn_predict_layers: 1},
+        ggufMetadata: {n_embd: 1024, nextn_predict_layers: 1, has_nextn: true},
       } as any;
       const originalParams = modelStore.contextInitParams;
       const chat = () => (

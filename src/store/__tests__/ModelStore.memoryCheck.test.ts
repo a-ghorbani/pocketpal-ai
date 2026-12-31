@@ -284,6 +284,7 @@ describe('load memory check', () => {
       ggufMetadata: {
         ...local().ggufMetadata!,
         nextn_predict_layers: 1,
+        has_nextn: true,
       },
     });
     const model = local({defaultDraftModel: draft.id});

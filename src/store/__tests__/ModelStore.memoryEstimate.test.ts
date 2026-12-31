@@ -872,7 +872,7 @@ describe('metadata stored by an earlier version', () => {
     await flush();
 
     expect(model.ggufMetadata).toBe(stored);
-    expect(isMTPCapable(model)).toBe(true);
+    expect(isMTPCapable(model)).toBe(false);
     expect(model.ggufMetadata?.context_length).toBe(262144);
 
     finishRead(ggufMetadata('Qwen3.5-0.8B-Q4_0'));
