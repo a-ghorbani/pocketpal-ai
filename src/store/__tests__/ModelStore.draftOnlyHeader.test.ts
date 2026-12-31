@@ -889,4 +889,65 @@ describe('records an older build read (real headers)', () => {
       expect(isMTPCapable(record)).toBe(capable);
     },
   );
+
+  it.each([
+    ['Marlin-4B-Q4_K_M', marlin4B, undefined],
+    ['Qwen3.5-0.8B-Q4_0', qwen35_08B, 'draft-mtp'],
+  ])(
+    'loads %s, stored at metadata version 6, before any launch read, reading its header once',
+    async (_source, header, specType) => {
+      const record = await readByOlderBuild(
+        header.source.file,
+        header as HeaderFixture,
+        asReadAtVersion6,
+      );
+      jest.clearAllMocks();
+      modelStore.setSpeculativeEnabled(true);
+
+      try {
+        await modelStore.initContext(record);
+
+        expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
+        expect(initLlama).toHaveBeenCalledTimes(1);
+        const [params] = (initLlama as jest.Mock).mock.calls[0];
+        expect(params.spec_type).toBe(specType);
+      } finally {
+        modelStore.setSpeculativeEnabled(false);
+      }
+    },
+  );
+
+  it('pairs a draft stored at metadata version 6 before any launch read', async () => {
+    const target = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      qwen35_4B.source.file,
+    );
+    await readHeader(target, qwen35_4B);
+    const draft = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      mtpQwen35_4B.source.file,
+    );
+    await readHeader(draft, mtpQwen35_4B);
+    modelStore.models = [target, asReadAtVersion6(draft)];
+    const storedDraft = modelStore.models[1];
+    expect(isMTPCapable(storedDraft)).toBe(false);
+    jest.clearAllMocks();
+    modelStore.setSpeculativeEnabled(true);
+    modelStore.setSelectedDraftModel(storedDraft.id);
+
+    try {
+      await modelStore.initContext(target);
+
+      expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
+      expect(storedDraft.ggufMetadata?.has_nextn).toBe(true);
+      expect(initLlama).toHaveBeenCalledTimes(1);
+      const [params] = (initLlama as jest.Mock).mock.calls[0];
+      expect(params.model_draft).toMatch(/mtp-Qwen3\.5-4B-Q4_0\.gguf$/);
+    } finally {
+      modelStore.setSpeculativeEnabled(false);
+      modelStore.setSelectedDraftModel(undefined);
+    }
+  });
 });

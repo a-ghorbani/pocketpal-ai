@@ -2,10 +2,10 @@
  * Minimal GGUF header reader for the remote MTP capability probe.
  *
  * Reads just enough of a remote GGUF file, over plain HTTP range requests, to
- * answer one question: does this model carry MTP draft layers? The
- * `<arch>.nextn_predict_layers` KV is reported, but only `nextn.*` tensors
- * prove the layers exist: some converters omit the KV, and some files keep
- * the KV after the layers were stripped.
+ * answer one question: does this model carry MTP draft layers? It reports
+ * the `<arch>.nextn_predict_layers` KV and whether any `nextn.*` tensor
+ * exists. Both are needed: llama.cpp refuses MTP without the KV, and some
+ * files keep the KV after the layers were stripped.
  *
  * A general-purpose parser must materialize every metadata value — including
  * the ~10^5-string tokenizer vocab that dominates a header — before the caller
