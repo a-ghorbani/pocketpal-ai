@@ -13,6 +13,7 @@ import {
   GGUFFixture,
   layeredTensorEntries,
   localReadFor,
+  mtpProbeFixture,
   rangeFetchFor,
   realignedGGUF,
   tensorInfoEntry,
@@ -26,6 +27,8 @@ import mtpQwen35_4B from '../../../jest/fixtures/ggufHeaders/mtp-Qwen3.5-4B-Q4_0
 import mtpQwen38FlashNext from '../../../jest/fixtures/ggufHeaders/mtp-Qwen3.8-Flash-Next-Q4_0.json';
 import qwen35_08B from '../../../jest/fixtures/ggufHeaders/Qwen3.5-0.8B-Q4_0.json';
 import qwen35_4B from '../../../jest/fixtures/ggufHeaders/Qwen3.5-4B-Q4_K_M.json';
+import marlin4B from '../../../jest/fixtures/ggufHeaders/Marlin-4B-Q4_K_M.json';
+import mtpGemma4E2B from '../../../jest/fixtures/ggufHeaders/mtp-gemma-4-E2B-it-Q8_0.json';
 
 const URL = 'https://host/file.gguf';
 
@@ -113,6 +116,20 @@ describe('readGGUFHeaderForMTP', () => {
       });
     }
   });
+
+  it.each([
+    ['Marlin-4B-Q4_K_M', marlin4B, 1, false],
+    ['Qwen3.5-0.8B-Q4_0', qwen35_08B, 1, true],
+    ['mtp-gemma-4-E2B-it-Q8_0', mtpGemma4E2B, 4, true],
+  ])(
+    'reads past a positive KV to the tensor names of %s',
+    async (_source, header, nextnPredictLayers, hasNextnTensor) => {
+      await expect(read(mtpProbeFixture(header))).resolves.toEqual({
+        nextnPredictLayers,
+        hasNextnTensor,
+      });
+    },
+  );
 
   it('treats an explicit zero KV as no capability but still checks tensors', async () => {
     const fixture = new GGUFFixture()

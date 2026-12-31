@@ -8,7 +8,17 @@ import {
   isDraftVerdictPending,
 } from '../mtp';
 import {GGUFMetadata} from '../types';
-import {FixtureType, GGUFFixture, rangeFetchFor} from './ggufFixture';
+import {
+  FixtureType,
+  GGUFFixture,
+  mtpProbeFixture,
+  rangeFetchFor,
+} from './ggufFixture';
+// Derived read-only from real GGUF files; sources are named in
+// src/store/__tests__/ModelStore.draftOnlyHeader.test.ts.
+import marlin4B from '../../../jest/fixtures/ggufHeaders/Marlin-4B-Q4_K_M.json';
+import mtpGemma4E2B from '../../../jest/fixtures/ggufHeaders/mtp-gemma-4-E2B-it-Q8_0.json';
+import qwen35_08B from '../../../jest/fixtures/ggufHeaders/Qwen3.5-0.8B-Q4_0.json';
 
 const meta = (over: Partial<GGUFMetadata> = {}): GGUFMetadata => ({
   architecture: 'qwen3',
@@ -93,7 +103,9 @@ describe('mtp utils', () => {
         .kv('qwen35.nextn_predict_layers', {
           type: FixtureType.UINT32,
           value: 2,
-        });
+        })
+        .tensor('blk.0.attn_q.weight')
+        .tensor('blk.24.nextn.eh_proj.weight');
 
     const serveFixture = (fixture: GGUFFixture) => {
       const impl = rangeFetchFor(fixture.build());
@@ -109,10 +121,38 @@ describe('mtp utils', () => {
       globalThis.fetch = nativeFetch;
     });
 
-    it('is capable on a positive nextn_predict_layers KV', async () => {
+    it('is capable on a positive nextn_predict_layers KV with nextn tensors', async () => {
       serveFixture(mtpFixture());
       await expect(probeRemoteMTPCapability(URL)).resolves.toBe('capable');
     });
+
+    it('is not-capable on a positive nextn_predict_layers KV without nextn tensors', async () => {
+      serveFixture(
+        new GGUFFixture()
+          .kv('general.architecture', {
+            type: FixtureType.STRING,
+            value: 'qwen35',
+          })
+          .kv('qwen35.nextn_predict_layers', {
+            type: FixtureType.UINT32,
+            value: 1,
+          })
+          .tensor('blk.0.attn_q.weight'),
+      );
+      await expect(probeRemoteMTPCapability(URL)).resolves.toBe('not-capable');
+    });
+
+    it.each([
+      ['Marlin-4B-Q4_K_M', 'not-capable', marlin4B],
+      ['Qwen3.5-0.8B-Q4_0', 'capable', qwen35_08B],
+      ['mtp-gemma-4-E2B-it-Q8_0', 'capable', mtpGemma4E2B],
+    ])(
+      'probes %s, from its real KV and tensor names, as %s',
+      async (_source, capability, header) => {
+        serveFixture(mtpProbeFixture(header));
+        await expect(probeRemoteMTPCapability(URL)).resolves.toBe(capability);
+      },
+    );
 
     it('falls back to a nextn tensor-name probe when the KV is absent', async () => {
       serveFixture(
