@@ -13,6 +13,32 @@ index 060305f..b90c070 100644
    private static final Pattern SNAPDRAGON_8_SERIES_NAME_PATTERN =
      Pattern.compile("SNAPDRAGON\\s*8");
    private static final Pattern HEXAGON_CODENAME_PATTERN =
+diff --git a/node_modules/llama.rn/android/src/main/rnllama/CMakeLists.txt b/node_modules/llama.rn/android/src/main/rnllama/CMakeLists.txt
+index 88b4032..e517739 100644
+--- a/node_modules/llama.rn/android/src/main/rnllama/CMakeLists.txt
++++ b/node_modules/llama.rn/android/src/main/rnllama/CMakeLists.txt
+@@ -37,6 +37,7 @@ endif()
+ # Every macro that only some variants define belongs in this list.
+ set(RNLLAMA_VARIANT_MACROS
+     GGML_CPU_GENERIC
++    GGML_USE_LLAMAFILE
+     GGML_USE_HEXAGON
+     GGML_USE_OPENCL
+     GGML_OPENCL_USE_ADRENO_KERNELS
+@@ -145,6 +146,13 @@ function(build_rnllama_library target_name arch cpu_flags)
+         target_compile_options(${variant_objects} PRIVATE -DGGML_CPU_GENERIC)
+     endif ()
+ 
++    # llamafile's F16 x F32 matmul: image encoders keep F16 weights in plain
++    # CPU buffers, which the repack kernels do not cover.
++    if (${arch} STREQUAL "arm")
++        target_sources(${variant_objects} PRIVATE ${RNLLAMA_GGML_CPU_ARCH_DIR}/../llamafile/sgemm.cpp)
++        target_compile_options(${variant_objects} PRIVATE -DGGML_USE_LLAMAFILE)
++    endif ()
++
+     # Build as shared library for prebuilt distribution
+     add_library(
+         ${target_name}
 diff --git a/node_modules/llama.rn/cpp/jsi/JSICompletion.h b/node_modules/llama.rn/cpp/jsi/JSICompletion.h
 index 635965a..ef07cc8 100644
 --- a/node_modules/llama.rn/cpp/jsi/JSICompletion.h
@@ -1030,6 +1056,43 @@ index f4296a2..8ce9548 100644
      const { llamaStopCompletion } = getJsi()
      return llamaStopCompletion(this.id)
    }
+diff --git a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c
+index dc1a349..35e1515 100644
+--- a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c
++++ b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c
+@@ -43,7 +43,7 @@
+ #include <omp.h>
+ #endif
+ 
+-#if defined(__ARM_FEATURE_SVE) || defined(__ARM_FEATURE_MATMUL_INT8)
++#if defined(__ARM_FEATURE_SVE)
+ #undef GGML_USE_LLAMAFILE
+ #endif
+ 
+@@ -1417,7 +1417,13 @@ void ggml_compute_forward_mul_mat(
+ 
+     const bool src1_cont = ggml_is_contiguous(src1);
+ 
+-    if (!params->use_ref && src1_cont) {
++    // Each sgemm call adds two barriers per 2D slice. With fewer cores than threads a barrier can cost a scheduler
++    // slice (about 3 ms), so take only a single slice with enough work to win that back. F16 src0 only:
++    // quantized and F32 weights stay on ggml's own kernels.
++    const bool use_sgemm = !params->use_ref && src0->type == GGML_TYPE_F16 && ne12*ne13 == 1 &&
++        ne00*ne01*ne11 >= 500000000;
++
++    if (use_sgemm && src1_cont) {
+         for (int64_t i13 = 0; i13 < ne13; i13++)
+             for (int64_t i12 = 0; i12 < ne12; i12++)
+                 if (!llamafile_sgemm(params,
+@@ -1495,7 +1501,7 @@ UseGgmlGemm1:;
+     ggml_barrier(params->threadpool);
+ 
+ #if GGML_USE_LLAMAFILE
+-    if (!params->use_ref && src1->type != vec_dot_type) {
++    if (use_sgemm && src1->type != vec_dot_type) {
+         const void* wdata = (src1->type == vec_dot_type) ? src1->data : params->wdata;
+         const size_t row_size = ggml_row_size(vec_dot_type, ne10);
+ 
 diff --git a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m b/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m
 index b2fc841..48fad56 100644
 --- a/node_modules/llama.rn/vendor/llama.cpp/ggml/src/ggml-metal/ggml-metal-device.m
