@@ -1,0 +1,101 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22.21.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.21.0"
+          cache: yarn
+
+      - name: Enable Yarn Classic
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+
+      - name: Create gitignored iOS config files
+        run: |
+          mkdir -p ios/Config
+          touch ios/Config/Env.xcconfig ios/.xcode.env.local
+          if [ -f .env.example ] && [ ! -f .env ]; then
+            cp .env.example .env
+          elif [ ! -f .env ]; then
+            touch .env
+          fi
+          if [ ! -f ios/GoogleService-Info.plist ]; then
+            cat > ios/GoogleService-Info.plist << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+          <plist version="1.0">
+          <dict>
+            <key>BUNDLE_ID</key>
+            <string>ai.pocketpal</string>
+            <key>PROJECT_ID</key>
+            <string>pocketpal-local</string>
+            <key>GOOGLE_APP_ID</key>
+            <string>1:000000000000:ios:0000000000000000</string>
+          </dict>
+          </plist>
+          EOF
+          fi
+
+      - name: Set up Ruby and Bundler
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: ios
+
+      - name: Install JS dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Install CocoaPods dependencies
+        working-directory: ios
+        run: bundle exec pod install || pod install
+
+      - name: Ensure Metal Toolchain is available
+        run: xcodebuild -downloadComponent MetalToolchain || true
+
+      - name: Build unsigned Release app
+        run: |
+          SCHEME=$(xcodebuild -workspace ios/PocketPal.xcworkspace -list -json | python3 -c "import sys, json; schemes = json.load(sys.stdin)['workspace']['schemes']; print(next((s for s in schemes if 'pocketpal' in s.lower() and 'test' not in s.lower()), schemes[0]))")
+          echo "Using scheme: $SCHEME"
+          xcodebuild \
+            -workspace ios/PocketPal.xcworkspace \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH=$(find build/DerivedData/Build/Products -name "*.app" -type d | grep -i "iphoneos" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            APP_PATH=$(find build/DerivedData/Build/Products -name "*.app" -type d | head -n 1)
+          fi
+          rm -rf build/Payload build/PocketPal-unsigned.ipa
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build && zip -qry PocketPal-unsigned.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketPal-unsigned-ipa
+          path: build/PocketPal-unsigned.ipa
+          retention-days: 7
