@@ -6,6 +6,14 @@ import {streamChatCompletion} from '../../api/openai';
 import type {ServerType} from '../../utils/serverTypes';
 import {RemoteModelRequestWithdrawnError} from '../../utils/errors';
 
+// Every other ModelStore suite mocks the rules fetch this way. Without it,
+// ModelStore's fire-and-forget `upgradeToFetchedRules` is still waiting on the
+// network when this file's environment tears down, and the late call reads
+// Platform after teardown: all tests pass and the run still exits non-zero.
+jest.mock('../../services/deviceRules/rules', () => ({
+  fetchRules: jest.fn().mockResolvedValue(null),
+}));
+
 jest.mock('../ServerStore', () => ({
   serverStore: {
     getApiKey: jest.fn().mockResolvedValue(undefined),
