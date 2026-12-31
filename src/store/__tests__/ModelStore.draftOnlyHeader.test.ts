@@ -3,11 +3,20 @@ import {initLlama, loadLlamaModelInfo} from 'llama.rn';
 import {runInAction} from 'mobx';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 
+import {ggufMetadata as capturedModelInfo} from '../../../jest/fixtures/ggufMemory';
 import {createModel} from '../../../jest/fixtures/models';
 import {checkNow} from '../../services/memory';
-import {GGUF_METADATA_VERSION} from '../../utils/memoryEstimator';
-import {isDraftOnlyModel, isDraftVerdictPending} from '../../utils/mtp';
+import {
+  GGUF_METADATA_VERSION,
+  parseGGUFMetadata,
+} from '../../utils/memoryEstimator';
+import {
+  isDraftOnlyModel,
+  isDraftVerdictPending,
+  isMTPCapable,
+} from '../../utils/mtp';
 import {Model, ModelOrigin} from '../../utils/types';
+import {resolveDraftCandidate} from '../draftResolution';
 import {modelStore} from '..';
 
 // Each fixture is derived from a real GGUF file, read-only: `modelInfo` is
@@ -22,6 +31,12 @@ import {modelStore} from '..';
 //     380a01e92fb3eae00c2da19e41f2fa28eb407a5e458cdfcd43391e57e46f7d20
 //   ggml-org/Qwen3.5-4B-GGUF/Qwen3.5-4B-Q4_K_M.gguf
 //     217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14
+//   SimeronAI/Marlin-4B/Marlin-4B-Q4_K_M.gguf
+//     0cc87d65eadfa1323765ff362e1e21645d139e5ebb1487c8a382c6667a63faa6
+//   ggml-org/gemma-4-E2B-it-GGUF/mtp-gemma-4-E2B-it-Q8_0.gguf
+//     c4fba8d43b40c9fab8c3db15ca6ef00fd28192208753f1f038269c176437068a
+import marlin4B from '../../../jest/fixtures/ggufHeaders/Marlin-4B-Q4_K_M.json';
+import mtpGemma4E2B from '../../../jest/fixtures/ggufHeaders/mtp-gemma-4-E2B-it-Q8_0.json';
 import mtpQwen35_4B from '../../../jest/fixtures/ggufHeaders/mtp-Qwen3.5-4B-Q4_0.json';
 import mtpQwen38FlashNext from '../../../jest/fixtures/ggufHeaders/mtp-Qwen3.8-Flash-Next-Q4_0.json';
 import qwen35_08B from '../../../jest/fixtures/ggufHeaders/Qwen3.5-0.8B-Q4_0.json';
@@ -496,6 +511,23 @@ describe('a tensor-name read that fails (real headers)', () => {
     },
   );
 
+  it.each(['rejected', 'short'] as const)(
+    'leaves MTP off for a chat model with MTP layers when the read is %s',
+    async failure => {
+      const model = hfRecord(
+        'unsloth',
+        'Qwen3.5-0.8B-MTP-GGUF',
+        qwen35_08B.source.file,
+      );
+
+      await readFailing(model, qwen35_08B, failure);
+
+      expect(model.ggufMetadata?.nextn_predict_layers).toBe(1);
+      expect(model.ggufMetadata?.has_nextn).toBeUndefined();
+      expect(isMTPCapable(model)).toBe(false);
+    },
+  );
+
   it('selects records whose header has not answered for the launch read', async () => {
     const unread = JSON.parse(JSON.stringify(persistedDraftRecord)) as Model;
     // Stamped as the current parse, so only the draft verdict selects.
@@ -556,6 +588,94 @@ describe('model lists with a downloaded draft-only GGUF (real headers)', () => {
     expect(modelStore.displayModels.map(m => m.id)).toEqual(
       expect.arrayContaining([draft.id, chat.id]),
     );
+  });
+});
+
+describe('MTP capability once the header is read (real headers)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (RNFS.exists as jest.Mock).mockResolvedValue(true);
+    (initLlama as jest.Mock).mockReset().mockResolvedValue({
+      release: jest.fn().mockResolvedValue(undefined),
+      isMultimodalEnabled: jest.fn().mockResolvedValue(false),
+    });
+    runInAction(() => {
+      modelStore.isContextLoading = false;
+      modelStore.loadingModel = undefined;
+      modelStore.context = undefined;
+      modelStore.activeModelId = undefined;
+    });
+  });
+
+  it('a header that declares MTP layers its file lacks is not MTP-capable', async () => {
+    const model = hfRecord('SimeronAI', 'Marlin-4B', marlin4B.source.file);
+
+    await readHeader(model, marlin4B);
+
+    expect(model.ggufMetadata).toMatchObject({
+      nextn_predict_layers: 1,
+      has_trunk: true,
+      has_nextn: false,
+    });
+    expect(isMTPCapable(model)).toBe(false);
+    expect(isDraftOnlyModel(model)).toBe(false);
+  });
+
+  it.each([
+    ['SimeronAI', 'Marlin-4B', 'off', marlin4B, undefined],
+    ['unsloth', 'Qwen3.5-0.8B-MTP-GGUF', 'embedded', qwen35_08B, 'draft-mtp'],
+  ])(
+    '%s/%s loads with speculative decoding on in %s mode',
+    async (author, repo, mode, header, specType) => {
+      const model = hfRecord(author, repo, header.source.file);
+      await readHeader(model, header as HeaderFixture);
+      modelStore.models = [model];
+      modelStore.setSpeculativeEnabled(true);
+
+      try {
+        expect(
+          resolveDraftCandidate(model, modelStore.models, {
+            speculativeEnabled: true,
+          }),
+        ).toEqual({mode});
+
+        await modelStore.initContext(model);
+
+        expect(initLlama).toHaveBeenCalledTimes(1);
+        const [params] = (initLlama as jest.Mock).mock.calls[0];
+        expect(params.spec_type).toBe(specType);
+        expect(params.model_draft).toBeUndefined();
+      } finally {
+        modelStore.setSpeculativeEnabled(false);
+      }
+    },
+  );
+
+  it('a Gemma 4 assistant draft still pairs with its target', async () => {
+    const draft = hfRecord(
+      'ggml-org',
+      'gemma-4-E2B-it-GGUF',
+      mtpGemma4E2B.source.file,
+    );
+    await readHeader(draft, mtpGemma4E2B);
+    const target = hfRecord(
+      'ggml-org',
+      'gemma-4-E2B-it-GGUF',
+      'gemma-4-E2B-it-Q4_0.gguf',
+    );
+    target.ggufMetadata = parseGGUFMetadata(
+      capturedModelInfo('gemma-4-E2B-it-Q4_0'),
+    );
+
+    expect(draft.ggufMetadata?.has_nextn).toBe(true);
+    expect(isMTPCapable(draft)).toBe(true);
+    expect(isDraftOnlyModel(draft)).toBe(true);
+    expect(
+      resolveDraftCandidate(target, [target, draft], {
+        speculativeEnabled: true,
+        selectedDraftModelId: draft.id,
+      }),
+    ).toEqual({mode: 'paired', draftModel: draft});
   });
 });
 
@@ -736,5 +856,98 @@ describe('records an older build read (real headers)', () => {
     expect(modelStore.availableModels.map(m => m.id)).toEqual([record.id]);
     expect(await runLaunchBackfill()).toEqual([]);
     await expectLoads(record);
+  });
+
+  const asReadAtVersion6 = (record: Model): Model => {
+    const ggufMetadata = {...record.ggufMetadata!, metadataVersion: 6};
+    delete ggufMetadata.has_nextn;
+    return {...record, ggufMetadata};
+  };
+
+  it.each([
+    ['Marlin-4B-Q4_K_M', marlin4B, false],
+    ['Qwen3.5-0.8B-Q4_0', qwen35_08B, true],
+  ])(
+    'reads the nextn tensors of %s, stored at metadata version 6, at launch',
+    async (_source, header, capable) => {
+      const record = await readByOlderBuild(
+        header.source.file,
+        header as HeaderFixture,
+        asReadAtVersion6,
+      );
+      expect(record.ggufMetadata).toMatchObject({
+        metadataVersion: 6,
+        nextn_predict_layers: 1,
+        has_trunk: true,
+      });
+      expect(isMTPCapable(record)).toBe(false);
+
+      expect(await runLaunchBackfill()).toEqual([record.id]);
+
+      expect(record.ggufMetadata?.metadataVersion).toBe(GGUF_METADATA_VERSION);
+      expect(record.ggufMetadata?.has_nextn).toBe(capable);
+      expect(isMTPCapable(record)).toBe(capable);
+    },
+  );
+
+  it.each([
+    ['Marlin-4B-Q4_K_M', marlin4B, undefined],
+    ['Qwen3.5-0.8B-Q4_0', qwen35_08B, 'draft-mtp'],
+  ])(
+    'loads %s, stored at metadata version 6, before any launch read, reading its header once',
+    async (_source, header, specType) => {
+      const record = await readByOlderBuild(
+        header.source.file,
+        header as HeaderFixture,
+        asReadAtVersion6,
+      );
+      jest.clearAllMocks();
+      modelStore.setSpeculativeEnabled(true);
+
+      try {
+        await modelStore.initContext(record);
+
+        expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
+        expect(initLlama).toHaveBeenCalledTimes(1);
+        const [params] = (initLlama as jest.Mock).mock.calls[0];
+        expect(params.spec_type).toBe(specType);
+      } finally {
+        modelStore.setSpeculativeEnabled(false);
+      }
+    },
+  );
+
+  it('pairs a draft stored at metadata version 6 before any launch read', async () => {
+    const target = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      qwen35_4B.source.file,
+    );
+    await readHeader(target, qwen35_4B);
+    const draft = hfRecord(
+      'ggml-org',
+      'Qwen3.5-4B-GGUF',
+      mtpQwen35_4B.source.file,
+    );
+    await readHeader(draft, mtpQwen35_4B);
+    modelStore.models = [target, asReadAtVersion6(draft)];
+    const storedDraft = modelStore.models[1];
+    expect(isMTPCapable(storedDraft)).toBe(false);
+    jest.clearAllMocks();
+    modelStore.setSpeculativeEnabled(true);
+    modelStore.setSelectedDraftModel(storedDraft.id);
+
+    try {
+      await modelStore.initContext(target);
+
+      expect(loadLlamaModelInfo).toHaveBeenCalledTimes(1);
+      expect(storedDraft.ggufMetadata?.has_nextn).toBe(true);
+      expect(initLlama).toHaveBeenCalledTimes(1);
+      const [params] = (initLlama as jest.Mock).mock.calls[0];
+      expect(params.model_draft).toMatch(/mtp-Qwen3\.5-4B-Q4_0\.gguf$/);
+    } finally {
+      modelStore.setSpeculativeEnabled(false);
+      modelStore.setSelectedDraftModel(undefined);
+    }
   });
 });

@@ -419,7 +419,11 @@ describe('SettingsScreen', () => {
             id: 'a/b/draft.gguf',
             name: 'Tiny Draft',
             isDownloaded: true,
-            ggufMetadata: {nextn_predict_layers: 1, n_embd: 1024},
+            ggufMetadata: {
+              nextn_predict_layers: 1,
+              n_embd: 1024,
+              has_nextn: true,
+            },
           } as any,
         ];
       });
@@ -673,7 +677,11 @@ describe('SettingsScreen', () => {
             id: 'active/mtp.gguf',
             name: 'MTP Active',
             isDownloaded: true,
-            ggufMetadata: {nextn_predict_layers: 1, n_embd: 1024},
+            ggufMetadata: {
+              nextn_predict_layers: 1,
+              n_embd: 1024,
+              has_nextn: true,
+            },
           } as any,
         ];
       });
@@ -708,7 +716,11 @@ describe('SettingsScreen', () => {
             id: 'active/mtp.gguf',
             name: 'MTP Active',
             isDownloaded: true,
-            ggufMetadata: {nextn_predict_layers: 1, n_embd: 1024},
+            ggufMetadata: {
+              nextn_predict_layers: 1,
+              n_embd: 1024,
+              has_nextn: true,
+            },
           } as any,
         ];
       });
@@ -789,7 +801,11 @@ describe('SettingsScreen', () => {
             id: 'a/b/draft.gguf',
             name: 'Tiny Draft',
             isDownloaded: true,
-            ggufMetadata: {nextn_predict_layers: 1, n_embd: 1024},
+            ggufMetadata: {
+              nextn_predict_layers: 1,
+              n_embd: 1024,
+              has_nextn: true,
+            },
           } as any,
         ];
       });
@@ -865,13 +881,21 @@ describe('SettingsScreen', () => {
             id: 'active/target.gguf',
             name: 'Target',
             isDownloaded: true,
-            ggufMetadata: {nextn_predict_layers: 1, n_embd: 1024},
+            ggufMetadata: {
+              nextn_predict_layers: 1,
+              n_embd: 1024,
+              has_nextn: true,
+            },
           } as any,
           {
             id: 'a/b/draft.gguf',
             name: 'Wide Draft',
             isDownloaded: true,
-            ggufMetadata: {nextn_predict_layers: 1, n_embd: 2048},
+            ggufMetadata: {
+              nextn_predict_layers: 1,
+              n_embd: 2048,
+              has_nextn: true,
+            },
           } as any,
         ];
       });
@@ -915,7 +939,11 @@ describe('SettingsScreen', () => {
             id: 'a/b/draft.gguf',
             name: 'Tiny Draft',
             isDownloaded: true,
-            ggufMetadata: {nextn_predict_layers: 1, n_embd: 1024},
+            ggufMetadata: {
+              nextn_predict_layers: 1,
+              n_embd: 1024,
+              has_nextn: true,
+            },
           } as any,
         ];
       });
@@ -951,13 +979,21 @@ describe('SettingsScreen', () => {
             id: 'a/b/draft.gguf',
             name: 'Tiny Draft',
             isDownloaded: true,
-            ggufMetadata: {nextn_predict_layers: 1, n_embd: 1024},
+            ggufMetadata: {
+              nextn_predict_layers: 1,
+              n_embd: 1024,
+              has_nextn: true,
+            },
           } as any,
           {
             id: 'user/pick.gguf',
             name: 'User Pick',
             isDownloaded: true,
-            ggufMetadata: {nextn_predict_layers: 1, n_embd: 1024},
+            ggufMetadata: {
+              nextn_predict_layers: 1,
+              n_embd: 1024,
+              has_nextn: true,
+            },
           } as any,
         ];
       });
@@ -991,7 +1027,11 @@ describe('SettingsScreen', () => {
             id: 'a/b/draft.gguf',
             name: 'Tiny Draft',
             isDownloaded: true,
-            ggufMetadata: {nextn_predict_layers: 1, n_embd: 1024},
+            ggufMetadata: {
+              nextn_predict_layers: 1,
+              n_embd: 1024,
+              has_nextn: true,
+            },
           } as any,
         ];
       });
@@ -1116,7 +1156,7 @@ describe('SettingsScreen', () => {
   });
 
   describe('speculative no-effect advisory note', () => {
-    const mtpMeta = {nextn_predict_layers: 1} as any;
+    const mtpMeta = {nextn_predict_layers: 1, has_nextn: true} as any;
 
     afterEach(() => {
       runInAction(() => {

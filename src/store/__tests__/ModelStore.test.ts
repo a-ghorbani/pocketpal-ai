@@ -26,6 +26,7 @@ import {
 import {getDisplayNameFromFilename} from '../../utils/formatters';
 import {
   getModelMemoryRequirement,
+  GGUF_METADATA_VERSION,
   parseGGUFMetadata,
 } from '../../utils/memoryEstimator';
 import {checkNow} from '../../services/memory';
@@ -4061,6 +4062,7 @@ describe('ModelStore', () => {
         n_vocab: 151936,
         n_embd_head_k: 64,
         n_embd_head_v: 64,
+        has_nextn: true,
         ...over,
       }) as GGUFMetadata;
 
@@ -4198,7 +4200,10 @@ describe('ModelStore', () => {
         // SIGABRT uncatchably. Target is also non-MTP → falls through to off.
         const draft = localModel({
           id: 'draft',
-          ggufMetadata: {nextn_predict_layers: 1} as GGUFMetadata,
+          ggufMetadata: {
+            nextn_predict_layers: 1,
+            has_nextn: true,
+          } as GGUFMetadata,
         });
         const target = localModel({
           id: 'target',
@@ -4224,7 +4229,10 @@ describe('ModelStore', () => {
         const target = localModel({
           id: 'target',
           defaultDraftModel: 'draft',
-          ggufMetadata: {nextn_predict_layers: 1} as GGUFMetadata,
+          ggufMetadata: {
+            nextn_predict_layers: 1,
+            has_nextn: true,
+          } as GGUFMetadata,
         });
         runInAction(() => {
           modelStore.contextInitParams.speculativeEnabled = true;
@@ -7409,8 +7417,8 @@ describe('ModelStore', () => {
   });
 
   describe('speculative decoding', () => {
-    // MTP-capable GGUF metadata helper. nextn_predict_layers marks MTP capability;
-    // n_embd is the width the paired gate compares.
+    // MTP-capable GGUF metadata helper. nextn_predict_layers marks MTP capability
+    // (has_nextn: its tensors exist); n_embd is the width the paired gate compares.
     const specMeta = (over: Partial<GGUFMetadata> = {}): GGUFMetadata =>
       ({
         architecture: 'qwen3',
@@ -7421,6 +7429,8 @@ describe('ModelStore', () => {
         n_vocab: 151936,
         n_embd_head_k: 64,
         n_embd_head_v: 64,
+        has_nextn: true,
+        metadataVersion: GGUF_METADATA_VERSION,
         ...over,
       }) as GGUFMetadata;
 

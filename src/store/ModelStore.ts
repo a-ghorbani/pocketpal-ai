@@ -140,6 +140,7 @@ import {
   tiedEmbeddingBytes,
 } from '../utils/memoryEstimator';
 import {
+  NEXTN_TENSOR,
   readLocalGGUFTensorNames,
   readLocalGGUFTensorTail,
 } from '../utils/ggufHeader';
@@ -2123,9 +2124,9 @@ class ModelStore {
       if (!metadata) {
         return;
       }
-      const has_trunk = metadata.nextn_predict_layers
-        ? await this.readHasTrunk(model, filePath, modelInfo)
-        : undefined;
+      const {has_trunk, has_nextn} = metadata.nextn_predict_layers
+        ? await this.readMTPTensors(model, filePath, modelInfo)
+        : {};
       const {tied_embd_bytes, lazy_bytes, pos_embd_rows} =
         await readTensorTailBytes(
           filePath,
@@ -2142,6 +2143,7 @@ class ModelStore {
         model.ggufMetadata = {
           ...metadata,
           has_trunk,
+          has_nextn,
           tied_embd_bytes,
           lazy_bytes,
           pos_embd_rows,
@@ -2155,11 +2157,11 @@ class ModelStore {
     }
   };
 
-  private readHasTrunk = async (
+  private readMTPTensors = async (
     model: Model,
     filePath: string,
     modelInfo: object,
-  ): Promise<boolean | undefined> => {
+  ): Promise<{has_trunk?: boolean; has_nextn?: boolean}> => {
     const {version, alignment, data_offset} = modelInfo as Record<
       string,
       number
@@ -2170,14 +2172,15 @@ class ModelStore {
         alignment,
         dataOffset: data_offset,
       });
-      const hasTrunk = names.some(name => name.startsWith('blk.0.'));
+      const has_trunk = names.some(name => name.startsWith('blk.0.'));
+      const has_nextn = names.some(name => NEXTN_TENSOR.test(name));
       console.log(
-        `[ModelStore] tensor names read: ${model.id} tensors=${names.length} has_trunk=${hasTrunk}`,
+        `[ModelStore] tensor names read: ${model.id} tensors=${names.length} has_trunk=${has_trunk} has_nextn=${has_nextn}`,
       );
-      return hasTrunk;
+      return {has_trunk, has_nextn};
     } catch (error) {
       console.warn(`[ModelStore] tensor names unread: ${model.id}`, error);
-      return undefined;
+      return {};
     }
   };
 
@@ -2269,6 +2272,7 @@ class ModelStore {
   };
 
   private resolveDraftConfig = async (model: Model): Promise<DraftConfig> => {
+    await this.refreshDraftMetadata(model);
     const candidate = resolveDraftCandidate(
       model,
       this.models,
@@ -2288,6 +2292,20 @@ class ModelStore {
     }
 
     return unpairedDraftCandidate(model);
+  };
+
+  private refreshDraftMetadata = async (target: Model) => {
+    if (!this.contextInitParams.speculativeEnabled) {
+      return;
+    }
+    const draftId = resolveDraftModelId(
+      target,
+      this.contextInitParams.selectedDraftModelId,
+    );
+    const draft = draftId ? this.models.find(m => m.id === draftId) : undefined;
+    if (draft && needsGGUFMetadata(draft)) {
+      await this.fetchAndPersistGGUFMetadata(draft);
+    }
   };
 
   get effectiveDraftMode(): DraftConfig['mode'] {
@@ -2454,7 +2472,7 @@ class ModelStore {
     });
 
     try {
-      if (isDraftVerdictPending(model)) {
+      if (isDraftVerdictPending(model) || needsGGUFMetadata(model)) {
         await this.fetchAndPersistGGUFMetadata(model);
         if (isDraftOnlyModel(model)) {
           this.logDraftOnlyRefusal(model);

@@ -838,7 +838,7 @@ describe('ModelCard', () => {
       id: 'mtp-model',
       name: 'mtp model',
       isDownloaded: true,
-      ggufMetadata: {nextn_predict_layers: 1},
+      ggufMetadata: {nextn_predict_layers: 1, has_nextn: true},
     });
 
     const plainModel = createModel({
@@ -873,6 +873,31 @@ describe('ModelCard', () => {
     it('omits the MTP skill when the model is not MTP-capable', async () => {
       const {getByTestId, queryByText} = customRender(
         <ModelCard model={plainModel} />,
+      );
+
+      fireEvent.press(getByTestId('expand-details-button'));
+
+      await waitFor(() => {
+        expect(getByTestId('expand-details-button')).toBeTruthy();
+      });
+      expect(queryByText(mtpLabelPattern)).toBeNull();
+    });
+
+    it('omits the MTP skill when the header declares MTP layers the file lacks', async () => {
+      const model = createModel({
+        id: 'SimeronAI/Marlin-4B/Marlin-4B-Q4_K_M.gguf',
+        name: 'Marlin-4B-Q4_K_M',
+        isDownloaded: true,
+        ggufMetadata: {
+          architecture: 'qwen35',
+          n_layers: 33,
+          nextn_predict_layers: 1,
+          has_trunk: true,
+          has_nextn: false,
+        },
+      });
+      const {getByTestId, queryByText} = customRender(
+        <ModelCard model={model} />,
       );
 
       fireEvent.press(getByTestId('expand-details-button'));

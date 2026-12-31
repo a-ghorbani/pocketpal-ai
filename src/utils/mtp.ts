@@ -2,7 +2,8 @@ import {readGGUFHeaderForMTP} from './ggufHeader';
 import {GGUFMetadata} from './types';
 
 export const isMTPCapable = (model: {ggufMetadata?: GGUFMetadata}): boolean =>
-  (model.ggufMetadata?.nextn_predict_layers ?? 0) > 0;
+  (model.ggufMetadata?.nextn_predict_layers ?? 0) > 0 &&
+  model.ggufMetadata?.has_nextn === true;
 
 // Converters disagree on the separator (`gemma4-assistant`, `gemma4_assistant`)
 // and some older ones tag the draft `*_mtp`, so match on the suffix word.
@@ -82,8 +83,9 @@ export type MTPRemoteCapability = 'capable' | 'not-capable' | 'unknown';
 const probeCache = new Map<string, MTPRemoteCapability>();
 const PROBE_CACHE_MAX = 64;
 
-// Range-fetches the GGUF header. Some converters omit the KV but still write
-// `nextn.*` tensors, hence the tensor-name fallback inside the reader.
+// Range-fetches the GGUF header. Same rule as a downloaded file: the declared
+// layers and a `nextn.*` tensor, since a header can declare MTP layers the file
+// does not contain.
 export const probeRemoteMTPCapability = async (
   ggufUrl: string,
 ): Promise<MTPRemoteCapability> => {
@@ -95,7 +97,7 @@ export const probeRemoteMTPCapability = async (
     const {nextnPredictLayers, hasNextnTensor} =
       await readGGUFHeaderForMTP(ggufUrl);
     const result: MTPRemoteCapability =
-      nextnPredictLayers > 0 || hasNextnTensor ? 'capable' : 'not-capable';
+      nextnPredictLayers > 0 && hasNextnTensor ? 'capable' : 'not-capable';
     if (probeCache.size >= PROBE_CACHE_MAX) {
       probeCache.delete(probeCache.keys().next().value as string);
     }

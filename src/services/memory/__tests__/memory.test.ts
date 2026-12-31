@@ -52,6 +52,7 @@ const draft = model({
   ggufMetadata: {
     n_embd: 1024,
     nextn_predict_layers: 1,
+    has_nextn: true,
   } as Model['ggufMetadata'],
 });
 

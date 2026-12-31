@@ -2,9 +2,10 @@
  * Minimal GGUF header reader for the remote MTP capability probe.
  *
  * Reads just enough of a remote GGUF file, over plain HTTP range requests, to
- * answer one question: does this model carry MTP draft layers (the
- * `<arch>.nextn_predict_layers` KV, or `nextn.*` tensors from converters that
- * write the layers but omit the KV)?
+ * answer one question: does this model carry MTP draft layers? It reports
+ * the `<arch>.nextn_predict_layers` KV and whether any `nextn.*` tensor
+ * exists. Both are needed: llama.cpp refuses MTP without the KV, and some
+ * files keep the KV after the layers were stripped.
  *
  * A general-purpose parser must materialize every metadata value — including
  * the ~10^5-string tokenizer vocab that dominates a header — before the caller
@@ -196,7 +197,7 @@ const decodeUtf8 = (bytes: Uint8Array): string => {
 };
 
 const NEXTN_KV_SUFFIX = '.nextn_predict_layers';
-const NEXTN_TENSOR = /(^|\.)nextn\./;
+export const NEXTN_TENSOR = /(^|\.)nextn\./;
 
 export const readGGUFHeaderForMTP = async (
   url: string,
@@ -315,18 +316,13 @@ export const readGGUFHeaderForMTP = async (
 
     if (key.endsWith(NEXTN_KV_SUFFIX) && valueType !== GGUFType.ARRAY) {
       const [value, next] = await readNumber(valueType, valueAt);
-      if (Number.isFinite(value) && value > 0) {
-        return {nextnPredictLayers: value, hasNextnTensor: false};
-      }
-      nextnPredictLayers = 0;
+      nextnPredictLayers = Number.isFinite(value) && value > 0 ? value : 0;
       offset = next;
     } else {
       offset = await skipValue(valueType, valueAt, 0);
     }
   }
 
-  // KV said nothing; fall back to tensor names (some converters write the
-  // layers without the KV). Stop at the first match.
   for (let i = 0; i < tensorCount; i++) {
     const [nameLen, afterLen] = await len(offset);
     if (nameLen > MAX_KEY_LENGTH) {

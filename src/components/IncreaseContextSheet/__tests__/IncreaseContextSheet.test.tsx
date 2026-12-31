@@ -277,7 +277,7 @@ describe('IncreaseContextSheet', () => {
       const draft = {
         id: 'draft',
         isDownloaded: true,
-        ggufMetadata: {n_embd: 1024, nextn_predict_layers: 1},
+        ggufMetadata: {n_embd: 1024, nextn_predict_layers: 1, has_nextn: true},
       } as unknown as Model;
       const paired = {
         ...model,
