@@ -112,6 +112,64 @@ describe('ServerDetailsSheet', () => {
     expect(urlInput.props.defaultValue).toBe('http://localhost:1234');
   });
 
+  it('prefills the name input with the saved server name', () => {
+    const {getByTestId} = render(
+      <ServerDetailsSheet
+        isVisible={true}
+        onDismiss={jest.fn()}
+        serverId="srv-1"
+      />,
+    );
+
+    expect(getByTestId('server-details-name-input').props.defaultValue).toBe(
+      'LM Studio',
+    );
+  });
+
+  it('saves a renamed server with the name trimmed', async () => {
+    const {getByTestId} = render(
+      <ServerDetailsSheet
+        isVisible={true}
+        onDismiss={jest.fn()}
+        serverId="srv-1"
+      />,
+    );
+
+    fireEvent.changeText(
+      getByTestId('server-details-name-input'),
+      '  Home Server  ',
+    );
+    fireEvent.press(getByTestId('save-server-button'));
+
+    await waitFor(() => {
+      expect(serverStore.updateServer).toHaveBeenCalledWith(
+        'srv-1',
+        expect.objectContaining({name: 'Home Server'}),
+      );
+    });
+  });
+
+  it('keeps the saved name when the name field is cleared', async () => {
+    const {getByTestId} = render(
+      <ServerDetailsSheet
+        isVisible={true}
+        onDismiss={jest.fn()}
+        serverId="srv-1"
+      />,
+    );
+
+    fireEvent.changeText(getByTestId('server-details-name-input'), '   ');
+    fireEvent.press(getByTestId('save-server-button'));
+
+    await waitFor(() => {
+      expect(serverStore.updateServer).toHaveBeenCalled();
+    });
+    const updates = (serverStore.updateServer as jest.Mock).mock.calls.at(
+      -1,
+    )![1];
+    expect(updates).not.toHaveProperty('name');
+  });
+
   it('renders the save button', () => {
     const {getByTestId} = render(
       <ServerDetailsSheet
