@@ -696,7 +696,12 @@ export class TTSStore {
   async play(
     messageId: string,
     text: string,
-    opts?: {hadReasoning?: boolean; voiceOverride?: Voice},
+    opts?: {
+      hadReasoning?: boolean;
+      voiceOverride?: Voice;
+      onError?: () => void;
+      shouldStart?: () => boolean;
+    },
   ): Promise<void> {
     if (!this.isTTSAvailable) {
       return;
@@ -707,6 +712,9 @@ export class TTSStore {
     }
 
     await this.stop();
+    if (opts?.shouldStart && !opts.shouldStart()) {
+      return;
+    }
 
     const {text: cleanText, hadNonEmptyThink} = ThinkingStripper.stripFinal(
       text,
@@ -737,6 +745,7 @@ export class TTSStore {
       }
     } catch (err) {
       console.warn('[TTSStore] play failed:', err);
+      opts?.onError?.();
       if (voice.engine === 'phonon') {
         this.refreshAfterPhononFailure();
       }

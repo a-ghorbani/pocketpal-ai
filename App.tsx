@@ -60,6 +60,7 @@ import {
   DevToolsScreen,
 } from './src/screens';
 import PalsScreen from './src/screens/PalsScreen';
+import {SeraphyxScreen} from './src/screens/SeraphyxScreen/SeraphyxScreen';
 import {OnboardingStack} from './src/screens/OnboardingScreens';
 
 // Check if app is in debug mode
@@ -163,6 +164,11 @@ const App = observer(() => {
                             options={{
                               headerShown: false,
                             }}
+                          />
+                          <Drawer.Screen
+                            name={ROUTES.SERAPHYX}
+                            component={gestureHandlerRootHOC(SeraphyxScreen)}
+                            options={{title: currentL10n.seraphyx.title}}
                           />
                           <Drawer.Screen
                             name={ROUTES.PALS}

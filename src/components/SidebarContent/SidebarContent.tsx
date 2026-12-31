@@ -556,6 +556,13 @@ export const SidebarContent: React.FC<DrawerContentComponentProps> = observer(
               testID="drawer-item-chat"
             />
             <Drawer.Item
+              label={l10n.seraphyx.title}
+              icon={() => <ChatIcon stroke={theme.colors.primary} />}
+              onPress={() => navigateTo(ROUTES.SERAPHYX)}
+              style={styles.menuDrawerItem}
+              testID="drawer-item-seraphyx"
+            />
+            <Drawer.Item
               label={l10n.components.sidebarContent.menuItems.pals}
               icon={() => <PalIcon stroke={theme.colors.primary} />}
               onPress={() => navigateTo(ROUTES.PALS)}
