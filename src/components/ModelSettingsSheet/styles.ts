@@ -16,6 +16,10 @@ export const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginBottom: 12,
   },
+  multimodalHint: {
+    marginBottom: 8,
+    opacity: 0.75,
+  },
   reasoningRow: {
     flexDirection: 'row',
     alignItems: 'center',

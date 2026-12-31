@@ -184,13 +184,19 @@ export const ModelSettingsSheet: React.FC<ModelSettingsSheetProps> = memo(
             />
           )}
 
-          {/* Multimodal Settings Section */}
-          {model.supportsMultimodal && (
+          {/* Multimodal Settings Section — also shown for hand-imported local
+              LLMs once at least one local projector (mmproj) is imported. */}
+          {modelStore.canConfigureMultimodal(model) && (
             <>
               <Divider style={styles.multimodalDivider} />
               <Text style={styles.multimodalSectionTitle}>
                 {l10n.models.multimodal.settings}
               </Text>
+              {!model.supportsMultimodal && (
+                <Text variant="bodySmall" style={styles.multimodalHint}>
+                  {l10n.models.multimodal.localProjectionHint}
+                </Text>
+              )}
               <ProjectionModelSelector
                 model={model}
                 onProjectionModelSelect={projectionModelId => {

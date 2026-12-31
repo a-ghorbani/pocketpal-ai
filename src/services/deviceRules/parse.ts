@@ -1,5 +1,6 @@
 import {MMProjRegex} from '../../utils/multimodalPatterns';
 import {isSafePathSegment} from '../../utils/pathGuard';
+import {getHfDomain, getHfHost} from '../../config/hfEndpoint';
 
 import {CoreVersion, passesMinAppVersion, toCoreVersion} from './appVersion';
 import {
@@ -34,17 +35,21 @@ const isSupportedSchema = (schemaVersion: string): boolean => {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-// The download URL is derived from a hard-coded huggingface.co template, so this
-// host check is defense-in-depth only — the real boundary is isSafePathSegment
-// on the path parts. huggingface.co is the only host the app's HF token is sent
-// to (DownloadManager host-gates the Bearer header).
+// The download URL is derived from the configured endpoint template (official
+// domain by default, or the mirror set in Settings), so this host check is
+// defense-in-depth only — the real boundary is isSafePathSegment on the path
+// parts. huggingface.co remains the only host the app's HF token is sent to
+// (DownloadManager host-gates the Bearer header).
 const isHuggingFaceUrl = (url: unknown): url is string => {
   if (typeof url !== 'string') {
     return false;
   }
   try {
     const parsed = new URL(url);
-    return parsed.protocol === 'https:' && parsed.host === 'huggingface.co';
+    const allowed =
+      parsed.protocol === 'https:' &&
+      (parsed.host === 'huggingface.co' || parsed.host === getHfHost());
+    return allowed;
   } catch {
     return false;
   }
@@ -181,9 +186,10 @@ const parseClassifier = (v: unknown): Classifier => {
 };
 
 // Deterministic public download URL. Shared with stub-build so parse and the
-// consumer agree on the exact shape; the host is hard-coded here.
+// consumer agree on the exact shape; the host follows the configured endpoint
+// (official domain by default, or the mirror set in Settings).
 export const deriveUrl = (repo: string, filename: string): string =>
-  `https://huggingface.co/${repo}/resolve/main/${filename}`;
+  `${getHfDomain()}/${repo}/resolve/main/${filename}`;
 
 // Split "author/repo" and return the two parts only if there are exactly two
 // non-empty ones. Anything else (zero or ≥2 slashes, empty part) → null.

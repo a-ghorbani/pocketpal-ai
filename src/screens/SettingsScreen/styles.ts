@@ -51,6 +51,21 @@ export const createStyles = (theme: Theme) =>
     divider: {
       marginVertical: 12,
     },
+    endpointRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginTop: 8,
+    },
+    endpointInput: {
+      flex: 1,
+      marginRight: 12,
+    },
+    endpointFooter: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 4,
+    },
     slider: {
       //marginVertical: 8,
       //height: 40,
