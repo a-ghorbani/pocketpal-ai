@@ -589,6 +589,7 @@ export interface GGUFMetadata {
   embedding_length_out?: number; // <arch>.embedding_length_out; draft output width (n_embd_out)
   num_loops?: number; // <arch>.num_loops of a looped architecture; each pass over the blocks has its own KV
   has_trunk?: boolean; // a `blk.0.*` tensor exists; read only when nextn_predict_layers > 0, absent until read
+  has_nextn?: boolean; // a `nextn.*` tensor exists; read with has_trunk, absent until read
 }
 
 export interface Model {

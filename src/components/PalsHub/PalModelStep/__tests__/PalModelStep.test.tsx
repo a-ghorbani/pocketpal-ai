@@ -228,7 +228,7 @@ describe('PalModelStep', () => {
         id: 'draft',
         size: 1 * GB,
         isDownloaded: true,
-        ggufMetadata: {n_embd: 1024, nextn_predict_layers: 1},
+        ggufMetadata: {n_embd: 1024, nextn_predict_layers: 1, has_nextn: true},
       });
       // 3.5 GB × 1.2 = 4.2 GB fits alone; with 1 GB more it needs 5.4 GB.
       const vision = createModel({

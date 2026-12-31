@@ -196,7 +196,7 @@ const decodeUtf8 = (bytes: Uint8Array): string => {
 };
 
 const NEXTN_KV_SUFFIX = '.nextn_predict_layers';
-const NEXTN_TENSOR = /(^|\.)nextn\./;
+export const NEXTN_TENSOR = /(^|\.)nextn\./;
 
 export const readGGUFHeaderForMTP = async (
   url: string,

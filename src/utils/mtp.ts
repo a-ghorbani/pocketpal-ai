@@ -2,7 +2,8 @@ import {readGGUFHeaderForMTP} from './ggufHeader';
 import {GGUFMetadata} from './types';
 
 export const isMTPCapable = (model: {ggufMetadata?: GGUFMetadata}): boolean =>
-  (model.ggufMetadata?.nextn_predict_layers ?? 0) > 0;
+  (model.ggufMetadata?.nextn_predict_layers ?? 0) > 0 &&
+  model.ggufMetadata?.has_nextn === true;
 
 // Converters disagree on the separator (`gemma4-assistant`, `gemma4_assistant`)
 // and some older ones tag the draft `*_mtp`, so match on the suffix word.

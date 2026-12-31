@@ -34,11 +34,27 @@ describe('mtp utils', () => {
     URL = nextUrl();
   });
 
-  describe('isMTPCapable (local-derived, KV-only)', () => {
-    it('is true when nextn_predict_layers > 0', () => {
+  describe('isMTPCapable (header KV and nextn tensors)', () => {
+    it('is true when nextn_predict_layers > 0 and a nextn tensor exists', () => {
+      expect(
+        isMTPCapable({
+          ggufMetadata: meta({nextn_predict_layers: 1, has_nextn: true}),
+        }),
+      ).toBe(true);
+    });
+
+    it('is false when the header declares nextn layers but no nextn tensor exists', () => {
+      expect(
+        isMTPCapable({
+          ggufMetadata: meta({nextn_predict_layers: 1, has_nextn: false}),
+        }),
+      ).toBe(false);
+    });
+
+    it('is false when the tensor names were not read', () => {
       expect(
         isMTPCapable({ggufMetadata: meta({nextn_predict_layers: 1})}),
-      ).toBe(true);
+      ).toBe(false);
     });
 
     it('is false when nextn_predict_layers is 0', () => {
@@ -173,6 +189,7 @@ describe('draft-only detection', () => {
       n_layers: 25,
       nextn_predict_layers: 1,
       has_trunk: true,
+      has_nextn: true,
     });
     expect(isDraftOnlyArch('qwen35')).toBe(false);
     expect(isDraftOnlyModel({ggufMetadata})).toBe(false);
