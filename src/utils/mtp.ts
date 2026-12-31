@@ -83,8 +83,9 @@ export type MTPRemoteCapability = 'capable' | 'not-capable' | 'unknown';
 const probeCache = new Map<string, MTPRemoteCapability>();
 const PROBE_CACHE_MAX = 64;
 
-// Range-fetches the GGUF header. Only a `nextn.*` tensor counts: a header can
-// declare MTP layers the file does not contain.
+// Range-fetches the GGUF header. Same rule as a downloaded file: the declared
+// layers and a `nextn.*` tensor, since a header can declare MTP layers the file
+// does not contain.
 export const probeRemoteMTPCapability = async (
   ggufUrl: string,
 ): Promise<MTPRemoteCapability> => {
@@ -93,10 +94,10 @@ export const probeRemoteMTPCapability = async (
     return cached;
   }
   try {
-    const {hasNextnTensor} = await readGGUFHeaderForMTP(ggufUrl);
-    const result: MTPRemoteCapability = hasNextnTensor
-      ? 'capable'
-      : 'not-capable';
+    const {nextnPredictLayers, hasNextnTensor} =
+      await readGGUFHeaderForMTP(ggufUrl);
+    const result: MTPRemoteCapability =
+      nextnPredictLayers > 0 && hasNextnTensor ? 'capable' : 'not-capable';
     if (probeCache.size >= PROBE_CACHE_MAX) {
       probeCache.delete(probeCache.keys().next().value as string);
     }

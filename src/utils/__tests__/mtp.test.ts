@@ -154,7 +154,7 @@ describe('mtp utils', () => {
       },
     );
 
-    it('falls back to a nextn tensor-name probe when the KV is absent', async () => {
+    it('is not-capable on nextn tensors without the nextn_predict_layers KV', async () => {
       serveFixture(
         new GGUFFixture()
           .kv('general.architecture', {
@@ -164,7 +164,7 @@ describe('mtp utils', () => {
           .tensor('blk.0.attn_q.weight')
           .tensor('blk.0.nextn.embed_tokens.weight'),
       );
-      await expect(probeRemoteMTPCapability(URL)).resolves.toBe('capable');
+      await expect(probeRemoteMTPCapability(URL)).resolves.toBe('not-capable');
     });
 
     it('is not-capable when neither the KV nor nextn tensors are present', async () => {
