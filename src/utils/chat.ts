@@ -190,9 +190,23 @@ function stepToApiMessages(step: AgentStep): ChatMessage[] {
   return [assistantMsg, ...toolMsgs];
 }
 
+export function imageMessageContent(
+  text: string,
+  imageUris: string[],
+  imagesFirst: boolean,
+): Exclude<ChatMessage['content'], string> {
+  const textPart = {type: 'text' as const, text};
+  const imageParts = imageUris.map(url => ({
+    type: 'image_url' as const,
+    image_url: {url},
+  }));
+  return imagesFirst ? [...imageParts, textPart] : [textPart, ...imageParts];
+}
+
 export function convertToChatMessages(
   messages: MessageType.Any[],
   isMultimodalEnabled: boolean = true,
+  imagesFirst: boolean = true,
 ): ChatMessage[] {
   const groups: ChatMessage[][] = messages
     .filter(message => {
@@ -230,29 +244,15 @@ export function convertToChatMessages(
         textMessage.imageUris.length > 0 &&
         isMultimodalEnabled
       ) {
-        const contentArray: Array<{
-          type: 'text' | 'image_url';
-          text?: string;
-          image_url?: {url: string};
-        }> = [
-          {
-            type: 'text',
-            text: messageText,
-          },
-        ];
-
-        contentArray.push(
-          ...textMessage.imageUris.map(path => ({
-            type: 'image_url' as const,
-            image_url: {url: path},
-          })),
-        );
-
         return [
           {
             role,
-            content: contentArray,
-          } as ChatMessage,
+            content: imageMessageContent(
+              messageText,
+              textMessage.imageUris,
+              imagesFirst,
+            ),
+          },
         ];
       }
 

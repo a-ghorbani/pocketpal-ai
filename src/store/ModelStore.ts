@@ -83,6 +83,7 @@ export const THREAD_DEFAULT_VERSION = 2;
 import {
   getHFDefaultSettings,
   getLocalModelDefaultSettings,
+  imageMessageContent,
   stops,
 } from '../utils/chat';
 import {
@@ -4134,20 +4135,9 @@ class ModelStore {
           }
         : undefined;
 
-      // Create a user message with text and all images
       const userMessage = {
         role: 'user',
-        content: [
-          {
-            type: 'text',
-            text: params.prompt,
-          },
-          // Add all images to the content array
-          ...processedImagePaths.map(path => ({
-            type: 'image_url',
-            image_url: {url: path},
-          })),
-        ],
+        content: imageMessageContent(params.prompt, processedImagePaths, true),
       };
 
       // Start the completion
