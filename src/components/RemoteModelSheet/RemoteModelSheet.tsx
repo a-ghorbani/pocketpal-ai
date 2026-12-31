@@ -50,6 +50,21 @@ interface RemoteModelSheetProps {
   onModelAdded?: () => void;
 }
 
+type InputKeys = Record<'url' | 'name' | 'apiKey' | 'timeout', number>;
+
+// The text inputs are uncontrolled: a controlled input in this sheet loses its
+// cursor on Android when typing mid-string. Bumping a field's key remounts it,
+// so a value set from code while the field is shown reaches the input.
+const bump =
+  (...fields: Array<keyof InputKeys>) =>
+  (keys: InputKeys): InputKeys => {
+    const next = {...keys};
+    fields.forEach(field => {
+      next[field] += 1;
+    });
+    return next;
+  };
+
 export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
   ({isVisible, onDismiss, onModelAdded}) => {
     const theme = useTheme();
@@ -61,6 +76,12 @@ export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
     const [serverName, setServerName] = useState('');
     const [apiKey, setApiKey] = useState('');
     const [timeoutSeconds, setTimeoutSeconds] = useState('');
+    const [inputKeys, setInputKeys] = useState<InputKeys>({
+      url: 0,
+      name: 0,
+      apiKey: 0,
+      timeout: 0,
+    });
     const [serverType, setServerType] = useState<ServerType>('unknown');
     const [secureTextEntry, setSecureTextEntry] = useState(true);
 
@@ -97,6 +118,11 @@ export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
       apiKeyRef.current = apiKey;
     }, [apiKey]);
 
+    const serverNameRef = useRef(serverName);
+    useEffect(() => {
+      serverNameRef.current = serverName;
+    }, [serverName]);
+
     const timeoutSecondsRef = useRef(timeoutSeconds);
     useEffect(() => {
       timeoutSecondsRef.current = timeoutSeconds;
@@ -110,6 +136,7 @@ export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
         setApiKey('');
         setTimeoutSeconds('');
         timeoutSecondsRef.current = '';
+        setInputKeys(bump('url', 'name', 'apiKey', 'timeout'));
         setServerType('unknown');
         setSecureTextEntry(true);
         setIsProbing(false);
@@ -157,6 +184,9 @@ export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
           }
           const detected = await detectServerType(trimmedUrl, models, headers);
           setServerType(seedServerType(detected, trimmedUrl));
+          if (!serverNameRef.current) {
+            setInputKeys(bump('name'));
+          }
           setServerName(prev => {
             if (prev) {
               return prev;
@@ -221,6 +251,7 @@ export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
 
     const handleScanned = useCallback((value: string) => {
       setUrl(value);
+      setInputKeys(bump('url'));
       setUrlError('');
       setIsScannerOpen(false);
     }, []);
@@ -509,9 +540,10 @@ export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
               )}
               <View style={styles.inputSpacing}>
                 <TextInput
+                  key={inputKeys.url}
                   testID="remote-url-input"
                   label={l10n.settings.serverUrl}
-                  value={url}
+                  defaultValue={url}
                   onChangeText={text => {
                     setUrl(text);
                     if (urlError) {
@@ -598,9 +630,10 @@ export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
             <>
               <View style={styles.inputSpacing}>
                 <TextInput
+                  key={inputKeys.name}
                   testID="remote-name-input"
                   label={l10n.settings.serverName}
-                  value={serverName}
+                  defaultValue={serverName}
                   onChangeText={setServerName}
                   autoCapitalize="none"
                 />
@@ -608,9 +641,10 @@ export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
 
               <View style={styles.inputSpacing}>
                 <TextInput
+                  key={inputKeys.apiKey}
                   testID="remote-apikey-input"
                   label={l10n.settings.apiKey}
-                  value={apiKey}
+                  defaultValue={apiKey}
                   onChangeText={setApiKey}
                   placeholder={l10n.settings.apiKeyPlaceholder}
                   autoCapitalize="none"
@@ -639,9 +673,10 @@ export const RemoteModelSheet: React.FC<RemoteModelSheetProps> = observer(
 
               <View style={styles.inputSpacing}>
                 <TextInput
+                  key={inputKeys.timeout}
                   testID="remote-timeout-input"
                   label={l10n.settings.requestTimeout}
-                  value={timeoutSeconds}
+                  defaultValue={timeoutSeconds}
                   onChangeText={setTimeoutSeconds}
                   placeholder={l10n.settings.requestTimeoutPlaceholder}
                   keyboardType="numeric"

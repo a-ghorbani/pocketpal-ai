@@ -1161,4 +1161,83 @@ describe('RemoteModelSheet', () => {
       ).toBeTruthy();
     });
   });
+
+  // The text inputs are uncontrolled, so code-driven values must reach them
+  // through defaultValue on a remounted input.
+  describe('uncontrolled text inputs', () => {
+    beforeEach(() => {
+      serverStore.servers = [];
+      mockedFetchModelsWithHeaders.mockResolvedValue({models: [], headers: {}});
+    });
+
+    it('shows the detected server name in the name input', async () => {
+      mockedDetectServerType.mockResolvedValueOnce('LM Studio');
+      const {getByTestId} = render(
+        <RemoteModelSheet isVisible={true} onDismiss={jest.fn()} />,
+      );
+
+      fireEvent.changeText(
+        getByTestId('remote-url-input'),
+        'http://localhost:1234',
+      );
+
+      await waitFor(() => {
+        expect(getByTestId('remote-name-input').props.defaultValue).toBe(
+          'LM Studio',
+        );
+      });
+    });
+
+    it('keeps a typed server name when a later probe detects one', async () => {
+      const {getByTestId} = render(
+        <RemoteModelSheet isVisible={true} onDismiss={jest.fn()} />,
+      );
+      fireEvent.changeText(
+        getByTestId('remote-url-input'),
+        'http://localhost:1234',
+      );
+      await waitFor(() => {
+        expect(getByTestId('remote-name-input')).toBeTruthy();
+      });
+
+      fireEvent.changeText(getByTestId('remote-name-input'), 'Home Server');
+      mockedDetectServerType.mockResolvedValueOnce('LM Studio');
+      fireEvent.changeText(
+        getByTestId('remote-url-input'),
+        'http://localhost:5678',
+      );
+
+      await waitFor(() => {
+        expect(mockedDetectServerType).toHaveBeenCalledTimes(2);
+      });
+      expect(getByTestId('remote-name-input').props.defaultValue).toBe(
+        'Home Server',
+      );
+    });
+
+    it('clears the URL input when a selected server chip is deselected', async () => {
+      serverStore.servers = [
+        {id: 'srv-1', name: 'LM Studio', url: 'http://localhost:1234'},
+      ];
+      (serverStore.getApiKey as jest.Mock).mockResolvedValue(undefined);
+      seedChipList([]);
+      const {getByTestId} = render(
+        <RemoteModelSheet isVisible={true} onDismiss={jest.fn()} />,
+      );
+
+      fireEvent.changeText(
+        getByTestId('remote-url-input'),
+        'http://typed.example:1234',
+      );
+      fireEvent.press(getByTestId('server-chip-srv-1'));
+      await waitFor(() => {
+        expect(serverStore.fetchModelsForServer).toHaveBeenCalledWith('srv-1');
+      });
+      fireEvent.press(getByTestId('server-chip-srv-1'));
+
+      await waitFor(() => {
+        expect(getByTestId('remote-url-input').props.defaultValue).toBe('');
+      });
+    });
+  });
 });
