@@ -5,7 +5,11 @@ import {
   MenuProps as PaperMenuProps,
 } from 'react-native-paper';
 
-import {useMenuStatusBarHeight, useTheme} from '../../../hooks';
+import {
+  useMenuStatusBarHeight,
+  usePopupBackHandler,
+  useTheme,
+} from '../../../hooks';
 
 import {createStyles} from './styles';
 
@@ -21,6 +25,8 @@ export const SubMenu: React.FC<SubMenuProps> = ({
   const theme = useTheme();
   const styles = createStyles(theme);
   const statusBarHeight = useMenuStatusBarHeight();
+
+  usePopupBackHandler(visible, onDismiss);
 
   return (
     <PaperMenu

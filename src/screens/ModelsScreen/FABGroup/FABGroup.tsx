@@ -3,7 +3,7 @@ import React, {useContext, useMemo, useState} from 'react';
 
 import {FAB} from 'react-native-paper';
 
-import {useTheme} from '../../../hooks';
+import {usePopupBackHandler, useTheme} from '../../../hooks';
 import {L10nContext} from '../../../utils';
 import {CloudPlusIcon} from '../../../assets/icons';
 import {createStyles} from './styles';
@@ -46,6 +46,10 @@ export const FABGroup: React.FC<FABGroupProps> = ({
   const styles = createStyles(theme);
 
   const onStateChange = ({open: isOpen}) => setOpen(isOpen);
+
+  // Android hardware back closes the open speed dial instead of backing
+  // out of the Models screen.
+  usePopupBackHandler(open, () => setOpen(false));
 
   const actions = useMemo(() => {
     const items = [

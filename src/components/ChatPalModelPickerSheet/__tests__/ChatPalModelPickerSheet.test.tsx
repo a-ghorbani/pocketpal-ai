@@ -1,6 +1,12 @@
 import React from 'react';
-import {render, fireEvent, waitFor} from '@testing-library/react-native';
-import {Alert, Keyboard} from 'react-native';
+import {
+  act,
+  cleanup,
+  render,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react-native';
+import {Alert, BackHandler, Keyboard} from 'react-native';
 import BottomSheet from '@gorhom/bottom-sheet';
 
 import {ChatPalModelPickerSheet} from '../ChatPalModelPickerSheet';
@@ -362,5 +368,72 @@ describe('ChatPalModelPickerSheet', () => {
     expect(getByTestId('bottom-sheet')).toBeTruthy();
     // Note: The mock BottomSheet doesn't expose props, so this test primarily
     // ensures no regressions in component rendering
+  });
+
+  describe('Android back', () => {
+    type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+    let backHandlers: Handler[] = [];
+
+    const pressBack = (): boolean => {
+      for (const handler of [...backHandlers].reverse()) {
+        if (handler({type: 'hardwareBackPress', timeStamp: 0})) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    beforeEach(() => {
+      backHandlers = [];
+      jest
+        .spyOn(BackHandler, 'addEventListener')
+        .mockImplementation((_event, handler) => {
+          backHandlers.push(handler);
+          return {
+            remove: () => {
+              backHandlers = backHandlers.filter(h => h !== handler);
+            },
+          };
+        });
+    });
+
+    afterEach(() => {
+      cleanup();
+      jest.restoreAllMocks();
+    });
+
+    it('closes through onClose on back', () => {
+      const onClose = jest.fn();
+      render(
+        <UserContext.Provider value={user}>
+          <L10nContext.Provider value={l10n.en}>
+            <ChatPalModelPickerSheet {...defaultProps} onClose={onClose} />
+          </L10nContext.Provider>
+        </UserContext.Provider>,
+      );
+
+      expect(backHandlers).toHaveLength(1);
+
+      let handled = false;
+      act(() => {
+        handled = pressBack();
+      });
+
+      expect(handled).toBe(true);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('owns no back handler while hidden', () => {
+      render(
+        <UserContext.Provider value={user}>
+          <L10nContext.Provider value={l10n.en}>
+            <ChatPalModelPickerSheet {...defaultProps} isVisible={false} />
+          </L10nContext.Provider>
+        </UserContext.Provider>,
+      );
+
+      expect(BackHandler.addEventListener).not.toHaveBeenCalled();
+      expect(backHandlers).toHaveLength(0);
+    });
   });
 });

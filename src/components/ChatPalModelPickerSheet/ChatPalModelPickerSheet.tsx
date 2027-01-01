@@ -8,7 +8,7 @@ import BottomSheet, {
   BottomSheetScrollView,
 } from '@gorhom/bottom-sheet';
 
-import {useTheme} from '../../hooks';
+import {usePopupBackHandler, useTheme} from '../../hooks';
 import {createStyles} from './styles';
 import {modelStore, palStore, chatSessionStore} from '../../store';
 import {CustomBackdrop} from '../Sheet/CustomBackdrop';
@@ -122,6 +122,10 @@ export const ChatPalModelPickerSheet = observer(
         keyboardDidShowListener.remove();
       };
     }, [isVisible, onClose]);
+
+    // Android back closes the picker, the same dismiss path as the
+    // backdrop and the keyboard-open effect above.
+    usePopupBackHandler(isVisible, onClose);
 
     const handleTabPress = (tab: Tab, index: number) => {
       setActiveTab(tab);

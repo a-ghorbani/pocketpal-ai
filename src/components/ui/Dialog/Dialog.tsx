@@ -2,7 +2,7 @@ import React from 'react';
 import {Pressable, View} from 'react-native';
 import {Portal} from 'react-native-paper';
 
-import {useTheme} from '../../../hooks';
+import {usePopupBackHandler, useTheme} from '../../../hooks';
 import {Header} from '../Header';
 import {Surface} from '../Surface';
 
@@ -54,6 +54,11 @@ const DialogBase: React.FC<DialogProps> = ({
 }) => {
   const theme = useTheme();
   const styles = createStyles(theme);
+
+  // Android back dismisses the dialog through the consumer's onDismiss —
+  // the same callback the scrim tap fires — so the close path is uniform.
+  usePopupBackHandler(isVisible === true, onDismiss);
+
   if (!isVisible) {
     return null;
   }

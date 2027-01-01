@@ -11,7 +11,7 @@ import {
 import {BottomSheetModalMethods} from '@gorhom/bottom-sheet/lib/typescript/types';
 import {Text} from 'react-native-paper';
 import {CloseIcon} from '../../assets/icons';
-import {useTheme} from '../../hooks';
+import {usePopupBackHandler, useTheme} from '../../hooks';
 import {styles} from './styles';
 import {TouchableOpacity, View} from 'react-native';
 import {CustomBackdrop} from './CustomBackdrop';
@@ -80,6 +80,10 @@ export const Sheet = forwardRef(
       activeRef?.current?.close();
       onClose?.();
     };
+
+    // Android back closes the sheet through the same path as the close
+    // button, so consumers see one dismiss behaviour everywhere.
+    usePopupBackHandler(isVisible === true, onDismiss);
 
     const {height: containerHeight} = useSafeAreaFrame();
     const snapPoints = useMemo(() => {
