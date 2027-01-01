@@ -6,6 +6,7 @@ import {Q} from '@nozbe/watermelondb';
 import {render} from '../../../jest/test-utils';
 import toolCallEchoSteps from '../../../jest/fixtures/toolCallEchoSteps.json';
 import chatExportV1_22_1 from '../../../jest/fixtures/chatExportV1_22_1.json';
+import {HtmlPreviewBubble} from '../../components/HtmlPreviewBubble';
 import {TalentSurface} from '../../components/TalentSurface/TalentSurface';
 import {registerDefaultTalentUIs} from '../../services/talents/registerTalentUIs';
 import Message from '../../database/models/Message';
@@ -597,6 +598,31 @@ describe('chat export -> import round trip', () => {
       expect(() =>
         render(<TalentSurface step={steps[0]} />, {withNavigation: true}),
       ).not.toThrow();
+    });
+
+    it('shows an imported html preview in the same document as a new one', async () => {
+      registerDefaultTalentUIs();
+      const html = '<!doctype html><html><header>"Hi"</header></html>';
+      const {steps} = await importReply({
+        metadata: {
+          steps: [
+            {
+              toolCalls: [call('c1', 'render_html')],
+              toolOutcomes: [
+                outcome('c1', 'render_html', {type: 'html', html}),
+              ],
+            },
+          ],
+        },
+      });
+
+      const documentOf = (element: React.ReactElement) =>
+        render(element, {withNavigation: true}).getByTestId(
+          'html-preview-webview',
+        ).props.source.html;
+      const imported = documentOf(<TalentSurface step={steps[0]} />);
+      expect(imported).toContain('<iframe sandbox="" data-head="');
+      expect(imported).toBe(documentOf(<HtmlPreviewBubble html={html} />));
     });
 
     const withCall = (index: number, value: unknown) => ({

@@ -36,18 +36,26 @@ interface HtmlPreviewBubbleProps {
   title?: string;
 }
 
-// JS is enabled only in the fullscreen modal (user-activated); the in-row
-// preview keeps `javaScriptEnabled={false}` so chat history scrolling
-// cannot pin CPU or drain battery on model-generated `while(true)` /
-// `setInterval` loops. Strict CSP (default-src 'none') blocks network
-// exfiltration regardless. `'unsafe-inline'` + `'unsafe-eval'` on
-// script-src are needed in the fullscreen path so model-generated games
-// can use eval-like patterns (Function, setTimeout(string)).
+// 'unsafe-inline' and 'unsafe-eval' let interactive pages and games run.
 const CSP =
   "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; img-src data:; font-src data:";
 
-const HEAD_INJECTION = `<meta http-equiv="Content-Security-Policy" content="${CSP}" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+// The base makes `#x` mean this page, and keeps any other tapped link from
+// replacing it. That also stops `#` and `javascript:` links, so the script
+// sends the first to the page itself and runs the second.
+const PAGE_HEAD = `<base href="about:srcdoc" target="_top" />
+<script>
+addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a,area');
+  if (!a || e.defaultPrevented) return;
+  const url = a.getAttribute('href') || a.getAttribute('xlink:href') || '';
+  if (url[0] == '#') a.setAttribute('target', '_self');
+  if (/^javascript:/i.test(url)) {
+    e.preventDefault();
+    setTimeout(unescape(url.slice(11)));
+  }
+});
+</script>
 <style data-preview-override>
   /* Override common desktop-first CSS that breaks in a small preview
      viewport. Models often set body { height: 100vh } + flex-centering,
@@ -73,60 +81,88 @@ const FRAGMENT_STYLES = `<style>
   }
 </style>`;
 
+// Runs in the outer document only: the page's own frame never gets scripts in
+// the chat. The text that is checked is the text that is framed. Anything that
+// throws, or is left after the second pass, leaves the frame empty. No `<link`
+// may stand in that text, parsed or not.
+const IN_ROW_CLEANER = `<script>{
+const parse = text => new DOMParser().parseFromString(text, 'text/html');
+const clean = root => {
+  let found = 0;
+  root.querySelectorAll('template').forEach(t => { found += clean(t.content); });
+  root
+    .querySelectorAll('link,base,iframe,frame,object,embed,[srcdoc],[attributeName$=href]')
+    .forEach(e => { found++; e.remove(); });
+  root.querySelectorAll('a,area').forEach(e => [...e.attributes].forEach(x => {
+    const isHref = x.localName == 'href';
+    if (/^(ping|target)$/.test(x.localName) || isHref && x.value[0] != '#') {
+      found++;
+      // SVG links ignore the base target, so they lose the address.
+      isHref && typeof e.href == 'string' ? x.value = '#' : e.removeAttributeNode(x);
+    }
+  }));
+  return found;
+};
+const doctype = '<!DOCTYPE html>', frame = document.querySelector('iframe');
+const page = parse(doctype + frame.dataset.page);
+clean(page);
+const text = (doctype + frame.dataset.head + page.documentElement.outerHTML)
+  .replace(/<link/gi, '&lt;link');
+const check = parse(text);
+const appBase = check.querySelector('base');
+appBase.remove();
+if (!clean(check)) frame.srcdoc = text;
+}</script>`;
+
+const escapeAttribute = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+const pageHead = (html: string) =>
+  /^\s*(<html|<!doctype\s[^]*<(html|head))[\s>]/i.test(html)
+    ? PAGE_HEAD
+    : PAGE_HEAD + FRAGMENT_STYLES;
+
 /**
- * Renders model-supplied HTML inside an isolated WebView. Security envelope:
- *  - originWhitelist + onShouldStartLoadWithRequest pin navigation to about:blank
- *  - CSP default-src 'none' blocks all external resource loads
- *  - no onMessage / injectedJavaScript → no native bridge surface
- *  - in-row preview has `javaScriptEnabled={false}` so scrolling chat
- *    history cannot trigger model-generated JS; only the fullscreen modal
- *    (opened on explicit user tap) mounts a JS-enabled WebView, and that
- *    modal auto-closes when the chat screen loses focus.
- * Residual risk: while the fullscreen modal is open, model-generated JS
- * can still pin CPU / drain battery via infinite loops, but cannot
- * exfiltrate data over the network or escape the WebView origin.
- *
- * Handles two shapes the model can emit:
- *   1. Full document (<!doctype ...><html>...) — inject CSP + viewport into
- *      the existing <head>; do NOT re-wrap (nested <html>/<body> tags get
- *      mangled by the HTML parser and drop the model's <style> block).
- *   2. Fragment — wrap in a minimal document with our default styles.
+ * The app owns the outer document, CSP first. Model HTML goes, escaped, into an
+ * attribute of a sandboxed frame that inherits the CSP. Never insert into model
+ * markup by searching it: the model controls where a match lands.
  */
-function wrapDocument(html: string): string {
-  const trimmed = html.trim();
-  const isFullDoc =
-    /^<!doctype\s/i.test(trimmed) || /^<html[\s>]/i.test(trimmed);
-
-  if (isFullDoc) {
-    if (/<head[^>]*>/i.test(trimmed)) {
-      return trimmed.replace(
-        /<head[^>]*>/i,
-        match => `${match}\n${HEAD_INJECTION}`,
-      );
-    }
-    if (/<html[^>]*>/i.test(trimmed)) {
-      // Full doc without explicit <head>: inject one right after <html ...>
-      return trimmed.replace(
-        /<html[^>]*>/i,
-        match => `${match}\n<head>${HEAD_INJECTION}</head>`,
-      );
-    }
-    // Malformed full doc (e.g. <!doctype html><body>...) — no <html> or <head>
-    // to inject into. Fall through to fragment wrapping to ensure CSP.
-  }
-
-  return `<!DOCTYPE html>
+const wrapDocument = (body: string) => `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
-${HEAD_INJECTION}
-${FRAGMENT_STYLES}
+<meta http-equiv="Content-Security-Policy" content="${CSP}" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  html, body { margin: 0; height: 100%; }
+  iframe { display: block; border: 0; width: 100%; height: 100%; }
+</style>
 </head>
 <body>
-${trimmed}
+${body}
 </body>
 </html>`;
-}
+
+const wrapInRow = (html: string) =>
+  wrapDocument(
+    `<iframe sandbox="" data-head="${escapeAttribute(pageHead(html))}" data-page="${escapeAttribute(html)}"></iframe>\n${IN_ROW_CLEANER}`,
+  );
+
+// allow-forms only lets a page's submit handler run.
+const wrapFullscreen = (html: string) =>
+  wrapDocument(
+    `<iframe sandbox="allow-scripts allow-forms allow-modals" srcdoc="${escapeAttribute(pageHead(html) + html)}"></iframe>`,
+  );
+
+const navigationProps = {
+  // react-native-webview passes a URL outside this list to Linking.openURL, so
+  // the list takes all; the sandbox and the handler refuse.
+  originWhitelist: ['*'],
+  onShouldStartLoadWithRequest: ({url}: {url: string}) =>
+    url === 'about:blank' || url === 'about:srcdoc',
+  // The iOS long-press preview loads the linked page.
+  allowsLinkPreview: false,
+};
 
 export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
   html,
@@ -140,7 +176,7 @@ export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
 
   // Auto-dismiss the JS-enabled fullscreen modal when the user navigates
   // away from the chat screen so model-generated JS cannot keep running
-  // off-screen. The collapsed in-row preview is already JS-disabled.
+  // off-screen.
   useEffect(() => {
     if (!isFocused && fullscreen) {
       setFullscreen(false);
@@ -159,7 +195,8 @@ export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
     [theme],
   );
 
-  const wrappedHtml = useMemo(() => wrapDocument(html), [html]);
+  const inRowHtml = useMemo(() => wrapInRow(html), [html]);
+  const fullscreenHtml = useMemo(() => wrapFullscreen(html), [html]);
   const displayTitle =
     title && title.length > 0 ? title : l10n.htmlPreview.defaultTitle;
 
@@ -248,12 +285,11 @@ export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
           </ScrollView>
         ) : (
           <WebView
-            source={{html: wrappedHtml, baseUrl: 'about:blank'}}
-            // JS off in the in-row preview — see file-level doc. Layout +
-            // CSS still render; interactive content waits for fullscreen.
-            javaScriptEnabled={false}
-            originWhitelist={['about:blank']}
-            onShouldStartLoadWithRequest={req => req.url === 'about:blank'}
+            source={{html: inRowHtml, baseUrl: 'about:blank'}}
+            // For IN_ROW_CLEANER only. The page's own scripts stay off, so they
+            // cannot pin the CPU while the chat scrolls.
+            javaScriptEnabled={true}
+            {...navigationProps}
             scrollEnabled={true}
             style={styles.collapsedWebView}
             testID="html-preview-webview"
@@ -357,10 +393,9 @@ export const HtmlPreviewBubble: React.FC<HtmlPreviewBubbleProps> = ({
               </ScrollView>
             ) : (
               <WebView
-                source={{html: wrappedHtml, baseUrl: 'about:blank'}}
+                source={{html: fullscreenHtml, baseUrl: 'about:blank'}}
                 javaScriptEnabled={true}
-                originWhitelist={['about:blank']}
-                onShouldStartLoadWithRequest={req => req.url === 'about:blank'}
+                {...navigationProps}
                 scrollEnabled={true}
                 style={styles.modalWebView}
                 testID="html-preview-modal-webview"
