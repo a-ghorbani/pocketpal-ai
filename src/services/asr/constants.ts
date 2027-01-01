@@ -76,10 +76,9 @@ export const ASR_CHANNELS = 1;
 export const ASR_BITS_PER_SAMPLE = 16;
 
 /**
- * Energy-VAD floor. A frame whose RMS amplitude (normalized to [0,1]) reaches
- * this counts as voiced; a buffer with less than `ASR_MIN_SPEECH_MS` of voiced
- * frames is treated as silence and never decoded — Whisper is autoregressive
- * and hallucinates text on silence. See energyVad.ts.
+ * Fixed energy-VAD floor (-40 dBFS): a frame whose RMS amplitude (normalized
+ * to [0,1]) reaches this counts as voiced whatever the room. See energyVad.ts;
+ * decoding is gated against the room instead (speechVad, speechDetector.ts).
  */
 export const ASR_VAD_RMS_FLOOR = 0.01;
 

@@ -1,5 +1,14 @@
 import {ASR_CHUNK_BYTES} from '../constants';
-import {SpeechDetector} from '../speechDetector';
+import {energyVad, int16PcmToFloat32} from '../energyVad';
+import {SpeechDetector, speechVad} from '../speechDetector';
+import {
+  mixed,
+  quietRoomPcm,
+  roomAt,
+  speechAt,
+  steadyRoomPcm,
+  toPcm,
+} from '../../../../jest/fixtures/asr';
 
 const FRAME_MS = 50;
 
@@ -117,5 +126,45 @@ describe('SpeechDetector', () => {
     expect(new SpeechDetector().push(frame(-40)).speechBytes).toBe(
       ASR_CHUNK_BYTES,
     );
+  });
+});
+
+describe('speechVad', () => {
+  // A quiet-mic phone: the phrase at -45 dBFS over a -57 dBFS room.
+  const quietMic = () =>
+    toPcm(mixed(roomAt(steadyRoomPcm(), -57, 3500), speechAt(-45), 300));
+
+  it('passes quiet speech over a quiet room that the fixed floor rejects', () => {
+    const pcm = quietMic();
+
+    expect(energyVad(int16PcmToFloat32(pcm)).passed).toBe(false);
+    const result = speechVad(pcm);
+    expect(result.passed).toBe(true);
+    expect(result.voicedMs).toBeGreaterThanOrEqual(1000);
+    expect(result.durationMs).toBe(3500);
+    expect(result.rms).toBeLessThan(0.01);
+  });
+
+  it('passes loud speech with no room heard before it', () => {
+    expect(speechVad(toPcm(speechAt(-20))).passed).toBe(true);
+  });
+
+  it.each([-70, -57, -45])('rejects a steady room at %d dBFS', dbfs => {
+    const room = toPcm(roomAt(steadyRoomPcm(), dbfs, 3000));
+
+    expect(speechVad(room).passed).toBe(false);
+  });
+
+  it('rejects a quiet room with a soft knock', () => {
+    expect(speechVad(quietRoomPcm()).passed).toBe(false);
+  });
+
+  it('rejects an empty buffer', () => {
+    expect(speechVad(new Uint8Array(0))).toEqual({
+      passed: false,
+      rms: 0,
+      voicedMs: 0,
+      durationMs: 0,
+    });
   });
 });
