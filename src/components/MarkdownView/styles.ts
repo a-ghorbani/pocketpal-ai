@@ -34,6 +34,14 @@ export const createMarkdownStyle = (
     h4: {...heading(17, 22), color: text},
     h5: {...heading(16, 22), color: text},
     h6: {...heading(16, 22), color: text},
+    math: {
+      color: text,
+      fontSize: isReasoning ? 16 : 18,
+      backgroundColor: 'transparent',
+      padding: 4,
+      textAlign: 'left',
+    },
+    inlineMath: {color: text},
     list: {
       ...textBlock,
       marginLeft: 16,
