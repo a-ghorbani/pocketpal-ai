@@ -16,6 +16,7 @@ import type {Translations} from './types';
 const languageRegistry = {
   en: {displayName: 'English (EN)'},
   ar: {displayName: 'العربية (AR)'},
+  bn: {displayName: 'বাংলা (BN)'},
   es: {displayName: 'Español (ES)'},
   fa: {displayName: 'فارسی (FA)'},
   he: {displayName: 'עברית (HE)'},
@@ -41,6 +42,7 @@ export const supportedLanguages = Object.keys(
 export const languageDisplayNames: Record<AvailableLanguage, string> = {
   en: languageRegistry.en.displayName,
   ar: languageRegistry.ar.displayName,
+  bn: languageRegistry.bn.displayName,
   es: languageRegistry.es.displayName,
   fa: languageRegistry.fa.displayName,
   he: languageRegistry.he.displayName,
@@ -68,6 +70,8 @@ function requireLanguageData(lang: AvailableLanguage): object | null {
   switch (lang) {
     case 'ar':
       return require('./ar.json');
+    case 'bn':
+      return require('./bn.json');
     case 'es':
       return require('./es.json');
     case 'fa':
@@ -129,6 +133,9 @@ export const l10n = {
   },
   get ar(): Translations {
     return getTranslations('ar');
+  },
+  get bn(): Translations {
+    return getTranslations('bn');
   },
   get es(): Translations {
     return getTranslations('es');
@@ -200,6 +207,7 @@ export const initLocale = (locale?: AvailableLanguage) => {
   const locales: Record<AvailableLanguage, unknown> = {
     en: require('dayjs/locale/en'),
     ar: require('dayjs/locale/ar'),
+    bn: require('dayjs/locale/bn'),
     es: require('dayjs/locale/es'),
     fa: require('dayjs/locale/fa'),
     he: require('dayjs/locale/he'),

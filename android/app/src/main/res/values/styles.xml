@@ -1,9 +1,16 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Base application theme. -->
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <item name="android:textViewStyle">@style/AppTextView</item>
+    </style>
+
+    <!-- Android 15+ wraps text by glyph bounds, but React Native measures it by advance width.
+         In scripts with overhanging glyphs (Bangla) the last word then wraps out of view. -->
+    <style name="AppTextView" parent="Widget.AppCompat.TextView">
+        <item name="android:useBoundsForWidth" tools:targetApi="35">false</item>
     </style>
 
 </resources>
