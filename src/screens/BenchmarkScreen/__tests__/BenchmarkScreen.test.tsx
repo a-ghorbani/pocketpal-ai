@@ -289,6 +289,22 @@ describe('BenchmarkScreen', () => {
         });
       });
 
+      it('shows an error and records nothing when bench resolves without speeds', async () => {
+        const context = new LlamaContext(mockLlamaContextParams);
+        (context.bench as jest.Mock).mockResolvedValue({});
+        modelStore.context = context;
+        const {getByTestId} = render(<BenchmarkScreen />);
+
+        fireEvent.press(getByTestId('start-test-button'));
+
+        await waitFor(() => {
+          expect(getByTestId('benchmark-run-error')).toHaveTextContent(
+            l10n.en.benchmark.messages.testFailed,
+          );
+        });
+        expect(benchmarkStore.addResult).not.toHaveBeenCalled();
+      });
+
       it('shows the error when bench rejects with a non-Error value', async () => {
         const context = new LlamaContext(mockLlamaContextParams);
         (context.bench as jest.Mock).mockRejectedValue('busy');
