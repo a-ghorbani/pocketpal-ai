@@ -1,5 +1,5 @@
 import React from 'react';
-import {Alert, Keyboard, StyleSheet, TextInput} from 'react-native';
+import {Alert, Keyboard, Platform, StyleSheet, TextInput} from 'react-native';
 import {runInAction} from 'mobx';
 import {act} from '@testing-library/react-native';
 import {useCameraPermission} from 'react-native-vision-camera';
@@ -1159,6 +1159,80 @@ describe('RemoteModelSheet', () => {
       expect(
         view.getByText(l10n.en.settings.serverUrlHttpWarning),
       ).toBeTruthy();
+    });
+  });
+
+  describe('http warning and stale probe results', () => {
+    const originalPlatformOS = Platform.OS;
+
+    afterEach(() => {
+      Platform.OS = originalPlatformOS;
+    });
+
+    it('does not show the iOS HTTPS warning on Android', async () => {
+      Platform.OS = 'android';
+      mockedFetchModelsWithHeaders.mockRejectedValueOnce(new Error('404'));
+
+      const view = render(
+        <RemoteModelSheet isVisible={true} onDismiss={jest.fn()} />,
+      );
+
+      fireEvent.changeText(
+        view.getByTestId('remote-url-input'),
+        'http://example.com',
+      );
+
+      await waitFor(() => {
+        expect(mockedFetchModelsWithHeaders).toHaveBeenCalled();
+      });
+      expect(
+        view.queryByText(l10n.en.settings.serverUrlHttpWarning),
+      ).toBeNull();
+    });
+
+    it('does not show the HTTPS warning for an unparseable http URL', async () => {
+      const view = render(
+        <RemoteModelSheet isVisible={true} onDismiss={jest.fn()} />,
+      );
+
+      fireEvent.changeText(
+        view.getByTestId('remote-url-input'),
+        'http://192.168.0.10:99999',
+      );
+
+      await waitFor(() => {
+        expect(view.getByText(l10n.en.settings.serverUrlInvalid)).toBeTruthy();
+      });
+      expect(
+        view.queryByText(l10n.en.settings.serverUrlHttpWarning),
+      ).toBeNull();
+    });
+
+    it('clears the previous probe result when the URL becomes invalid', async () => {
+      mockedFetchModelsWithHeaders.mockRejectedValueOnce(new Error('boom201'));
+
+      const view = render(
+        <RemoteModelSheet isVisible={true} onDismiss={jest.fn()} />,
+      );
+
+      fireEvent.changeText(
+        view.getByTestId('remote-url-input'),
+        'http://example.com',
+      );
+
+      await waitFor(() => {
+        expect(view.getByText('Connection failed: boom201')).toBeTruthy();
+      });
+
+      fireEvent.changeText(
+        view.getByTestId('remote-url-input'),
+        'http://example.com:99999',
+      );
+
+      await waitFor(() => {
+        expect(view.getByText(l10n.en.settings.serverUrlInvalid)).toBeTruthy();
+      });
+      expect(view.queryByText('Connection failed: boom201')).toBeNull();
     });
   });
 });

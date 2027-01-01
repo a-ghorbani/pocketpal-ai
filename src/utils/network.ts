@@ -19,6 +19,17 @@ export const checkConnectivity = async (timeoutMs = 5000): Promise<boolean> => {
 /**
  * Returns true if the host is a local/LAN address.
  */
+/**
+ * Returns true if the string parses as a full URL.
+ */
+export function isValidUrl(url: string): boolean {
+  try {
+    return new URL(url).href.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 export function isLocalHost(url: string): boolean {
   try {
     const host = new URL(url).hostname;
