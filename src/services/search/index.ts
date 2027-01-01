@@ -6,6 +6,7 @@ import {ExaProvider} from './providers/exa';
 import {FirecrawlProvider} from './providers/firecrawl';
 import {ParallelProvider} from './providers/parallel';
 import {YouProvider} from './providers/you';
+import {LinkupProvider} from './providers/linkup';
 
 export type {
   SearchProvider,
@@ -41,6 +42,8 @@ export const createSearchProvider = (
       return new ParallelProvider(getKey);
     case 'you':
       return new YouProvider(getKey);
+    case 'linkup':
+      return new LinkupProvider(getKey);
   }
 };
 

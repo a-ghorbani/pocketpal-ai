@@ -7,6 +7,17 @@ const DEFAULT_TIMEOUT_MS = 12000;
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
+/** A non-ok response. `code` is the provider's own error code; the body is never kept. */
+export class HttpError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code?: string,
+  ) {
+    super(`request failed (${status})`);
+    this.name = 'HttpError';
+  }
+}
+
 export const requireKey = (key: string, providerLabel: string): string => {
   if (!key || key.trim().length === 0) {
     throw new Error(`${providerLabel} key not set`);
@@ -14,11 +25,13 @@ export const requireKey = (key: string, providerLabel: string): string => {
   return key.trim();
 };
 
-const withTimeout = async (
+/** The timeout and the caller's signal cover the request and all of `consume`. */
+const withTimeout = async <T>(
   input: string,
   init: RequestInit,
   timeoutMs: number,
-): Promise<Response> => {
+  consume: (res: Response) => Promise<T>,
+): Promise<T> => {
   const callerSignal = init.signal;
   if (callerSignal?.aborted) {
     throw new Error('cancelled');
@@ -29,15 +42,25 @@ const withTimeout = async (
     firedBy ??= source;
     controller.abort();
   };
+  // A body read may ignore the fetch signal, so the abort has to reject by itself.
+  const aborted = new Promise<never>((_resolve, reject) => {
+    controller.signal.addEventListener('abort', () =>
+      reject(new Error('aborted')),
+    );
+  });
+  const request = async () =>
+    consume(
+      await fetch(input, {
+        ...init,
+        credentials: 'omit',
+        signal: controller.signal,
+      }),
+    );
   const onCallerAbort = () => fire('caller');
   const timer = setTimeout(() => fire('timer'), timeoutMs);
   callerSignal?.addEventListener('abort', onCallerAbort);
   try {
-    return await fetch(input, {
-      ...init,
-      credentials: 'omit',
-      signal: controller.signal,
-    });
+    return await Promise.race([request(), aborted]);
   } catch (e) {
     if (firedBy === 'caller') {
       throw new Error('cancelled');
@@ -122,24 +145,7 @@ const waitOrCancel = (ms: number, signal?: AbortSignal | null) =>
     signal?.addEventListener('abort', onAbort);
   });
 
-export const fetchJson = async <T>(
-  input: string,
-  init: RequestInit,
-  {
-    timeoutMs = DEFAULT_TIMEOUT_MS,
-    retryOn429 = false,
-  }: {timeoutMs?: number; retryOn429?: boolean} = {},
-): Promise<T> => {
-  let res = await withTimeout(input, init, timeoutMs);
-  const retryWaitMs =
-    retryOn429 && res.status === 429 ? rateLimitRetryWaitMs(res) : null;
-  if (retryWaitMs !== null) {
-    await waitOrCancel(retryWaitMs, init.signal);
-    res = await withTimeout(input, init, timeoutMs);
-  }
-  if (!res.ok) {
-    throw new Error(`request failed (${res.status})`);
-  }
+const readJson = async (res: Response): Promise<unknown> => {
   assertWithinDeclaredSize(res);
   // RN fetch can't stream-cap; bound the text before JSON.parse so an unsized
   // over-cap body isn't parsed into an even larger object.
@@ -147,7 +153,73 @@ export const fetchJson = async <T>(
   if (text.length > MAX_BODY_BYTES) {
     throw new Error('response too large');
   }
-  return JSON.parse(text) as T;
+  return JSON.parse(text);
+};
+
+type ReadErrorCode = (body: any) => unknown;
+
+const toHttpError = async (
+  res: Response,
+  readErrorCode?: ReadErrorCode,
+): Promise<HttpError> => {
+  let code: unknown;
+  try {
+    code = readErrorCode?.(await readJson(res));
+  } catch {
+    // No readable code; the status alone describes the failure.
+  }
+  return new HttpError(res.status, typeof code === 'string' ? code : undefined);
+};
+
+interface FetchJsonOptions {
+  timeoutMs?: number;
+  /** Retry a 429 once. A function decides from the code `readErrorCode` found. */
+  retryOn429?: boolean | ((code?: string) => boolean);
+  /** Picks the error code out of a parsed error body. */
+  readErrorCode?: ReadErrorCode;
+}
+
+type FetchJsonResult<T> =
+  | {ok: true; data: T}
+  | {ok: false; res: Response; error: HttpError};
+
+export const fetchJson = async <T>(
+  input: string,
+  init: RequestInit,
+  {
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    retryOn429 = false,
+    readErrorCode,
+  }: FetchJsonOptions = {},
+): Promise<T> => {
+  const attempt = () =>
+    withTimeout(
+      input,
+      init,
+      timeoutMs,
+      async (res): Promise<FetchJsonResult<T>> =>
+        res.ok
+          ? {ok: true, data: (await readJson(res)) as T}
+          : {ok: false, res, error: await toHttpError(res, readErrorCode)},
+    );
+
+  let result = await attempt();
+  if (!result.ok) {
+    const {res, error} = result;
+    const retry =
+      res.status === 429 &&
+      (typeof retryOn429 === 'function' ? retryOn429(error.code) : retryOn429);
+    const retryWaitMs = retry ? rateLimitRetryWaitMs(res) : null;
+    if (retryWaitMs === null) {
+      throw error;
+    }
+    await waitOrCancel(retryWaitMs, init.signal);
+    result = await attempt();
+    if (!result.ok) {
+      throw result.error;
+    }
+  }
+  return result.data;
 };
 
 export const fetchText = async (
@@ -155,7 +227,8 @@ export const fetchText = async (
   init: RequestInit,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<string> => {
-  const res = await withTimeout(input, init, timeoutMs);
+  // Covers the request only; the body read below is not timed.
+  const res = await withTimeout(input, init, timeoutMs, async r => r);
   if (!res.ok) {
     throw new Error(`request failed (${res.status})`);
   }

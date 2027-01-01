@@ -38,3 +38,14 @@ export const abortableFetch = ({onCall, body}: AbortableFetchOptions = {}) =>
         }
       }),
   );
+
+/** Headers arrive, but the body never does, not even after an abort. */
+export const stalledBodyFetch = (status = 200) =>
+  jest.fn<Promise<Response>, Parameters<typeof fetch>>(() =>
+    Promise.resolve({
+      ok: status >= 200 && status < 300,
+      status,
+      headers: {get: () => null},
+      text: () => new Promise<string>(() => {}),
+    } as unknown as Response),
+  );
